@@ -77,7 +77,7 @@ with sync_playwright() as p:
                 print("PASS: runtime switch invalidates current PDF, retains prior download",flush=True)
             if engine=="auto":
                 # No magic comment: the confirmed ZIP profile is the only Lua engine selection.
-                lua_source=r"\documentclass{article}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi RHMathRestoredLuaProfile\end{document}"
+                lua_source=r"\documentclass{article}\begin{document}\ifdefined\luatexversion\else\errmessage{Expected LuaTeX}\fi RHMathRestoredLuaProfile\end{document}"
                 profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":"lualatex","template":"paper"}
                 bundle=io.BytesIO()
                 with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
