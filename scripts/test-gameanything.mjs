@@ -7,6 +7,7 @@ import {validateGrid,createGridState,moveGrid,standaloneGrid,sampleGrid} from '.
 import {parseMazeRequest,generateMaze,verifyMaze} from '../cloudflare-rh/public/gameanything-maze-generator.mjs';
 import {gameMessages,revisionMessages,repairMessages,createGameHistory,validateGameReply,capGameRequest,gameImageScale,attachGameImages,GAME_IMAGE_DATA_LIMIT,gameVideoTimes,gameVideoSignature,attachGameVideo} from '../cloudflare-rh/public/gameanything-ai-core.mjs';
 import {PROJECT_KEY,readProjects,writeProjects,createProject,appendProject,exportProject,importProject,validateProject} from '../cloudflare-rh/public/gameanything-projects.mjs';
+import {validateNativeHandoff,nativeHandoffBrief,NATIVE_GAMES} from '../cloudflare-rh/public/gameanything-native.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -171,4 +172,12 @@ for(const id of ['gaProjectName','gaProjectNew','gaProjectRefresh','gaProjectLis
 const projectUiSource=read('cloudflare-rh/src/gameanything-ai-projects.js');
 assert.ok(projectUiSource.includes('writeProjects(storage()'));assert.ok(projectUiSource.includes('readProjects(storage()'));assert.ok(projectUiSource.includes('approve('));
 assert.ok(!/\b(fetch|innerHTML|eval)\b/.test(projectUiSource));assert.ok(aiApp.includes('mountGameProjects('));
+const handoff={schema:'ruoshui-gameanything-handoff/1',title:'原生项目',kind:'memory',game:'stardew',mode:'native',goal:'原创场景'};
+assert.deepEqual(validateNativeHandoff(handoff),handoff);assert.equal(Object.keys(NATIVE_GAMES).length,11);
+for(const game of Object.keys(NATIVE_GAMES))assert.equal(validateNativeHandoff({...handoff,game}).game,game);
+for(const patch of [{game:'constructor'},{kind:'invalid'},{mode:'cloud'},{game:'sims4',mode:'lab'},{game:'nms',mode:'lab'},{title:'a\nb'},{title:'x'.repeat(101)},{goal:' '},{goal:'x'.repeat(4001)},{key:'secret'}])assert.throws(()=>validateNativeHandoff({...handoff,...patch}));
+assert.ok(nativeHandoffBrief(handoff).includes('原创场景'));
+for(const id of ['gaNativeTitle','gaNativeGame','gaNativeKind','gaNativeMode','gaNativeGoal','gaNativeValidate','gaNativeSave','gaNativeBrief','gaNativePreview','gaNativeStatus'])assert.ok(page.includes('id="'+id+'"'));
+assert.ok(page.includes('href="/gameanything-native-handoff.py"'));
+const launcher=read(root+'gameanything-native-handoff.py');assert.ok(launcher.includes('shell=False'));assert.ok(launcher.includes('!= "CREATE"'));assert.ok(launcher.includes('"--title=" + p["title"]'));
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
