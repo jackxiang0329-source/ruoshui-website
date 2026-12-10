@@ -39,7 +39,7 @@ export function voxelMesh(world,state){
   if(c==='L'){for(const dx of [.28,.64])box(x+dx,b+.08,y+.45,.07,1.52,.07,colors.ladder);for(let k=0;k<6;k++)box(x+.28,b+.15+k*.23,y+.45,.43,.06,.07,colors.ladder)}
   if(c==='G')box(x+.12,b+.09,y+.12,.74,.10,.74,colors.goal);
   if(c==='C'&&!state.coins.includes(voxelKey({x,y,z})))box(x+.36,b+.20,y+.36,.28,.36,.28,colors.coin);
-  if(state.pos.x===x&&state.pos.y===y&&state.pos.z===z)box(x+.30,b+.09,y+.30,.40,.70,.40,colors.player);
+  if(state.pos.x===x&&state.pos.y===y&&state.pos.z===z)box(Number.isFinite(state.x)?state.x-.20:x+.30,b+.09+(Number.isFinite(state.height)?state.height:0),Number.isFinite(state.y)?state.y-.20:y+.30,.40,.70,.40,colors.player);
  }
  return new Float32Array(verts);
 }
