@@ -278,3 +278,6 @@
 
 /gameanything-texture.mjs
   Cache-Control: no-cache
+
+/gameanything-effects.mjs
+  Cache-Control: no-cache
