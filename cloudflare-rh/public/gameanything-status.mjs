@@ -40,5 +40,5 @@ export function parseNativeStatus(raw){
 }
 export function nativeReviewBrief({build,decision,feedback}){
  if(typeof build!=='string'||!build.trim()||build.length>100||typeof feedback!=='string'||!feedback.trim()||feedback.length>4000||!['revise','accept','question'].includes(decision))throw Error('请填写版本、反馈及明确处理方向');
- return ['GameAnything 本机试玩反馈','版本：'+build.trim(),'意见：'+({revise:'请求修改',accept:'用户表示接受本次表现（非独立测试证明）',question:'需要解释'}[decision]),'反馈正文：',feedback.trim(),'','请本机 agent 核对对应版本与实际证据；不得自动安装、启动游戏、调用付费模型或改写用户原话。'].join('\n');
+ return ['GameAnything 本机试玩反馈','版本：'+build.trim(),'意见：'+({revise:'请求修改',accept:'用户表示接受本次表现（非独立测试证明）',question:'需要解释'}[decision]),'反馈正文：',feedback,'','请本机 agent 核对对应版本与实际证据；不得自动安装、启动游戏、调用付费模型或改写用户原话。'].join('\n');
 }
