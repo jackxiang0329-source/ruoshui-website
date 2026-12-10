@@ -6,13 +6,13 @@ on:
     paths:
       - 'cloudflare-rh/catalog-migrations/postgres/**'
       - 'cloudflare-rh/src/catalog-*.mjs'
-      - 'scripts/test-ruoshui-catalog-postgres*'
+      - 'scripts/test-ruoshui-catalog-*'
       - '.github/workflows/ruoshui-postgres-check.yml'
   pull_request:
     paths:
       - 'cloudflare-rh/catalog-migrations/postgres/**'
       - 'cloudflare-rh/src/catalog-*.mjs'
-      - 'scripts/test-ruoshui-catalog-postgres*'
+      - 'scripts/test-ruoshui-catalog-*'
       - '.github/workflows/ruoshui-postgres-check.yml'
 permissions:
   contents: read
