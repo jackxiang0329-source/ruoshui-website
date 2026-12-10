@@ -138,6 +138,12 @@
         "scripts/test-ruoshui-catalog-response.mjs"
       ],
       [
+        "scripts/test-ruoshui-catalog-budget.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-budget-integration.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
