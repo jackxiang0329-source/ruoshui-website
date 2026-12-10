@@ -13,6 +13,7 @@ runNode(['scripts/test-ruoshui-brand.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-site-security.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-research-admin-security.mjs']);
 runNode(['scripts/test-ruoshui-cloud-preflight.mjs']);
+runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-deployment-metadata.mjs']);
 runNode(['scripts/test-ruoshui-storage-capacity.mjs']);
 runNode(['scripts/test-ruoshui-storage-topology.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-catalog-store.mjs']);
