@@ -31,7 +31,7 @@ export function normalizeSceneMesh(mesh){
  // Normalized meshes must be stable on repeat validation; use a canonical fixed-point representation.
  // Preserve already normalized geometry only if its bounds satisfy the same envelope.
  const canonical=lo[1]===0&&Math.abs(lo[0]+hi[0])<=.0001&&Math.abs(lo[2]+hi[2])<=.0001&&Math.max(span,Math.hypot(hi[0]-lo[0],hi[2]-lo[2]))<=1.0002&&p.every(v=>Math.abs(v*10000-Math.round(v*10000))<1e-7);
- return validateStaticAsset({version:1,positions:canonical?p.slice():positions,indices:mesh.indices});
+ return validateStaticAsset({...mesh,positions:canonical?p.slice():positions});
 }
 export function sceneModelVertices(world,state){
  const out=[];
@@ -44,7 +44,11 @@ export function sceneModelVertices(world,state){
   for(let i=0;i<idx.length;i+=3){
    const q=idx.slice(i,i+3).map(k=>points[k]),u=q[1].map((v,k)=>v-q[0][k]),v=q[2].map((v,k)=>v-q[0][k]);
    const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);
-   if(l>1e-12)for(const vertex of q)out.push(...vertex,...n.map(v=>v/l),...color);
+   if(l>1e-12)for(let k=0;k<3;k++){
+    const id=idx[i+k],source=model.mesh.normals?.slice(id*3,id*3+3),normal=source?[source[0]*ca+source[2]*sa,source[1],-source[0]*sa+source[2]*ca]:n,ln=Math.hypot(...normal);
+    const tint=color.map((v,j)=>v*(model.mesh.baseColor?.[j]??1)*(model.mesh.colors?.[id*3+j]??1));
+    out.push(...q[k],...normal.map(v=>v/ln),...tint);
+   }
   }
  }
  return out;
