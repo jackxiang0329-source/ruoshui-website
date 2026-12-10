@@ -12,6 +12,8 @@ import {parseNativeStatus,nativeReviewBrief,STATUS_LIMIT} from '../cloudflare-rh
 import {compareNativeStatuses,replayTimestamp,validateReplayNote,exportReplayNotes} from '../cloudflare-rh/public/gameanything-review.mjs';
 import {createExploreState,stepExplore,castExploreRay,drawExplore,standaloneExplore} from '../cloudflare-rh/public/gameanything-explore.mjs';
 import {mazePresentation,previewMaze,exportMaze} from '../cloudflare-rh/public/gameanything-maze-view.mjs';
+import {sampleVoxel,validateVoxel,createVoxelState,moveVoxel,verifyVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
+import {projectVoxel,drawVoxel,standaloneVoxel} from '../cloudflare-rh/public/gameanything-voxel-view.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -288,4 +290,31 @@ assert.ok(aiApp.includes("exportMaze(a.game,$('gaAiMazeView').value)"));
 const gridUi=read(root+'gameanything-grid-ui.mjs');
 assert.ok(gridUi.includes("previewMaze(preview,m,$('gaGridView').value)"));
 assert.ok(gridUi.includes("exportMaze(m,$('gaGridView').value)"));
+const voxel=validateVoxel(sampleVoxel);
+assert.deepEqual(voxel,sampleVoxel);
+const initialVoxel=createVoxelState(voxel);
+assert.deepEqual(initialVoxel.pos,{x:0,y:0,z:0});
+for(const action of ['up','down','north','west','constructor'])assert.equal(moveVoxel(voxel,initialVoxel,action),initialVoxel);
+for(const layers of [[['S.C','.#.','..L']],[['S.C','.#.','..L'],['G..','.#.','C..']],[['S.C','.#.','..L'],['G..','.#.','S.L']],[['S#C','###','..L'],['G..','.#.','C.L']],[['S.C','.#.','..L'],['G..','.#.','C.L'],['...','...','...']]])assert.throws(()=>validateVoxel({...sampleVoxel,layers}));
+const vResult=verifyVoxel(voxel);let vPlayer=initialVoxel;
+assert.ok(vResult.route.includes('up'));
+for(const action of vResult.route){const next=moveVoxel(voxel,vPlayer,action);assert.ok(next!==vPlayer);vPlayer=next}
+assert.ok(vPlayer.won);assert.equal(vPlayer.coins.length,2);assert.equal(vPlayer.moves,vResult.moves);
+assert.equal(moveVoxel(voxel,vPlayer,'south'),vPlayer);
+assert.deepEqual(projectVoxel(1,2,3),{x:-24,y:-132});
+let vFaces=0;const vCtx={fillRect(){},beginPath(){},moveTo(...p){assert.ok(p.every(Number.isFinite))},lineTo(...p){assert.ok(p.every(Number.isFinite))},closePath(){},fill(){vFaces++},stroke(){}};
+drawVoxel(vCtx,voxel,vPlayer,640,420);assert.equal(vFaces,54);
+const vHtml=standaloneVoxel({...voxel,title:'</script><script>alert(1)</script>'});
+assert.ok(!vHtml.includes('</script><script>alert(1)'));assert.ok(vHtml.includes("connect-src 'none'"));
+for(let z=2;z<=4;z++)for(let w=3;w<=10;w++)for(let h=3;h<=10;h++){
+ const layers=Array.from({length:z},()=>Array.from({length:h},()=>'.'.repeat(w)));
+ for(let i=0;i<z;i++){layers[i][h-1]='.'.repeat(w-1)+'L';layers[i][1]='C'+'.'.repeat(w-1)}
+ layers[0][0]='S'+'.'.repeat(w-1);layers[z-1][0]='G'+'.'.repeat(w-1);
+ const v=verifyVoxel({version:1,title:'批量',layers});assert.equal(v.coins,z);assert.ok(v.route.filter(a=>a==='up').length>=z-1);
+}
+const vPage=read(root+'gameanything-voxel.html'),vUi=read(root+'gameanything-voxel-ui.mjs');
+assert.ok(page.includes('href="/gameanything-voxel.html"'));
+for(const id of ['gaVoxelInput','gaVoxelFile','gaVoxelSample','gaVoxelVerify','gaVoxelPlay','gaVoxelJson','gaVoxelHtml','gaVoxelStatus','gaVoxelPreview'])assert.ok(vPage.includes('id="'+id+'"'));
+assert.ok(!/\b(fetch|innerHTML|eval|localStorage)\b/.test(vUi));
+assert.match(headers,/\/gameanything-voxel\.html\n[^\n]*\n[^\n]*\n[^\n]*connect-src 'none'/);
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
