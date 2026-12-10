@@ -1,3 +1,4 @@
+import {isGoogleCallbackNavigation} from './google-login-api.mjs';
 // Opt-in outer API boundary. Existing per-route authorization and body limits remain mandatory.
 const BINDINGS=Object.freeze({read:'RUOSHUI_READ_LIMITER',write:'RUOSHUI_WRITE_LIMITER',sensitive:'RUOSHUI_SENSITIVE_LIMITER'});
 function clientIp(v){
@@ -19,7 +20,7 @@ export async function apiSecurityGate(request,env={},{timeoutMs=2000}={}){
  if(url.href.length>8192||path.length>1024)return deny(414,'请求地址过长');
  if(/%(?:2f|5c|00)/i.test(path))return deny(400,'请求路径无效');
  if(!['GET','HEAD','POST'].includes(request.method))return deny(405,'请求方法不允许');
- if(group!=='read'){
+ if(group!=='read'&&!isGoogleCallbackNavigation(request,env)){
   const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
   if((origin!==null&&origin!==url.origin)||site==='cross-site'||site==='same-site')return deny(403,'禁止跨站敏感请求');
  }
