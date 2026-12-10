@@ -24,6 +24,8 @@ const dir=mkdtempSync(join(tmpdir(),'ruoshui-diff-'));try{
  const p=join(dir,'previous.json'),q=join(dir,'next.json');writeFileSync(p,JSON.stringify(old));writeFileSync(q,JSON.stringify(next));
  const cli=fileURLToPath(new URL('./preview-ruoshui-catalog-import.mjs',import.meta.url));const run=(...args)=>spawnSync(process.execPath,[cli,...args],{encoding:'utf8',timeout:5000});
  const result=run('--compare',p,q);eq(result.status,0);eq(JSON.parse(result.stdout),plan);eq(result.stderr,'');const single=run(p);eq(single.status,0);eq(JSON.parse(single.stdout).count,3);
- for(const args of [['--compare'],['--compare',p],['--compare',p,join(dir,'missing')],['--apply',p,q]]){const r=run(...args);eq(r.status,1);eq(r.stdout,'');eq(r.stderr.trim(),'Catalog preview rejected: invalid input or approval manifest')}
+ const checked=run('--check',p);eq(checked.status,0);eq(checked.stdout.trim(),'Catalog approval manifest valid');eq(checked.stderr,'');eq(checked.stdout.includes(a.approvalRef),false);eq(checked.stdout.includes(a.title),false);
+ const invalid=join(dir,'invalid.json');writeFileSync(invalid,JSON.stringify({schema:2,items:[]}));
+ for(const args of [['--check'],['--check',p,q],['--check',invalid],['--check',join(dir,'missing')],['--compare'],['--compare',p],['--compare',p,join(dir,'missing')],['--apply',p,q]]){const r=run(...args);eq(r.status,1);eq(r.stdout,'');eq(r.stderr.trim(),'Catalog preview rejected: invalid input or approval manifest')}
 }finally{rmSync(dir,{recursive:true,force:true})}
 console.log('Catalog release diff: '+n+' assertions passed (synthetic offline manifests)');
