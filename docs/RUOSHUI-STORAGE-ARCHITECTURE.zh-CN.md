@@ -113,3 +113,9 @@ Node22.16.0 本地严格未处理拒绝模式实际运行42项模拟断言通过
 新增 catalog-api.mjs，主站 Worker 在原有 apiSecurityGate 之后分派精确路径 /api/public-catalog。仅接受 GET，支持 id 单条查询或 subject（math/physics/chemistry）及 after、limit 游标分页；拒绝重复、未知、混合或非法参数，限制 URL 长度，返回 no-store、nosniff JSON，统一隐藏内部错误。默认无配置或 disabled 返回404；启用时必须明确 RUOSHUI_API_GATE=1 且 RUOSHUI_CATALOG_BACKEND=d1 或 hyperdrive，禁止隐式后端回退与双绑定。D1 使用独立 CATALOG_DB，拒绝与 DB、ACCOUNT_DB 对象完全相同的配置；对象身份判断不能代替实际 Cloudflare 资源 ID 隔离核验。Hyperdrive 使用独立 CATALOG_HYPERDRIVE 及可信调用方注入 Client；当前主站未安装/注入真实 pg Client，故选择 hyperdrive 时仍安全返回503，不应启用该生产配置。单请求创建目录实例，不能视为跨请求全局限流。主站未设置任何启用变量或新资源绑定。
 
 本地 Node22.16.0 严格模式实际执行46项新增 HTTP 模拟绑定断言、44项原 Hyperdrive 断言复跑通过，共90项；两份新增文件 Git Blob SHA 与本地测试版本一致，主站 Worker 改动经 GitHub 回读核对，未执行完整 Worker 构建或真实浏览器测试。新增接口测试已纳入统一巡检、安全任务及构建门禁。上一轮三项 CI 均失败，仍未完成真实 PostgreSQL、Hyperdrive 和生产部署，不修改生产数据库或资源，不绕过发布门禁。
+
+## 第十三项实施：公开学科目录前端
+
+新增 public-catalog.html、public-catalog.css、public-catalog.mjs，复用主站品牌样式、明暗主题及响应式布局，提供数学、物理、化学切换、10/20/50条分页、上一页/下一页、编号精确查询、空结果和错误状态；默认不自动发起查询。采用 AbortController 与请求序号隔离过期响应，8秒客户端等待时限，响应形状与游标检查，纯文本 DOM 渲染，固定同源 API 路径且不携带凭据。首页教育学习分类增加入口，页面及无扩展名路径配置严格 CSP（同源脚本、样式、图片及连接），接口仍默认关闭；仅展示目录元数据，不宣称题库正文已接入。
+
+本地 Node22.16.0 实际执行47项模拟 DOM/fetch 与静态结构断言通过；四份新增页面、样式、模块及测试 Git Blob SHA 与本地一致。新增测试接入统一巡检、安全任务及构建门禁。已尝试启动真实 Chromium，但访问本地 HTTP 测试地址返回 ERR_BLOCKED_BY_ADMINISTRATOR，未完成真实浏览器布局、移动端交互、CSP 运行或端到端验收；完整构建及上一轮三个 CI 仍未通过。未启用生产接口、修改数据库、创建资源或部署。
