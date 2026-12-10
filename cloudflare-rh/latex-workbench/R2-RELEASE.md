@@ -1,0 +1,27 @@
+# 统一 BusyTeX 固定资源安装与上线边界
+
+本流程仅安装固定版本 `texlyre-busytex-assets-v1.4.1-rhmath-zh-v1` 的 15 个对象（854860625 字节）。安装不等于 Pages 上线，不改变现有生产绑定或默认编译器。
+
+## 前置条件
+
+由仓库管理员在 GitHub 配置专用 Environment `rhmath-r2-release`，限制为 main，启用必要审核；若环境未受保护，不应运行安装。环境变量 `RHMATH_R2_ACCOUNT`、`RHMATH_R2_BUCKET` 指向已存在的专用 R2 桶。环境 Secrets `RHMATH_R2_ACCESS_KEY`、`RHMATH_R2_SECRET_KEY` 使用仅该桶对象读写的 S3 兼容凭据。不得将密钥放入提交、输入框、命令行参数或日志；本流程不创建桶、不授予权限。
+
+## 手动安装
+
+候选通过审查并合入 main 后，在 Actions 的 RHMath Chinese local WASM overlay candidate 工作流选择 main，显式设置 install_r2=true，并填写 confirmation 为固定版本、冒号、实际已配置桶名组成的字符串。普通 PR、push、默认手动运行均不写 R2。
+
+无凭据候选任务必须完成真实 Xe/Lua 中文书籍、主站三引擎联调、固定资源摘要与安装器回归后，才上传临时完整资源（约 855 MB，保留 1 天）。独立环境任务只下载本次运行产物，核对 checkout SHA、目标、确认值，重新从仓库固定清单计算全部资源摘要，然后仅在最后一步注入专用凭据执行安装。若审批超过产物保留期，重新运行验收；不使用其他运行的产物替代。
+
+安装器对已存在对象完整读回，不覆盖异物；仅条件创建缺失对象，写入后逐字节读回；中途失败保留已验证对象，可重试同一版本，不删除或改写已有内容。该阶段不发送用户稿件。
+
+## 后续上线（独立审批）
+
+确认 15 个对象全部实际读回通过后，才考虑将现有 Pages 项目的 RHMATH_BUSYTEXT_ASSETS 绑定指向该专用桶，并设置 RHMATH_BUSYTEXT_RELEASE 为固定版本。候选同源环境须实际执行：
+
+```sh
+node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
+```
+
+该命令的地址示例为正式站；正式站未配置时预期失败。预览环境使用其明确的 HTTPS origin，并核对全部字节。静态桥接必须使用对应候选验收产物，重新核对 installation.json 与全部文件，并通过全站构建及浏览器验收。现有生产部署仍受原有硬门禁约束；不得用 R2 安装成功替代浏览器验收或擅自切换默认内核。
+
+当前此流程为候选实现，尚无实际 R2 安装、环境配置或生产部署证据。

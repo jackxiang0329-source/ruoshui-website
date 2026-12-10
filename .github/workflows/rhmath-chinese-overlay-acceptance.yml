@@ -1,7 +1,17 @@
 name: RHMath Chinese local WASM overlay candidate
-# Independent candidate only: no production deploy, registry push, manuscript or secrets.
+# Normal CI is credential-free. Explicit main-only dispatch may install immutable R2 objects in a separate environment job; never deploy Pages.
 on:
   workflow_dispatch:
+    inputs:
+      install_r2:
+        description: 'Install verified fixed resources to the configured dedicated R2 bucket (main only)'
+        type: boolean
+        default: false
+      confirmation:
+        description: 'Exact release:bucket confirmation for R2 installation'
+        type: string
+        required: false
+        default: ''
   push:
     branches: [main]
     paths:
@@ -27,6 +37,9 @@ on:
       - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/verify-rh-unified-readback.mjs'
       - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/stage-rh-unified-assets.mjs'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
       - 'scripts/install-rh-unified-r2.py'
       - 'scripts/test-rh-unified-r2-install.py'
       - 'scripts/build-rh-latex.mjs'
@@ -56,6 +69,9 @@ on:
       - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/verify-rh-unified-readback.mjs'
       - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/stage-rh-unified-assets.mjs'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
       - 'scripts/install-rh-unified-r2.py'
       - 'scripts/test-rh-unified-r2-install.py'
       - 'scripts/build-rh-latex.mjs'
@@ -71,6 +87,10 @@ jobs:
       run:
         working-directory: cloudflare-rh/latex-workbench
     steps:
+      - name: Reject non-main R2 installation requests
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.install_r2 }}
+        working-directory: .
+        run: test "$GITHUB_REF" = refs/heads/main
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -180,7 +200,17 @@ jobs:
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
           "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/test-rh-unified-r2-install.py
           "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-unified-r2.py "$RUNNER_TEMP/unified-runtime"
-          rm -rf "$RUNNER_TEMP/unified-runtime"
+      - name: Retain verified immutable resources only for explicit installation
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.install_r2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-runtime-install-input
+          path: ${{ runner.temp }}/unified-runtime/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Remove temporary runtime copy
+        run: rm -rf "$RUNNER_TEMP/unified-runtime"
       - uses: actions/upload-artifact@v4
         with:
           name: unified-pages-static-bridge
@@ -199,3 +229,49 @@ jobs:
           docker compose ps -a || true
           docker compose logs --no-color --tail 100 latex || true
           docker compose down --remove-orphans || true
+
+  install-r2:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.install_r2 && needs.chinese-overlay.result == 'success' }}
+    needs: chinese-overlay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: rhmath-r2-release
+    concurrency:
+      group: rhmath-unified-r2-installation
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact target and confirmation before downloading resources
+        env:
+          RHMATH_R2_ACCOUNT: ${{ vars.RHMATH_R2_ACCOUNT }}
+          RHMATH_R2_BUCKET: ${{ vars.RHMATH_R2_BUCKET }}
+          RHMATH_R2_CONFIRM: ${{ inputs.confirmation }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --input-type=module -e 'import {RELEASE} from "./cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs";const {RHMATH_R2_ACCOUNT:a,RHMATH_R2_BUCKET:b,RHMATH_R2_CONFIRM:c}=process.env;if(!/^[0-9a-f]{32}$/.test(a||"")||!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(b||"")||c!==RELEASE+":"+b)throw Error("Exact dedicated R2 target or release confirmation missing");'
+      - uses: actions/download-artifact@v4
+        with:
+          name: unified-runtime-install-input
+          path: ${{ runner.temp }}/unified-runtime-install-input
+      - name: Independently reverify artifact and installer before credentialed step
+        run: |
+          python3 -m venv "$RUNNER_TEMP/r2-venv"
+          "$RUNNER_TEMP/r2-venv/bin/pip" install boto3==1.43.18 botocore==1.43.18
+          "$RUNNER_TEMP/r2-venv/bin/python" -B scripts/test-rh-unified-r2-install.py
+          "$RUNNER_TEMP/r2-venv/bin/python" -B scripts/install-rh-unified-r2.py "$RUNNER_TEMP/unified-runtime-install-input"
+      - name: Install immutable R2 objects and read back every byte
+        env:
+          RHMATH_R2_ACCOUNT: ${{ vars.RHMATH_R2_ACCOUNT }}
+          RHMATH_R2_BUCKET: ${{ vars.RHMATH_R2_BUCKET }}
+          RHMATH_R2_CONFIRM: ${{ inputs.confirmation }}
+          RHMATH_R2_ACCESS_KEY: ${{ secrets.RHMATH_R2_ACCESS_KEY }}
+          RHMATH_R2_SECRET_KEY: ${{ secrets.RHMATH_R2_SECRET_KEY }}
+        run: |
+          "$RUNNER_TEMP/r2-venv/bin/python" -B scripts/install-rh-unified-r2.py "$RUNNER_TEMP/unified-runtime-install-input" --apply
+          echo 'Fixed resources verified in R2; no Pages deployment or binding change performed.'
