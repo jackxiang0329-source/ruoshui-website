@@ -138,6 +138,10 @@
         "scripts/test-ruoshui-google-login-transaction.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-google-login-api.mjs"
+      ],
+      [
         "scripts/test-ruoshui-account-center.mjs"
       ],
       [
