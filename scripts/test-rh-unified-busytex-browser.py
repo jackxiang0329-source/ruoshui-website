@@ -1,5 +1,8 @@
 """Real same-origin main editor to existing BusyTeX bridge. No production data."""
+import io
+import json
 import subprocess
+import zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -10,9 +13,13 @@ FIXTURES=[
     ("auto", "% !TeX program = lualatex\n"+r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi 中文自动编译 RHMathUnifiedLua\end{document}",["中文自动编译","RHMathUnifiedLua"]),
 ]
 
-def compile_fixture(page,engine,source,tokens,forbidden=()):
-    page.locator("#source").fill(source)
-    page.locator("#engine").select_option(engine)
+def compile_fixture(page,engine,source,tokens,forbidden=(),preserve=False):
+    if not preserve:
+        page.locator("#source").fill(source)
+        page.locator("#engine").select_option(engine)
+    else:
+        expect(page.locator("#source")).to_have_value(source)
+        expect(page.locator("#engine")).to_have_value(engine)
     page.locator("#compile").click()
     expect(page.locator("#compile")).to_be_enabled(timeout=270000)
     status=page.locator("#status").inner_text()
@@ -68,6 +75,40 @@ with sync_playwright() as p:
                 expect(page.locator("#pdfActions")).to_be_hidden()
                 expect(page.locator("#lastGoodActions")).to_be_visible()
                 print("PASS: runtime switch invalidates current PDF, retains prior download",flush=True)
+            if engine=="auto":
+                # No magic comment: the confirmed ZIP profile is the only Lua engine selection.
+                lua_source=r"\documentclass{article}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi RHMathRestoredLuaProfile\end{document}"
+                profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":"lualatex","template":"paper"}
+                bundle=io.BytesIO()
+                with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+                    z.writestr("main.tex",lua_source)
+                    z.writestr("rhmath-project.json",json.dumps(profile))
+                page.on("dialog",lambda dialog:dialog.accept())
+                page.locator("#importZip").set_input_files({"name":"lua-profile.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+                expect(page.locator("#applyZip")).to_be_enabled(timeout=20000)
+                page.locator("#restoreProfile").check()
+                page.locator("#applyZip").click()
+                expect(page.locator("#engine")).to_have_value("lualatex")
+                expect(page.locator("#handoffInfo")).to_contain_text("统一内核可按保留的 LuaLaTeX")
+                page.locator("#includeProfile").uncheck()
+                page.locator("#unifiedBusytex").uncheck()
+                expect(page.locator("#includeProfile")).not_to_be_checked()
+                before=len(requests)
+                page.locator("#compile").click()
+                expect(page.locator("#status")).to_contain_text("LuaLaTeX")
+                expect(page.locator("#pdfActions")).to_be_hidden()
+                assert not any("/static/latex/worker.js" in u or "/texlyre/core/busytex/" in u for u in requests[before:])
+                page.locator("#unifiedBusytex").check()
+                expect(page.locator("#includeProfile")).not_to_be_checked()
+                compile_fixture(page,"lualatex",lua_source,["RHMathRestoredLuaProfile"],preserve=True)
+                page.locator("#includeProfile").check()
+                with page.expect_download() as exported:
+                    page.locator("#exportZip").click()
+                with zipfile.ZipFile(exported.value.path()) as z:
+                    assert z.read("main.tex").decode("utf-8")==lua_source
+                    assert json.loads(z.read("rhmath-project.json"))==profile
+                assert not blocked,blocked
+                print("PASS: confirmed Lua ZIP profile restore, legacy rejection, unified PDF and exact source re-export",flush=True)
         finally:context.close()
     # 同页连续切换内核，检查每次真实 PDF 的新标记及旧标记缺失。
     context=browser.new_context(service_workers="block",accept_downloads=True)
