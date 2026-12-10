@@ -20,3 +20,23 @@ export async function saveStoredAssets(assets,expected,{factory=globalThis.index
  const next=encodeAssetSnapshot(assets),db=await openAssetDB(factory);
  try{await assetDBTransaction(db,'write',expected,next.raw);return next}finally{db.close()}
 }
+
+export const ASSET_BACKUP_LIMIT=ASSET_DB_LIMIT+128;
+export function exportAssetBackup(assets){
+ const {assets:clean}=encodeAssetSnapshot(assets);
+ return JSON.stringify({schema:'ruoshui-game-assets-backup/1',assets:clean});
+}
+export function importAssetBackup(raw){
+ if(typeof raw!=='string'||raw.length>ASSET_BACKUP_LIMIT)throw Error('整库备份容量无效');
+ const v=JSON.parse(raw);
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==2||v.schema!=='ruoshui-game-assets-backup/1'||!Object.hasOwn(v,'assets'))throw Error('整库备份格式无效');
+ return encodeAssetSnapshot(v.assets).assets;
+}
+export function mergeAssetBackup(current,incoming){
+ const a=encodeAssetSnapshot(current).assets,b=encodeAssetSnapshot(incoming).assets,map=new Map(a.map(v=>[v.id,v]));
+ for(const v of b){
+  if(map.has(v.id)){if(JSON.stringify(map.get(v.id))!==JSON.stringify(v))throw Error('存在同编号不同内容的资产；请单独导入资产包或确认整库替换');}
+  else map.set(v.id,v);
+ }
+ return encodeAssetSnapshot([...map.values()]).assets;
+}
