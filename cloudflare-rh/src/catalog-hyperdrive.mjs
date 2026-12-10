@@ -3,7 +3,7 @@ import {createCatalogStore} from './catalog-store.mjs';
 import {createCatalogPostgresPoolAdapter} from './catalog-postgres-pool.mjs';
 const invalid=()=>Error('Invalid catalog Hyperdrive configuration');
 const unavailable=()=>Error('Catalog Hyperdrive connection unavailable');
-export function createHyperdriveCatalog({binding,Client,connectionTimeoutMillis=2000,timeoutMs=4000,maxInFlight=1,statementTimeoutMs=2500,lockTimeoutMs=1000}={}){
+export function createHyperdriveCatalog({binding,Client,connectionTimeoutMillis=2000,timeoutMs=4000,maxInFlight=1,statementTimeoutMs=2500,lockTimeoutMs=1000,admit}={}){
  const connectionString=binding?.connectionString;
  if(typeof Client!=='function'||typeof connectionString!=='string'||connectionString.length>8192||!Number.isInteger(connectionTimeoutMillis)||connectionTimeoutMillis<100||connectionTimeoutMillis>10000||!Number.isInteger(maxInFlight)||maxInFlight<1||maxInFlight>4)throw invalid();
  try{const url=new URL(connectionString);if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname||!url.username||url.pathname.length<2||url.hash)throw invalid()}catch{throw invalid()}
@@ -21,6 +21,6 @@ export function createHyperdriveCatalog({binding,Client,connectionTimeoutMillis=
  }};
  try{
   const postgres=createCatalogPostgresPoolAdapter({pool,statementTimeoutMs,lockTimeoutMs});
-  return createCatalogStore({backend:'postgres',postgres,timeoutMs,maxInFlight});
+  return createCatalogStore({backend:'postgres',postgres,timeoutMs,maxInFlight,admit});
  }catch{throw invalid()}
 }
