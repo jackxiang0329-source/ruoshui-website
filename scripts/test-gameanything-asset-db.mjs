@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {ASSET_KEY,createAsset,parseAssetLibrary,exportAsset,importAsset} from '../cloudflare-rh/public/gameanything-asset-library.mjs';
-import {encodeAssetSnapshot,decodeAssetSnapshot,readStoredAssets,saveStoredAssets,ASSET_DB_MAX,ASSET_DB_LIMIT} from '../cloudflare-rh/public/gameanything-asset-db.mjs';
+import {encodeAssetSnapshot,decodeAssetSnapshot,readStoredAssets,saveStoredAssets,ASSET_DB_MAX,ASSET_DB_LIMIT,exportAssetBackup,importAssetBackup,mergeAssetBackup,ASSET_BACKUP_LIMIT} from '../cloudflare-rh/public/gameanything-asset-db.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++},ok=v=>{assert.ok(v);n++},bad=f=>{assert.throws(f);n++},reject=async f=>{await assert.rejects(f);n++};
 // Deterministic transaction double: readwrite requests serialized, commit only after success.
 // Actual browser IndexedDB integration must be tested separately.
@@ -34,4 +34,10 @@ await reject(()=>readStoredAssets({factory:null,legacy:()=>legacy}));
 const full=Array.from({length:ASSET_DB_MAX},(_,i)=>createAsset('id'+i,'资源'+i,'texture','ffffff'.repeat(1024),i));
 eq(encodeAssetSnapshot(full).assets,full);bad(()=>encodeAssetSnapshot([...full,first]));bad(()=>encodeAssetSnapshot([first,first]));bad(()=>decodeAssetSnapshot('x'.repeat(ASSET_DB_LIMIT+1)));bad(()=>parseAssetLibrary(encodeAssetSnapshot(full).raw));
 eq(importAsset(exportAsset(second),'copy'),{...second,id:'copy'});
+eq(importAssetBackup(exportAssetBackup([first,second])),[first,second]);
+eq(mergeAssetBackup([first],[first,second]),[first,second]);eq(mergeAssetBackup([first],[]),[first]);
+bad(()=>mergeAssetBackup([first],[{...first,name:'冲突'}]));bad(()=>mergeAssetBackup(full,[first]));
+bad(()=>importAssetBackup('{"schema":"wrong","assets":[]}'));bad(()=>importAssetBackup('x'.repeat(ASSET_BACKUP_LIMIT+1)));
+bad(()=>importAssetBackup(JSON.stringify({schema:'ruoshui-game-assets-backup/1',assets:[first,first]})));
+const restored=await saveStoredAssets(importAssetBackup(exportAssetBackup([first,second])),empty.raw,opts);eq(restored.assets,[first,second]);eq(reads,1);
 console.log('GameAnything IndexedDB事务库：'+n+'项断言通过');
