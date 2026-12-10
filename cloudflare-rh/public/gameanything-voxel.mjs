@@ -1,3 +1,4 @@
+import {validateSceneModels} from './gameanything-scene-models.mjs';
 import {validateVoxelMaterials} from './gameanything-materials.mjs';
 // Three-axis discrete voxel puzzle. Vertical movement requires paired ladder cells.
 export const sampleVoxel={version:1,title:'双层空间探索',layers:[['S.C','.#.','..L'],['G..','.#.','C.L']]};
@@ -20,6 +21,7 @@ export function validateVoxel(raw){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<3||w>10||h<3||h>10||raw.layers.some(l=>!Array.isArray(l)||l.length!==h||l.some(r=>typeof r!=='string'||r.length!==w||!/^[.#SCGL]+$/.test(r))))throw Error('各层须等宽等高3—10格，仅允许 . # S C G L');
  const world={version:1,title:raw.title.trim(),layers:raw.layers.map(l=>l.slice())};
  if(Object.hasOwn(raw,'materials'))world.materials=validateVoxelMaterials(raw.materials);
+ if(Object.hasOwn(raw,'models'))world.models=validateSceneModels(raw.models,world.layers);
  const starts=[],goals=[],coins=[];
  for(let z=0;z<world.layers.length;z++)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const c=world.layers[z][y][x],p={x,y,z};
