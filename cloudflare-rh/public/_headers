@@ -310,3 +310,8 @@
 
 /gameanything-asset-db.mjs
   Cache-Control: no-cache
+
+/gameanything-snapshot-db.mjs
+  Cache-Control: no-cache
+/gameanything-project-db.mjs
+  Cache-Control: no-cache
