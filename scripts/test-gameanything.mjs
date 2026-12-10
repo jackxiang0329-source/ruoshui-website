@@ -1,3 +1,4 @@
+import './test-gameanything-asset-db.mjs';
 import './test-gameanything-rig-palette.mjs';
 import './test-gameanything-glb-skin.mjs';
 import './test-gameanything-quaternion.mjs';
