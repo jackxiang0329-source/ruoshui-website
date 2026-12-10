@@ -117,6 +117,27 @@ def check_capacity_recovery(page,context):
         context.remove_listener('request',record_request)
         page.remove_listener('console',record_console)
 
+    # Remove the controlled fault and compile the exact same retained project
+    # using the real bridge. A retained historical PDF alone is not recovery.
+    expect(page.locator("#source")).to_have_value(source)
+    expect(page.locator("#engine")).to_have_value("lualatex")
+    compile_fixture(page,"lualatex",source,["RHMathCapacityOriginalChild"],
+                    forbidden=["RHMathUnifiedPDF"],preserve=True)
+    expect(page.locator("#lastGoodActions")).to_be_visible()
+    expect(page.locator("#pdfActions")).to_be_visible()
+    expect(page.locator("#capacityFailureHandoff")).to_have_count(0)
+    with page.expect_download() as current_pdf:
+        page.locator("#pdfDownload").click()
+    with page.expect_download() as current_good:
+        page.locator("#lastGoodDownload").click()
+    new_pdf=Path(current_pdf.value.path()).read_bytes()
+    new_good=Path(current_good.value.path()).read_bytes()
+    assert new_pdf!=old_pdf, "Recovery returned the historical PDF"
+    assert new_good==new_pdf, "Last-good PDF was not replaced with real recovered output"
+    assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+    expect(page.locator("#source")).to_have_value(source)
+    print("PASS: real LuaLaTeX recovery after controlled capacity failure; fresh PDF and last-good updated from unchanged project",flush=True)
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for engine,source,tokens in FIXTURES:
