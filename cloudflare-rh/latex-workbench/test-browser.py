@@ -15,10 +15,13 @@ parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=Non
 capacity=parser.add_mutually_exclusive_group()
 capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
 capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
+parser.add_argument("--capacity-book-trials",action="store_true",help="use the existing Chinese book fixture in independent capacity trials")
 args=parser.parse_args()
 capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
 if capacity_trial and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
     parser.error("Capacity trials require chinese-fonts, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
+if args.capacity_book_trials and not capacity_trial:
+    parser.error("--capacity-book-trials requires a matched capacity trial")
 if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
     parser.error("chinese-fonts requires --require-chinese-overlay")
 if args.font_repetitions is not None and args.mode!="chinese-fonts":
@@ -358,7 +361,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
-    fixtures=("article",)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
+    fixtures=(("book" if args.capacity_book_trials else "article"),)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
     for engine in engines:
         for trial,fixture in enumerate(fixtures,1):
             label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
