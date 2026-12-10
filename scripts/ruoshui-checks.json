@@ -119,6 +119,10 @@
         "scripts/test-ruoshui-cloud-preflight.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-deployment-metadata.mjs"
+      ],
+      [
         "scripts/test-ruoshui-storage-capacity.mjs"
       ],
       [
