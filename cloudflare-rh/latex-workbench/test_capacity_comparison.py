@@ -16,7 +16,10 @@ class ComparisonTests(unittest.TestCase):
             argv = ["run_capacity_comparison.py", "--image", "sha256:" + "a"*64,
                     "--overlay", str(root / "overlay"), "--candidate", str(root / "candidate"),
                     "--output", str(out)]
-            with patch("sys.argv", argv), patch.object(runner, "fixed_assets", return_value={}), \
+            # Orchestration cases mock already-validated browser evidence;
+            # dedicated parser cases below exercise real log files.
+            with patch.object(runner, "summarize_trial_log", return_value={"complete": True}), \
+                    patch("sys.argv", argv), patch.object(runner, "fixed_assets", return_value={}), \
                     patch.object(runner, "candidate_identities", return_value={"test": "synthetic"}), \
                     patch.object(runner, "verified_overlay", return_value=root / "report.json"), \
                     patch.object(runner, "trial", side_effect=results) as trial:
@@ -28,6 +31,7 @@ class ComparisonTests(unittest.TestCase):
             report = json.loads((out / "comparison.json").read_text())
             self.assertFalse(report["releaseReady"])
             self.assertEqual(report["scope"], runner.SCOPE)
+            self.assertTrue(all(row.pop("browserEvidence")["complete"] for row in report["trials"].values()))
             return status, report["trials"]
 
     def test_both_pass(self):
@@ -44,6 +48,43 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertEqual(rows["baseline"], {"exitCode": None, "infrastructureError": "test infrastructure"})
         self.assertEqual(rows["candidate"], {"exitCode": 0})
+
+
+class BrowserEvidenceTests(unittest.TestCase):
+    def summarize(self, lines, code=0, repetitions=2):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "browser.log"
+            path.write_text("\n".join(lines), encoding="utf-8")
+            return runner.summarize_trial_log(path, repetitions, code)
+
+    def test_complete_pass(self):
+        rows = self.summarize(["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
+                               "START: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"])
+        self.assertTrue(rows["complete"])
+
+    def test_capacity_failure_distinguished(self):
+        rows = self.summarize(["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
+                               'CAPACITY: lua/article/cold-1 {"requestedBytes":604975104,"limitBytes":603979776}',
+                               "START: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"], 1)
+        self.assertTrue(rows["complete"])
+        self.assertEqual(rows["trials"]["lua/article/cold-1"]["capacity"]["limitBytes"], 603979776)
+        self.assertNotIn("capacity", rows["trials"]["lua/article/cold-2"])
+
+    def test_partial_log_and_duplicate_cannot_pass(self):
+        start = "START: lua/article/cold-1"
+        end = "TRIAL-RESULT: lua/article/cold-1 pass"
+        self.assertFalse(self.summarize([start, end])["complete"])
+        self.assertFalse(self.summarize([start, end, end], repetitions=1)["complete"])
+        self.assertFalse(self.summarize([end, start], repetitions=1)["complete"])
+        self.assertFalse(self.summarize([start, end], code=1, repetitions=1)["complete"])
+
+    def test_invalid_capacity_evidence_cannot_pass(self):
+        start = "START: lua/article/cold-1"
+        end = "TRIAL-RESULT: lua/article/cold-1 fail"
+        for raw in ('[]', '{"requestedBytes":1,"limitBytes":2}',
+                    '{"requestedBytes":true,"limitBytes":1}'):
+            self.assertFalse(self.summarize([start, end, "CAPACITY: lua/article/cold-1 "+raw],
+                                            code=1, repetitions=1)["complete"])
 
 
 if __name__ == "__main__":
