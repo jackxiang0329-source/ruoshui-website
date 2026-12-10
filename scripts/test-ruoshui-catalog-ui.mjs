@@ -30,8 +30,18 @@ for(const [title,publishedAt] of [['😀'.repeat(512),'2024-02-29T00:00:00Z'],['
 // A late response must not render after the request's own timeout, even if a fetch shim ignores abort.
 const originalTimer=globalThis.setTimeout;let fire;
 try{globalThis.setTimeout=(fn,ms,...args)=>{if(ms===8000){fire=fn;return 0}return originalTimer(fn,ms,...args)};
- el.browse.events.click();fire();eq(calls.at(-1).options.signal.aborted,true);await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
- el.browse.events.click();let finishJson;pending.shift()({status:200,ok:true,json:()=>new Promise(r=>{finishJson=r})});await settle();fire();finishJson({items:[item('a')],nextAfter:null});await settle();eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
+ el.browse.events.click();fire();eq(calls.at(-1).options.signal.aborted,true);await settle();eq(el.results.attrs['aria-busy'],'false');eq(el.status.textContent,'查询超时，请重试。');await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
+ el.browse.events.click();let cancelled=false;pending.shift()(new Response(new ReadableStream({pull(){return new Promise(()=>{})},cancel(){cancelled=true}})));await settle();fire();await settle();eq(cancelled,true);eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
 }finally{globalThis.setTimeout=originalTimer}
+// Invalid JSON, UTF-8, oversized declared and streamed bodies must fail closed.
+const badBody=async response=>{el.browse.events.click();pending.shift()(response);await settle();eq(el.status.textContent,'目录返回的数据无效。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false')};
+await badBody(new Response('{'));
+await badBody(new Response(new Uint8Array([0xff])));
+await badBody(new Response(null));
+let tooLargeCancelled=false;await badBody(new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(1))},cancel(){tooLargeCancelled=true}}),{headers:{'Content-Length':'262145'}}));eq(tooLargeCancelled,true);
+let streamedCancelled=false;await badBody(new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(262145))},cancel(){streamedCancelled=true}})));eq(streamedCancelled,true);
+await badBody(new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array());c.close()}})));
+// A maximal permitted page with JSON escaping fits within the byte budget.
+el.limit.value='50';el.browse.events.click();const large=Array.from({length:50},(_,i)=>item('a'+String(i).padStart(2,'0'),'math','x'+'\u0001'.repeat(511)));await answer({items:large,nextAfter:null});eq(el.results.children.length,50);eq(el.status.textContent,'本页 50 条公开目录。');
 const html=await readFile(new URL('../cloudflare-rh/public/public-catalog.html',import.meta.url),'utf8');const css=await readFile(new URL('../cloudflare-rh/public/public-catalog.css',import.meta.url),'utf8');for(const id of ids)eq(html.includes('id="'+id+'"'),true);eq(css.includes('@media(max-width:480px)'),true);eq(html.includes('aria-live="polite"'),true);eq(html.includes('width=device-width'),true);
 console.log('Catalog UI: '+n+' assertions passed (mock DOM and fetch; no browser)');
