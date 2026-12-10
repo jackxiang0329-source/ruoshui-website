@@ -1,3 +1,4 @@
+import {currentMesh} from './gameanything-glb-ui.mjs';
 import {ASSET_KEY,ASSET_LIMIT,parseAssetLibrary,writeAssetLibrary,createAsset,appendAsset,exportAsset,importAsset,validateAssetData} from './gameanything-asset-library.mjs';
 import {prepareLocalTexture} from './gameanything-texture.mjs';
 const $=id=>document.getElementById(id),list=$('gaLibList'),version=$('gaLibVersion'),status=$('gaLibStatus');
@@ -12,7 +13,7 @@ function setDraft(kind,data){epoch++;draft={kind,data:validateAssetData(kind,dat
 function newId(){return crypto.randomUUID()}
 function download(raw,name){const u=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function requireDraft(){if(!draft)throw Error('请先准备并校验素材');return draft}
-$('gaLibMesh').onclick=()=>attempt(()=>{const mesh=window.ruoshuiCurrentMesh?.();if(!mesh)throw Error('请先载入有效静态模型');setDraft('mesh',mesh)});
+$('gaLibMesh').onclick=()=>attempt(()=>{draft=null;epoch++;$('gaLibDraft').textContent='未准备素材';const mesh=currentMesh();if(!mesh)throw Error('请先载入有效静态模型');setDraft('mesh',mesh)});
 $('gaLibTexture').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;const ticket=++epoch;draft=null;$('gaLibDraft').textContent='正在本机处理贴图';try{const texture=await prepareLocalTexture(f);if(ticket===epoch)setDraft('texture',texture)}catch(e){if(ticket===epoch){$('gaLibDraft').textContent='未准备素材';status.textContent=e.message}}};
 $('gaLibJson').onclick=()=>attempt(()=>{epoch++;draft=null;$('gaLibDraft').textContent='未准备素材';const raw=$('gaLibJsonText').value;if(raw.length>16000)throw Error('配置文本超限');setDraft($('gaLibKind').value,JSON.parse(raw))});
 $('gaLibNew').onclick=()=>attempt(()=>{const d=requireDraft();if(!confirm('将校验后的素材保存在本机浏览器？'))return;const a=createAsset(newId(),$('gaLibName').value,d.kind,d.data,Date.now());persist([...assets,a],a.id)});
@@ -21,4 +22,4 @@ $('gaLibDelete').onclick=()=>attempt(()=>{const a=selected();if(!a||!confirm('�
 $('gaLibExport').onclick=()=>attempt(()=>{const a=selected();if(a)download(exportAsset(a),'ruoshui-game-asset.json')});
 $('gaLibData').onclick=()=>attempt(()=>{const a=selected(),v=a?.versions[Number(version.value)];if(v)download(JSON.stringify(v.data),'ruoshui-'+a.kind+'.json')});
 $('gaLibImport').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;const ticket=++epoch;try{if(!ready||!f.size||f.size>ASSET_LIMIT*3)throw Error('资产包容量无效');const raw=await f.text();if(ticket!==epoch)return;const a=importAsset(raw,newId());if(!confirm('导入资产包为新资产？'))return;persist([...assets,a],a.id)}catch(e){if(ticket===epoch)status.textContent=e.message}};
-list.onchange=renderVersions;$('gaLibRefresh').onclick=()=>{epoch++;refresh()};addEventListener('storage',e=>{if(e.key===ASSET_KEY||e.key===null){epoch++;refresh()}});addEventListener('pagehide',()=>{epoch++;draft=null});refresh();
+list.onchange=renderVersions;$('gaLibRefresh').onclick=()=>{epoch++;refresh()};addEventListener('storage',e=>{if(e.key===ASSET_KEY||e.key===null){epoch++;refresh()}});addEventListener('pagehide',()=>{epoch++;draft=null;$('gaLibDraft').textContent='未准备素材'});refresh();
