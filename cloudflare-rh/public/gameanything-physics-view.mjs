@@ -1,3 +1,4 @@
+import {rigAngles,deformPlayerMesh} from './gameanything-rig.mjs';
 import {modelVertexTexture} from './gameanything-glb.mjs';
 import {playerModelVertices} from './gameanything-player-model.mjs';
 import {sceneModelVertices} from './gameanything-scene-models.mjs';
@@ -34,7 +35,7 @@ export function mountPhysics(root,world){
   const actions=Object.fromEntries([...held,...pointers.values()].map(a=>[a,true]));
   const before=state,r=advancePhysics(world,state,actions,acc,elapsed);state=r.state;acc=r.accumulator;const hadBursts=bursts.length>0;bursts=updateCoinEffects(world,before,state,bursts);
   if(state.won){bursts=[];stop();show();return}
-  if(before.x!==state.x||before.y!==state.y||before.height!==state.height||before.coins.length!==state.coins.length||before.moving!==state.moving||before.grounded!==state.grounded||(gpu&&r.steps>0&&(hadBursts||bursts.length>0)))show();
+  if(before.x!==state.x||before.y!==state.y||before.height!==state.height||before.coins.length!==state.coins.length||before.moving!==state.moving||before.grounded!==state.grounded||(gpu&&world.playerModel?.rig&&r.steps>0)||(gpu&&r.steps>0&&(hadBursts||bursts.length>0)))show();
   frame=win.requestAnimationFrame(tick);
  }
  function resume(){if(disposed||running||state.won||doc.hidden)return;running=true;last=null;acc=0;show();frame=win.requestAnimationFrame(tick)}
@@ -62,6 +63,6 @@ export function mountPhysics(root,world){
 }
 export function standalonePhysics(raw){
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[voxelCell,createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,modelVertexTexture,sceneModelVertices,playerModelVertices,voxelMesh,voxelUVBatches,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
+ const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[voxelCell,createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,modelVertexTexture,sceneModelVertices,rigAngles,deformPlayerMesh,playerModelVertices,voxelMesh,voxelUVBatches,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 连续运动</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+code+'\nmountPhysics(document.getElementById("game"),'+data+');</script></html>';
 }
