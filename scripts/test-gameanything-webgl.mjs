@@ -30,4 +30,14 @@ for(const mode of ['lost','draw']){const f=fakeGL(mode),g=createVoxelGL(f.canvas
 bad(()=>createVoxelGL({getContext:()=>null}));
 for(const mode of ['isometric','webgl']){const html=standaloneVoxel({...sampleVoxel,title:'</script><script>alert(1)</script>'},mode);ok(html.includes("connect-src 'none'"));ok(!html.includes('</script><script>alert(1)'));ok(html.includes('function createVoxelGL'));new Function(html.match(/<script>([\s\S]*)<\/script>/)[1]);n++}
 bad(()=>standaloneVoxel(sampleVoxel,'invalid'));
+const texFixture=fakeGL(),texGPU=createVoxelGL(texFixture.canvas);
+const tex='a1b2c3'.repeat(1024),textured={...sampleVoxel,materials:{pattern:'image',texture:tex}};
+texGPU.draw(textured,state,0);texGPU.draw(textured,state,1);
+const uploads=texFixture.calls.filter(c=>c[0]==='texImage2D');
+eq(uploads.length,2);eq(uploads[1][4],32);eq(uploads[1][5],32);eq(uploads[1][9].length,3072);eq(Array.from(uploads[1][9].slice(0,3)),[161,178,195]);
+eq(texFixture.calls.filter(c=>c[0]==='uniform1f').map(c=>c[2]),[4,4,0,4,4,0]);
+texGPU.draw({...textured,materials:{pattern:'image',texture:'ffffff'.repeat(1024)}},state,0);
+eq(texFixture.calls.filter(c=>c[0]==='texImage2D').length,3);
+texGPU.draw(sampleVoxel,state,0);eq(texFixture.calls.filter(c=>c[0]==='texImage2D').length,3);
+texGPU.dispose();texGPU.dispose();eq(texFixture.calls.filter(c=>c[0]==='deleteTexture').length,1);
 console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
