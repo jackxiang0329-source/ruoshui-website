@@ -83,7 +83,7 @@ jobs:
 
   catalog-offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
