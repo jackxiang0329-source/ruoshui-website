@@ -14,12 +14,12 @@ export function validatePlayerModel(raw){
  if(!playerModelVertices(model,{pos:{x:0,y:0,z:0}}).length)throw Error('玩家模型无可绘制三角面');
  return model;
 }
-export function playerModelVertices(model,state){
+export function playerModelVertices(model,state,uvOut){
  const x=Number.isFinite(state.x)?state.x:state.pos.x+.5,y=Number.isFinite(state.y)?state.y:state.pos.y+.5;
  const facing=Number.isFinite(state.facing)?state.facing:0,height=Number.isFinite(state.height)?state.height:0;
  // sceneModelVertices accepts numeric positions; only scene validation requires integer cells.
  const placed={...model,x:x-.5,y:y-.5,z:state.pos.z,angle:model.angle+facing*180/Math.PI};
- const vertices=sceneModelVertices({models:[placed]},state);
+ const vertices=sceneModelVertices({models:[placed]},state,uvOut);
  for(let i=1;i<vertices.length;i+=9)vertices[i]+=height;
  return vertices;
 }
