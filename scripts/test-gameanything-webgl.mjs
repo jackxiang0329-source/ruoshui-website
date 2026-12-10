@@ -47,4 +47,14 @@ fxGPU.draw(fxWorld,fxState,0);
 eq(fxFixture.calls.filter(c=>c[0]==='uniform4f').map(c=>c.slice(2)),[[.5,.95,.5,1]]);
 eq(fxFixture.calls.filter(c=>c[0]==='drawArrays').reduce((sum,c)=>sum+c[3],0),voxelMesh(fxWorld,fxState).length/9+240);
 fxGPU.dispose();
+const outfitFixture=fakeGL(),outfitGPU=createVoxelGL(outfitFixture.canvas);
+for(const [accessory,parts] of [['none',12],['cap',14],['pack',13],['helmet',13]]){
+ const w={...sampleVoxel,materials:{actor:{accessory},pattern:'checker'}};
+ const offset=outfitFixture.calls.length;outfitGPU.draw(w,state,0);
+ const calls=outfitFixture.calls.slice(offset),draws=calls.filter(c=>c[0]==='drawArrays');
+ eq(draws.length,2);eq(draws[1][3],parts*36);eq(draws[1][2],draws[0][3]);
+ eq(draws[0][3]+draws[1][3],voxelMesh(w,state).length/9);
+ eq(calls.filter(c=>c[0]==='uniform1f').map(c=>c[2]),[1,4,0]);
+}
+outfitGPU.dispose();
 console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
