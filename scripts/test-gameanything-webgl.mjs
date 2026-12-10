@@ -19,8 +19,8 @@ eq(voxelMesh(sampleVoxel,collected).length,mesh.length-324);
 const high={...state,pos:{x:2,y:2,z:1}};ok(voxelMesh(sampleVoxel,high).length>mesh.length);
 function fakeGL(mode='ok'){
  const calls=[],gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,DEPTH_TEST:5,LEQUAL:6,COLOR_BUFFER_BIT:8,DEPTH_BUFFER_BIT:16,ARRAY_BUFFER:17,DYNAMIC_DRAW:18,FLOAT:19,TRIANGLES:20,NO_ERROR:0,
- createShader:t=>({t}),createProgram:()=>({}),createBuffer:()=>({}),getShaderParameter:()=>mode!=='compile',getProgramParameter:()=>mode!=='link',getUniformLocation:()=>({}),getAttribLocation:(p,k)=>['aPos','aNormal','aColor'].indexOf(k),isContextLost:()=>mode==='lost',getError:()=>mode==='draw'?1:0};
- for(const name of ['shaderSource','compileShader','attachShader','linkProgram','enable','depthFunc','viewport','clearColor','clear','useProgram','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','uniformMatrix4fv','uniform1f','drawArrays','deleteBuffer','deleteProgram','deleteShader'])gl[name]=(...args)=>calls.push([name,...args]);
+ createShader:t=>({t}),createProgram:()=>({}),createBuffer:()=>({}),createTexture:()=>({}),getShaderParameter:()=>mode!=='compile',getProgramParameter:()=>mode!=='link',getUniformLocation:()=>({}),getAttribLocation:(p,k)=>['aPos','aNormal','aColor'].indexOf(k),isContextLost:()=>mode==='lost',getError:()=>mode==='draw'?1:0};
+ for(const name of ['shaderSource','compileShader','attachShader','linkProgram','enable','depthFunc','viewport','clearColor','clear','useProgram','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','uniformMatrix4fv','uniform1f','uniform1i','activeTexture','bindTexture','texParameteri','texImage2D','pixelStorei','deleteTexture','drawArrays','deleteBuffer','deleteProgram','deleteShader'])gl[name]=(...args)=>calls.push([name,...args]);
  return {gl,calls,canvas:{width:640,height:420,getContext:()=>gl}};
 }
 const f=fakeGL(),gpu=createVoxelGL(f.canvas);gpu.draw(sampleVoxel,state,0);
