@@ -16,7 +16,7 @@
 
 ## 快速入口
 
-- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关、多结局互动剧情及 2D 迷宫可视化编辑、固定中文指令生成、可复现种子和自动通关、路径检查、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；新增 [AI 游戏创作](cloudflare-rh/public/gameanything-ai.html) 源码，复用共享非密钥模型配置与四协议请求模块，支持已验证版本的 AI 修改、失败保留、草稿修复、本地编辑、单步撤销和经授权的图片及短视频三帧采样参考创作、本机工程中心与多版本存档（无云同步）；另提供官方 AetherLabsAI/GameAnything 本机空工程交接清单与 Python 交接器及本地执行回执（核对上游 c93f7c0，用户显式执行；回执 SHA-256 仅核对清单对应关系，非构建证明；不自动构建或发送素材）。不含云端游戏执行器，真实模型连接仍待验收。
+- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关、多结局互动剧情及 2D 迷宫可视化编辑、固定中文指令生成、可复现种子和自动通关、路径检查、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；新增 [AI 游戏创作](cloudflare-rh/public/gameanything-ai.html) 源码，复用共享非密钥模型配置与四协议请求模块，支持已验证版本的 AI 修改、失败保留、草稿修复、本地编辑、单步撤销和经授权的图片及短视频三帧采样参考创作、本机工程中心与多版本存档（无云同步）；另提供官方 AetherLabsAI/GameAnything 本机空工程交接清单与 Python 交接器及本地执行回执（核对上游 c93f7c0，用户显式执行；回执 SHA-256 仅核对清单对应关系，非构建证明；不自动构建或发送素材）。另有官方 status show --json 只读验收面板与试玩反馈任务书（不上网、不判定构建成功）。不含云端游戏执行器，真实模型连接仍待验收。
 
 - [当前源码版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md) · [全功能目录](https://rhmath.pages.dev/research-hub.html) · [一体化工作台](https://rhmath.pages.dev/latex.html)（目标上线地址，最新部署未确认）。
 
