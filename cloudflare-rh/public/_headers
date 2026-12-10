@@ -198,3 +198,6 @@
   Cache-Control: no-cache
 /gameanything-ai-core.mjs
   Cache-Control: no-cache
+
+/gameanything-projects.mjs
+  Cache-Control: no-cache
