@@ -1,0 +1,23 @@
+name: RHMath capacity evidence regression
+on:
+  pull_request:
+    branches: ['ruoshui/bridge-dist-release-gate-20261210']
+    paths:
+      - '.github/workflows/rhmath-capacity-evidence-regression.yml'
+      - 'cloudflare-rh/latex-workbench/*capacity*.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check Python syntax and evidence regressions
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          python3 -m py_compile test-browser.py run_capacity_comparison.py test_capacity_comparison.py
+          python3 -B -m unittest -v test_capacity_comparison
