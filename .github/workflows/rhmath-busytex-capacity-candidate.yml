@@ -7,6 +7,12 @@ on:
       - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
       - 'scripts/build-rh-busytex-capacity-candidate.sh'
       - 'scripts/verify-rh-busytex-memory.mjs'
+  pull_request:
+    branches: ['ruoshui/sdk-wasm-controlled-evidence-20261210']
+    paths:
+      - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
+      - 'scripts/build-rh-busytex-capacity-candidate.sh'
+      - 'scripts/verify-rh-busytex-memory.mjs'
 permissions:
   contents: read
 concurrency:
@@ -14,6 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   link-experimental-engine:
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ruoshui/bridge-dist-release-gate-20261210') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/ruoshui/bridge-dist-release-gate-20261210') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -27,6 +34,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Inspect actual pinned baseline before building
+        run: |
+          curl --fail --location --retry 3 --max-time 180 https://github.com/TeXlyre/texlyre-busytex-build/releases/download/build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1/busytex.wasm -o "$RUNNER_TEMP/baseline-busytex.wasm"
+          printf '%s  %s\n' 8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0 "$RUNNER_TEMP/baseline-busytex.wasm" | sha256sum -c -
+          node scripts/verify-rh-busytex-memory.mjs "$RUNNER_TEMP/baseline-busytex.wasm" 603979776
       - name: Install pinned Emscripten
         run: |
           git init "$RUNNER_TEMP/emsdk"
