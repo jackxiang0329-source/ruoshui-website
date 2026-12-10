@@ -12,10 +12,13 @@ parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=None,help="cold six-font trials, only in chinese-fonts mode (1–5)")
-parser.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
+capacity=parser.add_mutually_exclusive_group()
+capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
+capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
 args=parser.parse_args()
-if args.capacity_engine_dir is not None and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or not args.capacity_engine_dir.is_absolute()):
-    parser.error("--capacity-engine-dir requires chinese-fonts, --local-only, --require-chinese-overlay and an absolute directory")
+capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
+if capacity_trial and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
+    parser.error("Capacity trials require chinese-fonts, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
 if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
     parser.error("chinese-fonts requires --require-chinese-overlay")
 if args.font_repetitions is not None and args.mode!="chinese-fonts":
@@ -81,6 +84,10 @@ def verify_runtime_assets():
     assert set(identity["assets"])==set(runtime_assets)
     verify_publication_inventory(identity["publicationInventory"])
     expected_assets=identity["assets"]
+    if args.capacity_baseline:
+        from capacity_candidate import fixed_assets
+        assert expected_assets=={name:fixed for name,fixed in fixed_assets().items() if name in runtime_assets}, "Baseline provenance differs from committed fixed pins"
+        print("EXPERIMENT ONLY: fixed baseline full byte verification",flush=True)
     if args.capacity_engine_dir is not None:
         from capacity_candidate import expected_runtime, SCOPE
         expected_assets=expected_runtime(args.capacity_engine_dir,identity["assets"],runtime_assets)
@@ -108,7 +115,7 @@ def verify_runtime_assets():
                 if name.endswith(".wasm"):
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
         # Full HTTP readback for JS and both WASM modules; large data retain range checks.
-        if not name.endswith(".data") or args.capacity_engine_dir is not None:
+        if not name.endswith(".data") or capacity_trial:
             digest=hashlib.sha256();count=0
             with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
                 assert response.status==200 and response.geturl()==target
@@ -118,14 +125,18 @@ def verify_runtime_assets():
                     digest.update(chunk)
             assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
-    if args.capacity_engine_dir is not None:
-        print("PASS: experimental pair and unchanged runtime assets full HTTP byte identity; not production readiness",flush=True)
+    if capacity_trial:
+        print("PASS: capacity trial runtime assets full HTTP byte identity; not production readiness",flush=True)
     else:
         print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
 if args.require_chinese_overlay:
     from verify_chinese_overlay import verify_overlay_delivery
-    verify_overlay_delivery(base,args.overlay_report,urlopen)
+    overlay_identity=verify_overlay_delivery(base,args.overlay_report,urlopen)
+    if capacity_trial:
+        from capacity_candidate import fixed_assets
+        fixed=fixed_assets()
+        assert overlay_identity["assets"]=={name:fixed[name] for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data")}, "Capacity trial overlay differs from committed pins"
 with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
     manifest=json.load(response)
 assert manifest["schema"]==1
