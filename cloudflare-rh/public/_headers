@@ -201,3 +201,12 @@
 
 /gameanything-projects.mjs
   Cache-Control: no-cache
+
+/gameanything-native.mjs
+  Cache-Control: no-cache
+/gameanything-native-ui.mjs
+  Cache-Control: no-cache
+/gameanything-native-handoff.py
+  Content-Type: text/plain; charset=utf-8
+  Content-Disposition: attachment; filename="gameanything-native-handoff.py"
+  X-Content-Type-Options: nosniff
