@@ -184,6 +184,11 @@
       ],
       [
         "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-release-history.mjs"
+      ],
+      [
+        "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
       [
