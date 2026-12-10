@@ -290,3 +290,8 @@
   Cache-Control: no-cache
 /gameanything-glb-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-asset-library.mjs
+  Cache-Control: no-cache
+/gameanything-asset-library-ui.mjs
+  Cache-Control: no-cache
