@@ -96,7 +96,7 @@ def check_capacity_recovery(page,context,requests):
             assert z.read("chapters/capacity.tex").decode("utf-8")==child
             profile=json.loads(z.read("rhmath-project.json"))
             assert profile["main"]==main and profile["engine"]=="lualatex"
-            assert profile["advanced"]["collection"]=="extra"
+            assert profile["advanced"]=={"collection":"recommended","biber":False,"bibtex":False,"index":False}
         expect(page.locator("#source")).to_have_value(source)
         print("PASS: controlled capacity failure; no retry/fallback, genuine prior PDF and exact project ZIP retained",flush=True)
     finally:
