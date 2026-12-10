@@ -74,7 +74,7 @@ with sync_playwright() as p:
         page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
         cases=[("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFOne\end{document}","RHMathSwitchPDFOne"),
                ("xelatex",r"\documentclass{article}\begin{document}RHMathSwitchXeNative\end{document}","RHMathSwitchXeNative"),
-               ("auto","% !TeX program = lualatex\n"+r"\documentclass{article}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi RHMathSwitchLuaNative\end{document}","RHMathSwitchLuaNative"),
+               ("lualatex",r"\documentclass{article}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi RHMathSwitchLuaNative\end{document}","RHMathSwitchLuaNative"),
                ("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFTwo\end{document}","RHMathSwitchPDFTwo")]
         for engine,source,marker in cases:
             expect(page.locator("#unifiedBusytex")).to_be_checked()
@@ -94,8 +94,8 @@ with sync_playwright() as p:
         page=context.new_page()
         page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
         page.locator("#unifiedBusytex").uncheck()
-        page.locator("#engine").select_option("auto")
-        page.locator("#source").fill(FIXTURES[2][1])
+        page.locator("#engine").select_option("lualatex")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}RHMathLegacyLuaRejected\end{document}")
         page.locator("#compile").click()
         expect(page.locator("#status")).to_contain_text("LuaLaTeX")
         expect(page.locator("#pdfActions")).to_be_hidden()
