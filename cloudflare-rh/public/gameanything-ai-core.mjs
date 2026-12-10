@@ -2,9 +2,11 @@ import {validateQuiz} from './gameanything-quiz.mjs';
 import {validateStory,storyStats} from './gameanything-story.mjs';
 import {validateGrid} from './gameanything-grid.mjs';
 import {verifyMaze} from './gameanything-maze-generator.mjs';
+import {validateVoxel,verifyVoxel} from './gameanything-voxel.mjs';
 const schemas=Object.freeze({
  quiz:'{"version":1,"title":"游戏名","questions":[{"prompt":"题干","choices":["选项A","选项B"],"answer":0,"explanation":"解析"}]}。1—20 题，2—6 个不同选项，answer 为从0开始的正确索引。',
  story:'{"version":1,"title":"游戏名","start":"s1","scenes":[{"id":"s1","text":"场景","choices":[{"label":"选择","to":"end"}]},{"id":"end","text":"结局","choices":[]}]}。2—30个节点，所有节点可达，无环，标识仅字母数字下划线短横线。',
+ voxel:'{"version":1,"title":"游戏名","layers":[["S.C",".#.","..L"],["G..",".#.","C.L"]]}。2—4层，每层等宽等高3—10格，. 空地、# 墙、S 唯一起点、G 唯一出口、C 金币、L 相邻层同坐标配对梯子。全部楼层、金币、出口可达。',
  grid:'{"version":1,"title":"游戏名","rows":["S.C","##.","..G"]}。3—16行列等宽，. 空地、# 墙、S 唯一起点、C 金币、G 唯一出口；全部金币和出口可达。'
 });
 export function gameMessages(kind,prompt){
@@ -16,6 +18,7 @@ export function validateGameReply(kind,raw){
  let obj;try{obj=JSON.parse(raw.trim())}catch{throw Error('模型未返回纯 JSON，请手动修改需求后重试')}
  if(kind==='quiz'){const game=validateQuiz(obj);if(game.questions.length>20)throw Error('AI 闯关最多20题');return {game,report:'结构检查通过：'+game.questions.length+'题；答案和知识准确性仍需人工复核。'}}
  if(kind==='story'){const game=validateStory(obj);if(game.scenes.length>30)throw Error('AI 剧情最多30幕');const s=storyStats(game);return {game,report:'路径检查通过：'+s.scenes+'幕，'+s.endings+'个结局；未核验剧情质量。'}}
+ if(kind==='voxel'){const game=validateVoxel(obj),v=verifyVoxel(game);return {game,report:'跨层通关回放：'+v.coins+'枚金币，'+v.moves+'步；不保证最短路线。'}}
  const game=validateGrid(obj),v=verifyMaze(game);return {game,report:'规则自动回放通关：'+v.coins+'枚金币，'+v.moves+'步；不保证最短路线。'};
 }
 export function capGameRequest(body,protocol){
