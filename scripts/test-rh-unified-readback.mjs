@@ -48,6 +48,21 @@ try{
   }),/身份异常/);count++;
   eq(seen,[host+PREFIX+'rhmath-chinese-overlay.json',host+PREFIX+Object.keys(ASSETS)[0]]);
  }
+ // Same runtime label alone cannot authenticate a staging or production manifest.
+ const corruptManifest=manifest.replace('"schema":1','"schema":2');
+ const wrongAssets=JSON.stringify({...bridgeReport(),assets:{}});
+ const wrongRoot=JSON.stringify({...bridgeReport(),resourceRoot:'/other/'});
+ for(const host of ['https://rhmath.pages.dev','http://127.0.0.1:12345']){
+  for(const [value,type] of [[corruptManifest,'application/json'],[wrongAssets,'application/json'],[wrongRoot,'application/json'],[manifest,'text/plain'],[manifest+' ','application/json']]){
+   const seen=[];
+   await assert.rejects(verifyRemoteUnified(host,async(url,opts)=>{
+    seen.push(url);eq(opts.redirect,'error');eq(opts.credentials,'omit');
+    const r=new Response(value,{headers:{'Content-Type':type,'Content-Length':String(Buffer.byteLength(value))}});
+    Object.defineProperty(r,'url',{value:url});return r;
+   }));count++;
+   eq(seen,[host+PREFIX+'rhmath-chinese-overlay.json']);
+  }
+ }
  eq(Object.keys(ASSETS).length,15);
  console.log('Unified runtime readback:',count,'assertions passed (real loopback HTTP; synthetic bytes; no production requests)');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
