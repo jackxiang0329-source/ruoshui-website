@@ -54,7 +54,10 @@ jobs:
           mkdir "$RUNNER_TEMP/base-loader"
           cid="$(docker create --pull never "$image")"
           trap 'docker rm "$cid" >/dev/null' EXIT
-          docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/texlive-extra.js" "$RUNNER_TEMP/base-loader/texlive-extra.js"
+          for name in texlive-extra.js rhmath-runtime-provenance.json; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/base-loader/$name"
+            test -s "$RUNNER_TEMP/base-loader/$name"
+          done
       - name: Prepare local browser and overlay dependencies
         run: |
           sudo apt-get update
