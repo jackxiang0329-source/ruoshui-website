@@ -1,4 +1,5 @@
-import {appendActorMesh} from './gameanything-actor.mjs';
+import {voxelMaterialColors,voxelPatternUniforms} from './gameanything-materials.mjs';
+import {appendActorMesh,actorParts} from './gameanything-actor.mjs';
 import {voxelKey} from './gameanything-voxel.mjs';
 // Column-major OpenGL matrices. Z of the grid becomes vertical Y in the renderer.
 export function voxelMatrixMultiply(a,b){
@@ -32,7 +33,7 @@ export function voxelMesh(world,state){
    for(const i of [ids[0],ids[1],ids[2],ids[0],ids[2],ids[3]])verts.push(...p[i],...n,...color);
   }
  }
- const colors={floor:[.35,.48,.51],wall:[.58,.67,.72],ladder:[.79,.60,.35],coin:[1,.78,.16],goal:[.22,.79,.48],player:[.23,.60,1]};
+ const colors=voxelMaterialColors(world.materials);
  for(let z=0;z<=state.pos.z;z++)for(let y=0;y<world.layers[z].length;y++)for(let x=0;x<world.layers[z][y].length;x++){
   const c=world.layers[z][y][x],b=z*1.6;
   box(x,b,y,.98,.08,.98,colors.floor);
@@ -52,12 +53,12 @@ export function createVoxelGL(canvas){
  function dispose(){if(disposed)return;disposed=true;if(buffer)gl.deleteBuffer(buffer);if(program)gl.deleteProgram(program);if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs)}
  function shader(type,src){const s=gl.createShader(type);if(!s)throw Error('GPU 着色器资源不足');gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);throw Error('GPU 着色器编译失败')}return s}
  try{
-  vs=shader(gl.VERTEX_SHADER,'attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uMVP;varying vec3 vColor;void main(){float lit=0.40+0.60*max(dot(normalize(aNormal),normalize(vec3(0.45,0.9,0.35))),0.0);vColor=aColor*lit;gl_Position=uMVP*vec4(aPos,1.0);}');
-  fs=shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 vColor;void main(){gl_FragColor=vec4(vColor,1.0);}');
+  vs=shader(gl.VERTEX_SHADER,'attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uMVP;varying vec3 vColor;varying vec3 vPos;varying vec3 vNormal;void main(){vPos=aPos;vNormal=aNormal;float lit=0.40+0.60*max(dot(normalize(aNormal),normalize(vec3(0.45,0.9,0.35))),0.0);vColor=aColor*lit;gl_Position=uMVP*vec4(aPos,1.0);}');
+  fs=shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 vColor;varying vec3 vPos;varying vec3 vNormal;uniform float uPattern;uniform float uScale;void main(){vec3 n=abs(vNormal);vec2 uv=n.y>0.5?vPos.xz:(n.x>0.5?vPos.zy:vPos.xy);uv*=uScale;float f=1.0;if(uPattern>0.5&&uPattern<1.5){f=0.72+0.28*mod(floor(uv.x)+floor(uv.y),2.0);}else if(uPattern>1.5&&uPattern<2.5){float row=floor(uv.y);vec2 q=fract(vec2(uv.x+0.5*mod(row,2.0),uv.y));if(q.x<0.07||q.y<0.09)f=0.48;}else if(uPattern>2.5){f=0.72+0.28*step(0.5,fract(uv.x));}gl_FragColor=vec4(vColor*f,1.0);}');
   program=gl.createProgram();if(!program)throw Error('GPU 程序资源不足');gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('GPU 程序链接失败');
-  buffer=gl.createBuffer();if(!buffer)throw Error('GPU 缓冲区不足');const mvp=gl.getUniformLocation(program,'uMVP'),attrs=['aPos','aNormal','aColor'].map(n=>gl.getAttribLocation(program,n));
-  if(mvp===null||attrs.some(n=>n<0))throw Error('GPU 属性不完整');
+  buffer=gl.createBuffer();if(!buffer)throw Error('GPU 缓冲区不足');const mvp=gl.getUniformLocation(program,'uMVP'),pattern=gl.getUniformLocation(program,'uPattern'),scale=gl.getUniformLocation(program,'uScale'),attrs=['aPos','aNormal','aColor'].map(n=>gl.getAttribLocation(program,n));
+  if(mvp===null||pattern===null||scale===null||attrs.some(n=>n<0))throw Error('GPU 属性不完整');
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
-  return {draw(world,state,azimuth){if(disposed||gl.isContextLost())throw Error('WebGL 上下文不可用');const data=voxelMesh(world,state);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.10,.16,.21,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});gl.uniformMatrix4fv(mvp,false,voxelCamera(world,state,azimuth,canvas.width/canvas.height));gl.drawArrays(gl.TRIANGLES,0,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('GPU 绘制失败')},dispose};
+  return {draw(world,state,azimuth){if(disposed||gl.isContextLost())throw Error('WebGL 上下文不可用');const data=voxelMesh(world,state);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.10,.16,.21,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});gl.uniformMatrix4fv(mvp,false,voxelCamera(world,state,azimuth,canvas.width/canvas.height));const m=voxelPatternUniforms(world.materials),count=data.length/9,actorCount=actorParts(state).length*36;gl.uniform1f(pattern,m.pattern);gl.uniform1f(scale,m.scale);gl.drawArrays(gl.TRIANGLES,0,count-actorCount);gl.uniform1f(pattern,0);gl.drawArrays(gl.TRIANGLES,count-actorCount,actorCount);if(gl.getError()!==gl.NO_ERROR)throw Error('GPU 绘制失败')},dispose};
  }catch(e){dispose();throw e}
 }
