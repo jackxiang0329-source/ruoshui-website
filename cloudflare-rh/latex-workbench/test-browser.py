@@ -12,7 +12,10 @@ parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=None,help="cold six-font trials, only in chinese-fonts mode (1–5)")
+parser.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
 args=parser.parse_args()
+if args.capacity_engine_dir is not None and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or not args.capacity_engine_dir.is_absolute()):
+    parser.error("--capacity-engine-dir requires chinese-fonts, --local-only, --require-chinese-overlay and an absolute directory")
 if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
     parser.error("chinese-fonts requires --require-chinese-overlay")
 if args.font_repetitions is not None and args.mode!="chinese-fonts":
@@ -77,13 +80,18 @@ def verify_runtime_assets():
     assert identity["upstreamArchiveSha256"]==pins["busytex"]["sha256"] and identity["texlyreCommit"]==pins["primary"]["commit"]
     assert set(identity["assets"])==set(runtime_assets)
     verify_publication_inventory(identity["publicationInventory"])
+    expected_assets=identity["assets"]
+    if args.capacity_engine_dir is not None:
+        from capacity_candidate import expected_runtime, SCOPE
+        expected_assets=expected_runtime(args.capacity_engine_dir,identity["assets"],runtime_assets)
+        print("EXPERIMENT ONLY:",SCOPE,json.dumps({name:expected_assets[name] for name in ("busytex.js","busytex.wasm")}),flush=True)
     for name in runtime_assets:
         target=base+"/texlyre/core/busytex/"+name
         with urlopen(Request(target,method="HEAD"),timeout=30) as response:
             assert response.status==200 and response.geturl()==target, name
             size=int(response.headers.get("Content-Length","0"))
             mime=response.headers.get_content_type()
-            meta=identity["assets"][name]
+            meta=expected_assets[name]
             assert size>0 and meta["bytes"]==size and re.fullmatch(r"[a-f0-9]{64}",meta["sha256"]), "Invalid runtime asset identity: "+name
             if name.endswith(".wasm"):
                 assert size>=8 and mime=="application/wasm", "Invalid WASM resource: "+name
@@ -100,7 +108,7 @@ def verify_runtime_assets():
                 if name.endswith(".wasm"):
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
         # Full HTTP readback for JS and both WASM modules; large data retain range checks.
-        if not name.endswith(".data"):
+        if not name.endswith(".data") or args.capacity_engine_dir is not None:
             digest=hashlib.sha256();count=0
             with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
                 assert response.status==200 and response.geturl()==target
@@ -110,7 +118,10 @@ def verify_runtime_assets():
                     digest.update(chunk)
             assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
-    print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
+    if args.capacity_engine_dir is not None:
+        print("PASS: experimental pair and unchanged runtime assets full HTTP byte identity; not production readiness",flush=True)
+    else:
+        print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
 if args.require_chinese_overlay:
     from verify_chinese_overlay import verify_overlay_delivery
