@@ -11,6 +11,7 @@ import {validateNativeHandoff,nativeHandoffBrief,NATIVE_GAMES,verifyNativeReceip
 import {parseNativeStatus,nativeReviewBrief,STATUS_LIMIT} from '../cloudflare-rh/public/gameanything-status.mjs';
 import {compareNativeStatuses,replayTimestamp,validateReplayNote,exportReplayNotes} from '../cloudflare-rh/public/gameanything-review.mjs';
 import {createExploreState,stepExplore,castExploreRay,drawExplore,standaloneExplore} from '../cloudflare-rh/public/gameanything-explore.mjs';
+import {mazePresentation,previewMaze,exportMaze} from '../cloudflare-rh/public/gameanything-maze-view.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -271,4 +272,20 @@ for(let width=3;width<=16;width++)for(let height=3;height<=16;height++){
  assert.ok(player.won&&player.coins.length===2);
  for(let facing=0;facing<4;facing++)drawExplore({fillStyle:'',fillRect(...values){if(!values.every(Number.isFinite))throw Error('画布几何非有限数')}},map,{...createExploreState(map),facing},64,40);
 }
+const savedMap=JSON.stringify(sampleGrid);
+assert.equal(mazePresentation('planar').suffix,'maze');
+assert.equal(mazePresentation('first-person').suffix,'explore');
+for(const mode of ['constructor','__proto__','3d',undefined])assert.throws(()=>mazePresentation(mode));
+const planarExport=exportMaze(sampleGrid,'planar'),exploreExport=exportMaze(sampleGrid,'first-person');
+assert.equal(planarExport.name,'ruoshui-maze.html');assert.equal(exploreExport.name,'ruoshui-explore.html');
+assert.equal(planarExport.html,standaloneGrid(sampleGrid));assert.equal(exploreExport.html,standaloneExplore(sampleGrid));
+assert.equal(JSON.stringify(sampleGrid),savedMap);
+assert.throws(()=>exportMaze({...sampleGrid,rows:['S##','###','##G']},'first-person'));
+assert.throws(()=>previewMaze(null,{...sampleGrid,rows:['S##','###','##G']},'planar'));
+assert.ok(page.includes('id="gaGridView"'));assert.ok(aiPage.includes('id="gaAiMazeView"'));
+assert.ok(aiApp.includes("previewMaze(preview,artifact.game,$('gaAiMazeView').value)"));
+assert.ok(aiApp.includes("exportMaze(a.game,$('gaAiMazeView').value)"));
+const gridUi=read(root+'gameanything-grid-ui.mjs');
+assert.ok(gridUi.includes("previewMaze(preview,m,$('gaGridView').value)"));
+assert.ok(gridUi.includes("exportMaze(m,$('gaGridView').value)"));
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
