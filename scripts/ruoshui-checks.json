@@ -163,6 +163,10 @@
         "scripts/test-ruoshui-catalog-hyperdrive.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-api.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
