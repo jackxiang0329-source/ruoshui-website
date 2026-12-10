@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const suites=[
- 'api','api-sqlite','audit-archive','audit-budget','audit-crypto','audit-schema','audit-verify',
+ 'admission','api','api-sqlite','audit-archive','audit-budget','audit-crypto','audit-schema','audit-verify',
  'backup-confirm','backup-r2','budget-integration','budget','direct','gateway','hyperdrive',
  'import-plan','pg-driver-guard','pool-integration','pool','postgres-health',
  'release-diff','release-history','response','sqlite-rehearsal','sqlite-writer','store','ui','validation'
