@@ -102,3 +102,5 @@ GLB 受限导入扩展：支持 float NORMAL、float/normalized u8/u16 COLOR_0�
 GLB 增加受限 TEXCOORD_0（0—1，float或normalized u8/u16）和单个内嵌 PNG baseColorTexture 的异步本地导入，32×32 RGB；原图、采样器效果不保留。资产JSON、场景及离线HTML保留UV和像素，模型按顶点最近像素近似取色，再乘基础色、顶点色和编辑色；不是片元级UV纹理采样。CPU预览按三角面平均色。禁止远程图片、JPEG和透明材质。
 
 WebGL 模型贴图升级：含 UV 的独立模型使用插值 UV 及 fragment shader `texture2D`，线性过滤、边缘钳制；不再先乘顶点近似纹理色，也不继承场景纹理。最多4个可见模型独立纹理，按像素内容去重缓存，移除或隐藏时释放；旧无贴图模型与 CPU 预览保留原路径。保留两类离线HTML；非PBR、原始分辨率或真实GPU验收。
+
+实验性本地玩家骨骼格式：最多8节点父先子后，归一化模型枢轴、单轴旋转，双骨骼线性混合权重，idle/walk/jump循环关键帧（每动作24帧、600 tick以内）；CPU蒙皮位置与法线，连续60Hz时钟，离散按步数采样，原碰撞不变。JSON及离线HTML内嵌；并非GLB skin/animation导入，未实现四元数、交叉淡入淡出或GPU蒙皮。
