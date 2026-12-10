@@ -23,9 +23,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   upstream-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Verify supported browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          printf 'Browser runner: %s %s\n' "$ID" "$VERSION_ID"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -87,9 +92,14 @@ jobs:
           path: candidate/
           if-no-files-found: error
   native-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Verify supported browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          printf 'Browser runner: %s %s\n' "$ID" "$VERSION_ID"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
