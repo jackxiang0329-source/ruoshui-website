@@ -28,6 +28,7 @@ class ComparisonTests(unittest.TestCase):
                 self.assertIsNone(trial.call_args_list[0].args[4])
                 self.assertEqual(trial.call_args_list[1].args[4], root / "candidate")
                 self.assertEqual(trial.call_args_list[1].args[6], 3)
+                self.assertEqual(trial.call_args_list[1].args[7], "article")
             report = json.loads((out / "comparison.json").read_text())
             self.assertFalse(report["releaseReady"])
             self.assertEqual(report["scope"], runner.SCOPE)
@@ -51,16 +52,24 @@ class ComparisonTests(unittest.TestCase):
 
 
 class BrowserEvidenceTests(unittest.TestCase):
-    def summarize(self, lines, code=0, repetitions=2):
+    def summarize(self, lines, code=0, repetitions=2, fixture="article"):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "browser.log"
             path.write_text("\n".join(lines), encoding="utf-8")
-            return runner.summarize_trial_log(path, repetitions, code)
+            return runner.summarize_trial_log(path, repetitions, code, fixture)
 
     def test_complete_pass(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
                                "START: lua/article/cold-2", "COLD-PROCESS: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"])
         self.assertTrue(rows["complete"])
+
+    def test_book_requires_book_evidence(self):
+        book = ["START: lua/book/cold-1", "COLD-PROCESS: lua/book/cold-1", "TRIAL-RESULT: lua/book/cold-1 pass"]
+        self.assertTrue(self.summarize(book, repetitions=1, fixture="book")["complete"])
+        self.assertFalse(self.summarize(book, repetitions=1)["complete"])
+        article = [line.replace("/book/", "/article/") for line in book]
+        self.assertFalse(self.summarize(article, repetitions=1, fixture="book")["complete"])
+        self.assertFalse(self.summarize(book + article, repetitions=1, fixture="book")["complete"])
 
     def test_capacity_failure_distinguished(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
