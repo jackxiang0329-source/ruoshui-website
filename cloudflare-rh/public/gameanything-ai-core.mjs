@@ -6,7 +6,7 @@ import {validateVoxel,verifyVoxel} from './gameanything-voxel.mjs';
 const schemas=Object.freeze({
  quiz:'{"version":1,"title":"游戏名","questions":[{"prompt":"题干","choices":["选项A","选项B"],"answer":0,"explanation":"解析"}]}。1—20 题，2—6 个不同选项，answer 为从0开始的正确索引。',
  story:'{"version":1,"title":"游戏名","start":"s1","scenes":[{"id":"s1","text":"场景","choices":[{"label":"选择","to":"end"}]},{"id":"end","text":"结局","choices":[]}]}。2—30个节点，所有节点可达，无环，标识仅字母数字下划线短横线。',
- voxel:'{"version":1,"title":"游戏名","layers":[["S.C",".#.","..L"],["G..",".#.","C.L"]]}。2—4层，每层等宽等高3—10格，. 空地、# 墙、S 唯一起点、G 唯一出口、C 金币、L 相邻层同坐标配对梯子。全部楼层、金币、出口可达。',
+ voxel:'{"version":1,"title":"游戏名","layers":[["S.C",".#.","..L"],["G..",".#.","C.L"]]}。2—4层，每层等宽等高3—10格，. 空地、# 墙、S 唯一起点、G 唯一出口、C 金币、L 相邻层同坐标配对梯子。全部楼层、金币、出口可达。已有 models 的 solid:true 表示整格不可穿越障碍；修改地图时保留未要求改动的模型及其碰撞属性，并确保所有目标仍可达，不凭空构造大网格。',
  grid:'{"version":1,"title":"游戏名","rows":["S.C","##.","..G"]}。3—16行列等宽，. 空地、# 墙、S 唯一起点、C 金币、G 唯一出口；全部金币和出口可达。'
 });
 export function gameMessages(kind,prompt){
