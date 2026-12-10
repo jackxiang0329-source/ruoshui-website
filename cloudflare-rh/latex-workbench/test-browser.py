@@ -354,7 +354,7 @@ def compile_chinese_article(page,engine):
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 
-def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts_only=False,repetitions=1):
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts_only=False,repetitions=1,browser_factory=None):
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
@@ -363,9 +363,22 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
         for trial,fixture in enumerate(fixtures,1):
             label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
             print("START:",label,flush=True)
-            context=browser.new_context(accept_downloads=True,service_workers="block")
-            bind_network(context)
+            # Font stability trials must use separate Chromium processes, not
+            # just separate contexts sharing a browser process and its caches.
+            trial_browser=None
+            context=None
+            trial_network=None
             try:
+                if fonts_only:
+                    trial_browser=browser_factory()
+                    trial_network=LocalPublicationNetwork(base)
+                    print("COLD-PROCESS:",label,flush=True)
+                active_browser=trial_browser if fonts_only else browser
+                context=active_browser.new_context(accept_downloads=True,service_workers="block")
+                if trial_network is not None:
+                    trial_network.bind(context)
+                else:
+                    bind_network(context)
                 page=context.new_page()
                 page.on("dialog",lambda d:d.accept())
                 page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
@@ -375,7 +388,19 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                     compile_chinese_article(page,engine)
                 else:
                     compile_combined_book(page,engine,remote=remote)
-                verify_network()
+                if trial_network is not None:
+                    trial_network.verify()
+                    print("PASS: no external HTTP or WebSocket attempts in this cold process",flush=True)
+                else:
+                    verify_network()
+                # Close the context and process before recording a successful
+                # terminal result; a failed cleanup must not count as a pass.
+                context.close()
+                context=None
+                if trial_browser is not None:
+                    trial_browser.close()
+                    trial_browser=None
+                    trial_network.verify()
                 if fonts_only:
                     print("TRIAL-RESULT:",label,"pass",flush=True)
             except Exception as error:
@@ -387,7 +412,12 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                 if evidence:
                     print("CAPACITY:",label,json.dumps({"requestedBytes":int(evidence.group(1)),"limitBytes":int(evidence.group(2))}),flush=True)
             finally:
-                context.close()
+                try:
+                    if context is not None:
+                        context.close()
+                finally:
+                    if trial_browser is not None:
+                        trial_browser.close()
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 def compile_elegant_matrix(browser):
     # Exact original classes are supplied inside each project, never installed
@@ -430,6 +460,11 @@ def compile_elegant_matrix(browser):
     assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
 
 with sync_playwright() as p:
+    if args.mode=="chinese-fonts":
+        compile_combined_book_matrix(None,(args.engine,) if args.engine else ("xe","lua"),
+            fonts_only=True,repetitions=args.font_repetitions or 1,
+            browser_factory=lambda:p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"]))
+        raise SystemExit(0)
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
     bind_network(context)
@@ -462,10 +497,6 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
-        browser.close()
-        raise SystemExit(0)
-    if args.mode=="chinese-fonts":
-        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),fonts_only=True,repetitions=args.font_repetitions or 1)
         browser.close()
         raise SystemExit(0)
     if args.mode in ("book","remote-book"):
