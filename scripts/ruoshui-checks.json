@@ -302,6 +302,10 @@
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-google-callback-boundary.mjs"
+      ],
+      [
         "scripts/test-ruoshui-exam-request.mjs"
       ],
       [
