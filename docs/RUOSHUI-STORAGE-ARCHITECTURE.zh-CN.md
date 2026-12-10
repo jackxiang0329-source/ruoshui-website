@@ -107,3 +107,9 @@ Node22.16.0 本地严格未处理拒绝模式实际运行42项模拟断言通过
 新增 catalog-hyperdrive.mjs，由可信 Worker 调用方在每次 invocation 内传入独立 Hyperdrive binding 及 pg Client 构造器。每个目录操作建立新的客户端，复用原有只读事务、参数化 SQL、语句及锁时限、查询预算；客户端结束尝试共享同一 Promise，连接失败、查询异常及错误事件均脱敏，不使用跨请求全局 Pool，不接受用户提供的 DSN。每实例默认单并发、可配置1—4，默认连接等待2秒、应用等待4秒。应用等待超时不会主动取消底层查询，底层任务未结束仍占用额度；不保证 Worker invocation 结束后异步清理继续执行。Hyperdrive 自身负责上游连接池及请求结束时边缘连接清理。真实集成需在独立预览环境提供 nodejs_compat、兼容日期至少2024-09-23、pg 8.16.3 或受支持版本、独立 Hyperdrive binding、核验上游 TLS 与最小权限、缓存策略及连接容量；不得将 Worker 全局变量保存为已连接客户端。参考 https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/ 、https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/ 、https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/ 。
 
 本地 Node22.16.0 严格未处理拒绝模式实际执行44项新增模拟 Client 断言、53项既有模拟池测试及14项集成测试，共111项通过；新增两份文件的 Git Blob SHA 与本地测试版本一致。新测试纳入统一巡检、安全任务及构建门禁。未安装真实驱动、配置或创建 Hyperdrive、执行真实 Worker 请求、连接生产数据库或完成全站构建。之前三个 CI 工作流仍失败；保留发布门禁。
+
+## 第十二项实施：默认关闭的公开目录 HTTP 接口
+
+新增 catalog-api.mjs，主站 Worker 在原有 apiSecurityGate 之后分派精确路径 /api/public-catalog。仅接受 GET，支持 id 单条查询或 subject（math/physics/chemistry）及 after、limit 游标分页；拒绝重复、未知、混合或非法参数，限制 URL 长度，返回 no-store、nosniff JSON，统一隐藏内部错误。默认无配置或 disabled 返回404；启用时必须明确 RUOSHUI_API_GATE=1 且 RUOSHUI_CATALOG_BACKEND=d1 或 hyperdrive，禁止隐式后端回退与双绑定。D1 使用独立 CATALOG_DB，拒绝与 DB、ACCOUNT_DB 对象完全相同的配置；对象身份判断不能代替实际 Cloudflare 资源 ID 隔离核验。Hyperdrive 使用独立 CATALOG_HYPERDRIVE 及可信调用方注入 Client；当前主站未安装/注入真实 pg Client，故选择 hyperdrive 时仍安全返回503，不应启用该生产配置。单请求创建目录实例，不能视为跨请求全局限流。主站未设置任何启用变量或新资源绑定。
+
+本地 Node22.16.0 严格模式实际执行46项新增 HTTP 模拟绑定断言、44项原 Hyperdrive 断言复跑通过，共90项；两份新增文件 Git Blob SHA 与本地测试版本一致，主站 Worker 改动经 GitHub 回读核对，未执行完整 Worker 构建或真实浏览器测试。新增接口测试已纳入统一巡检、安全任务及构建门禁。上一轮三项 CI 均失败，仍未完成真实 PostgreSQL、Hyperdrive 和生产部署，不修改生产数据库或资源，不绕过发布门禁。
