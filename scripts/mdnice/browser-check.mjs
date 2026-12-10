@@ -36,6 +36,17 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
+ // WebKit reports same-origin blob loads as routed requests. They are
+ // in-memory browser resources, not outgoing HTTP. Keep origin checks exact.
+ function isLocalRequest(value){
+  try{
+   const u=new URL(value);
+   return (u.protocol==='http:'||u.protocol==='blob:')&&u.origin===origin&&!u.username&&!u.password;
+  }catch{return false}
+ }
+ assert.equal(isLocalRequest(origin+'/toolbox/mdnice.html'),true);
+ assert.equal(isLocalRequest('blob:'+origin+'/fixture'),true);
+ for(const value of ['https://example.org/a','blob:https://example.org/a','blob:null/a',origin+'0/a',origin.replace('127.0.0.1','localhost')+'/a','file:///tmp/a','javascript:void(0)'])assert.equal(isLocalRequest(value),false,value);
 try{
  for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
  const browser=await engine.launch();
@@ -44,7 +55,7 @@ try{
  const context=await browser.newContext({viewport,acceptDownloads:true});
  const page=await context.newPage();const errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',route=>{if(!route.request().url().startsWith(origin+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
+ await page.route('**/*',route=>{const url=route.request().url();if(!isLocalRequest(url)){external.push(url);return route.abort()}return route.continue()});
  await page.goto(origin+'/toolbox/mdnice.html');
  assert.equal(await page.locator('#upstreamPanel').evaluate(el=>el.open),false);
  await page.locator('#workbenchNav a[href="#formulaPanel"]').click();
@@ -400,7 +411,7 @@ try{
  await page.locator('#recoveryStatus').getByText('草稿已另存为新文章并保存',{exact:false}).waitFor();
  assert.equal(await page.locator('#source').inputValue(),'窗口 A 未保存草稿');
  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('rhmath.markdown.library.v2')).docs.some(d=>d.body==='窗口 B 新稿')));
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ assert.deepEqual(errors,[],name+' '+viewport.width+' page errors');assert.deepEqual(external,[],name+' '+viewport.width+' nonlocal requests');
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');
  await context.close();
  }
