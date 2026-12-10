@@ -376,8 +376,12 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                 else:
                     compile_combined_book(page,engine,remote=remote)
                 verify_network()
+                if fonts_only:
+                    print("TRIAL-RESULT:",label,"pass",flush=True)
             except Exception as error:
                 failures.append(label)
+                if fonts_only:
+                    print("TRIAL-RESULT:",label,"fail",flush=True)
                 print("FAIL:",label,str(error)[:32000],flush=True)
                 evidence=re.search(r"Cannot enlarge memory, requested (\d+) bytes, but the limit is (\d+) bytes!",str(error),re.I)
                 if evidence:
