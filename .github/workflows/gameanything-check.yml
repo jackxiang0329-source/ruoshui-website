@@ -17,6 +17,17 @@ on:
 permissions:
   contents: read
 jobs:
+  runner-probe:
+    name: Runner startup probe (no checkout)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Runner environment
+        run: |
+          echo 'Runner startup reached shell'
+          uname -s
+          command -v node && node --version
+          command -v python3 && python3 --version
   standalone:
     runs-on: ubuntu-latest
     timeout-minutes: 5
