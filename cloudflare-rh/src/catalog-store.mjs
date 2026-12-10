@@ -1,11 +1,12 @@
 // Read-only catalog adapter for a new isolated business database. No auth or private data.
 import {createCatalogQueryBudget} from './catalog-query-budget.mjs';
+import {CATALOG_POSTGRES_SQL} from './catalog-postgres-pool.mjs';
 const ID=/^[a-z0-9][a-z0-9-]{0,63}$/;
 const SUBJECTS=new Set(['math','physics','chemistry']);
 const COLUMNS='id,subject,title,published_at';
 const SQL=Object.freeze({
  d1:{get:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE id=? AND published=1`,list:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE subject=? AND published=1 AND id>? ORDER BY id LIMIT ?`},
- postgres:{get:`SELECT ${COLUMNS} FROM public.rs_public_catalog WHERE id=$1 AND published=1`,list:`SELECT ${COLUMNS} FROM public.rs_public_catalog WHERE subject=$1 AND published=1 AND id>$2 ORDER BY id LIMIT $3`}
+ postgres:CATALOG_POSTGRES_SQL
 });
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 function validTitle(value){
