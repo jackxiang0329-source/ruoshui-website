@@ -77,6 +77,52 @@ def trial(label, image, overlay, report, candidate, output, repetitions):
         docker("stop", "--time", "5", cid)
 
 
+def summarize_trial_log(path, repetitions, exit_code):
+    """Require one explicit terminal result per planned trial; no inferred pass."""
+    rows = {f"lua/article/cold-{i}": {"status": "missing"} for i in range(1, repetitions + 1)}
+    started = set()
+    issues = []
+    if not path.is_file():
+        return {"complete": False, "trials": rows, "issues": ["missing browser log"]}
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            line = line.rstrip("\r\n")
+            match = re.fullmatch(r"START: (lua/article/cold-\d+)", line)
+            if match:
+                label = match[1]
+                if label not in rows or label in started:
+                    issues.append("unexpected or duplicate start: " + label)
+                else:
+                    started.add(label)
+                continue
+            match = re.fullmatch(r"TRIAL-RESULT: (lua/article/cold-\d+) (pass|fail)", line)
+            if match:
+                label, status = match.groups()
+                if label not in started or label not in rows or rows[label]["status"] != "missing":
+                    issues.append("unexpected or duplicate terminal result: " + label)
+                else:
+                    rows[label]["status"] = status
+                continue
+            match = re.fullmatch(r"CAPACITY: (lua/article/cold-\d+) (.+)", line)
+            if match:
+                label, raw = match.groups()
+                try:
+                    value = json.loads(raw)
+                    if (label not in rows or rows[label]["status"] != "fail"
+                            or "capacity" in rows[label] or set(value) != {"requestedBytes", "limitBytes"}
+                            or any(type(v) is not int for v in value.values())
+                            or not 0 < value["limitBytes"] < value["requestedBytes"]):
+                        raise ValueError("invalid capacity evidence")
+                    rows[label]["capacity"] = value
+                except (ValueError, TypeError):
+                    issues.append("invalid capacity evidence: " + label)
+    complete = not issues and started == set(rows) and all(r["status"] != "missing" for r in rows.values())
+    if complete and ((exit_code == 0) != all(r["status"] == "pass" for r in rows.values())):
+        issues.append("exit code disagrees with terminal trial results")
+        complete = False
+    return {"complete": complete, "trials": rows, "issues": issues}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, help="already built overlay-enabled editor immutable image ID")
@@ -100,6 +146,8 @@ def main():
                                                 args.output, args.repetitions)}
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             results[label] = {"exitCode": None, "infrastructureError": str(error)[:2000]}
+        results[label]["browserEvidence"] = summarize_trial_log(
+            args.output / (label + ".log"), args.repetitions, results[label]["exitCode"])
         # Persist after each run, even if the next trial fails.
         evidence = {"schema": 1, "scope": SCOPE, "image": args.image,
                     "candidate": candidate, "repetitions": args.repetitions,
@@ -107,7 +155,8 @@ def main():
         (args.output / "comparison.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(evidence, indent=2))
     # A baseline failure must never become a green release gate.
-    return 0 if all(row["exitCode"] == 0 for row in results.values()) else 1
+    return 0 if all(row["exitCode"] == 0 and row["browserEvidence"]["complete"]
+                    for row in results.values()) else 1
 
 
 if __name__ == "__main__":
