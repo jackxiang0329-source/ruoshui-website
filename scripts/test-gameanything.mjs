@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/gameanything-quiz.mjs';
 import {validateStory,storyStats,mountStory,standaloneStory,sampleStory} from '../cloudflare-rh/public/gameanything-story.mjs';
 import {validateGrid,createGridState,moveGrid,standaloneGrid,sampleGrid} from '../cloudflare-rh/public/gameanything-grid.mjs';
+import {parseMazeRequest,generateMaze,verifyMaze} from '../cloudflare-rh/public/gameanything-maze-generator.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -52,4 +53,15 @@ const gridHtml=standaloneGrid({...sampleGrid,title:'</script><img src=x>'});
 assert.ok(!gridHtml.includes('<img'));assert.equal(gridHtml.split('</script>').length,2);assert.ok(gridHtml.includes("connect-src 'none'"));
 for(const id of ['gaGridEditor','gaGridInput','gaGridDraw','gaGridPlay','gaGridJson','gaGridHtml','gaGridPreview'])assert.ok(page.includes('id="'+id+'"'));
 assert.match(page,/gameanything-grid-ui\.mjs/);
+assert.deepEqual(parseMazeRequest('生成 9×9 迷宫，包含 5 枚金币，种子 42'),{width:9,height:9,coins:5,seed:42});
+assert.equal(parseMazeRequest('创建 10x8地图,有0个金币').coins,0);
+for(const fn of [()=>parseMazeRequest('任意游戏'),()=>generateMaze({width:2,height:8,coins:1}),()=>generateMaze({width:3,height:3,coins:254}),()=>generateMaze({width:8,height:8,coins:1,seed:4294967296})])assert.throws(fn);
+for(let width=3;width<=16;width++)for(let height=3;height<=16;height++)for(const seed of [0,42,4294967295]){
+ const opts={width,height,coins:3,seed},map=generateMaze(opts),v=verifyMaze(map);
+ assert.ok(v.won&&v.coins===3&&map.rows.length===height&&map.rows.every(r=>r.length===width));
+ let state=createGridState(map);for(const direction of v.route)state=moveGrid(map,state,direction);
+ assert.ok(state.won&&state.moves===v.moves);assert.deepEqual(map,generateMaze(opts));
+}
+assert.ok(verifyMaze(sampleGrid).won);assert.ok(verifyMaze(generateMaze({width:3,height:3,coins:0})).won);
+for(const id of ['gaMazeRequest','gaMazeGenerate','gaMazeVerify','gaMazeRoute'])assert.ok(page.includes('id="'+id+'"'));
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
