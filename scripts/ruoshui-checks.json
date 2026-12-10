@@ -123,6 +123,10 @@
       ],
       [
         "--experimental-sqlite",
+        "scripts/test-ruoshui-catalog-store.mjs"
+      ],
+      [
+        "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
       [
