@@ -1,3 +1,4 @@
+import './test-gameanything-physics-view.mjs';
 import './test-gameanything-physics.mjs';
 import './test-gameanything-ai-webgl.mjs';
 import './test-gameanything-webgl.mjs';
