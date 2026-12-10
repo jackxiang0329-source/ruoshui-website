@@ -1,6 +1,7 @@
 import {readModelProfile} from './latex-ai-shared-profile.js';
 import {aiEndpoint,requestAiProject} from './latex-ai-project.js';
 import {gameMessages,revisionMessages,repairMessages,validateGameReply,capGameRequest,createGameHistory,attachGameImages,attachGameVideo,GAME_IMAGE_COUNT,GAME_IMAGE_SOURCE_LIMIT,GAME_VIDEO_LIMIT} from '../public/gameanything-ai-core.mjs';
+import {mountGameProjects} from './gameanything-ai-projects.js';
 import {prepareGameVideo} from './gameanything-ai-video.js';
 import {prepareGameImages} from './gameanything-ai-images.js';
 import {mountQuiz,standaloneQuiz} from '../public/gameanything-quiz.mjs';
@@ -8,9 +9,9 @@ import {mountStory,standaloneStory} from '../public/gameanything-story.mjs';
 import {mountGrid,standaloneGrid} from '../public/gameanything-grid.mjs';
 const $=id=>document.getElementById(id),status=$('gaAiStatus'),preview=$('gaAiPreview'),output=$('gaAiOutput'),draft=$('gaAiDraft');
 const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft','gaAiImages','gaAiVideo','gaAiVisionConsent'].map($);
-const history=createGameHistory();let active=null;
+const history=createGameHistory();let active=null,projectUi=null;
 function resetConsent(){ $('gaAiConsent').checked=false;$('gaAiVisionConsent').checked=false }
-function buttons(){const has=!!history.current();$('gaAiJson').disabled=$('gaAiHtml').disabled=!!active||!has;$('gaAiUndo').disabled=!!active||!history.canUndo();$('gaAiRevise').disabled=!!active||!has;$('gaAiRepair').disabled=!!active||!draft.value.trim();$('gaAiLocal').disabled=!!active||!draft.value.trim()}
+function buttons(){const has=!!history.current();$('gaAiJson').disabled=$('gaAiHtml').disabled=!!active||!has;$('gaAiUndo').disabled=!!active||!history.canUndo();$('gaAiRevise').disabled=!!active||!has;$('gaAiRepair').disabled=!!active||!draft.value.trim();$('gaAiLocal').disabled=!!active||!draft.value.trim();projectUi?.update()}
 function busy(value){fields.forEach(el=>el.disabled=value);$('gaAiLoad').disabled=$('gaAiRun').disabled=value;$('gaAiCancel').disabled=!value;buttons()}
 function render(artifact){output.value=JSON.stringify(artifact.game,null,2);({quiz:mountQuiz,story:mountStory,grid:mountGrid}[artifact.kind])(preview,artifact.game);buttons()}
 function accept(kind,raw){const a=history.commit(kind,raw);render(a);draft.value='';buttons();return a}
@@ -52,4 +53,5 @@ $('gaAiUndo').onclick=()=>{if(active)return;try{const a=history.undo();$('gaAiKi
 $('gaAiCancel').onclick=()=>active?.abort();
 $('gaAiJson').onclick=()=>{const a=history.current();if(a&&!active)save(JSON.stringify(a.game,null,2),'ruoshui-'+a.kind+'.json','application/json')};
 $('gaAiHtml').onclick=()=>{const a=history.current();if(a&&!active)save(({quiz:standaloneQuiz,story:standaloneStory,grid:standaloneGrid}[a.kind])(a.game),'ruoshui-'+a.kind+'.html','text/html;charset=utf-8')};
+projectUi=mountGameProjects({getCurrent:()=>history.current(),canOperate:()=>!active,restore:(kind,game)=>{const a=accept(kind,JSON.stringify(game));$('gaAiKind').value=a.kind;resetConsent()},download:save});
 busy(false);
