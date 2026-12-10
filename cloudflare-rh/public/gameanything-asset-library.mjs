@@ -53,7 +53,7 @@ export function importAsset(raw,id){
 }
 export function applySceneAsset(world,kind,data){
  const clean=validateAssetData(kind,data);
- if(kind==='mesh')throw Error('静态模型尚未接入游戏场景');
+ if(kind==='mesh')throw Error('静态模型需要单独指定场景位置和变换');
  const old=world.materials??{};
  return {...world,materials:validateVoxelMaterials(kind==='materials'?clean:kind==='actor'?{...old,actor:clean}:{...old,pattern:'image',texture:clean})};
 }
