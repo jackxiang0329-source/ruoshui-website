@@ -6,7 +6,7 @@ export function defaultVoxelMaterials(){
 export function validateVoxelMaterials(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('材质必须为对象');
  const defaults=defaultVoxelMaterials(),keys=Object.keys(raw);
- if(keys.some(k=>!Object.hasOwn(defaults,k)&&k!=='texture'))throw Error('未知材质字段');
+ if(keys.some(k=>!Object.hasOwn(defaults,k)&&!['texture','lighting','sparks'].includes(k)))throw Error('未知材质字段');
  const out={...defaults};
  for(const k of ['floor','wall','ladder','coin','goal'])if(Object.hasOwn(raw,k)){
   if(typeof raw[k]!=='string'||!/^#[0-9a-fA-F]{6}$/.test(raw[k]))throw Error('材质颜色必须为六位十六进制色值');
@@ -15,6 +15,8 @@ export function validateVoxelMaterials(raw){
  if(Object.hasOwn(raw,'pattern')){if(!['solid','checker','brick','stripes','image'].includes(raw.pattern))throw Error('未知纹理模式');out.pattern=raw.pattern}
  if(Object.hasOwn(raw,'scale')){if(!Number.isInteger(raw.scale)||raw.scale<1||raw.scale>12)throw Error('纹理密度须为1—12的整数');out.scale=raw.scale}
  if(Object.hasOwn(raw,'texture'))out.texture=validateTexture(raw.texture);
+ if(Object.hasOwn(raw,'lighting')){if(!['classic','lantern'].includes(raw.lighting))throw Error('未知光照模式');out.lighting=raw.lighting}
+ if(Object.hasOwn(raw,'sparks')){if(typeof raw.sparks!=='boolean')throw Error('粒子开关须为布尔值');out.sparks=raw.sparks}
  if(out.pattern==='image'&&!out.texture)throw Error('图片纹理需要本地贴图');
  return out;
 }
