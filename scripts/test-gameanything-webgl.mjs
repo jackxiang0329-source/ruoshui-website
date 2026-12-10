@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {sampleVoxel,createVoxelState,moveVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
 import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,voxelUVBatches,createVoxelGL} from '../cloudflare-rh/public/gameanything-voxel-webgl.mjs';
+import {standalonePhysics} from '../cloudflare-rh/public/gameanything-physics-view.mjs';
 import {standaloneVoxel,mountVoxel} from '../cloudflare-rh/public/gameanything-voxel-view.mjs';
 let n=0;const ok=v=>{assert.ok(v);n++},eq=(a,b)=>{assert.deepEqual(a,b);n++},bad=f=>{assert.throws(f);n++};
 const state=createVoxelState(sampleVoxel),I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -82,4 +83,11 @@ uvGPU.draw(uvWorld,state,1);eq(uvFixture.calls.filter(c=>c[0]==='texImage2D').le
 uvGPU.draw({...uvWorld,playerModel:{...uvWorld.playerModel,mesh:uvMesh}},state,0);eq(uvFixture.calls.filter(c=>c[0]==='texImage2D').length,4);eq(uvFixture.calls.filter(c=>c[0]==='deleteTexture').length,1);
 uvGPU.draw(sampleVoxel,state,0);eq(uvFixture.calls.filter(c=>c[0]==='deleteTexture').length,2);
 uvGPU.dispose();uvGPU.dispose();eq(uvFixture.calls.filter(c=>c[0]==='deleteTexture').length,3);
+const exportWorld={...sampleVoxel,models:[model],playerModel:uvWorld.playerModel,materials:uvWorld.materials};
+for(const html of [standaloneVoxel(exportWorld,'webgl'),standalonePhysics(exportWorld)]){
+ const code=html.match(/<script>([\s\S]*)<\/script>/)[1],api=new Function(code.slice(0,code.lastIndexOf('\nmount'))+'\nreturn {voxelUVBatches,createVoxelGL}')();
+ const offline=fakeGL(),engine=api.createVoxelGL(offline.canvas);engine.draw(exportWorld,state,0);
+ eq(offline.calls.filter(c=>c[0]==='drawArrays').length,4);eq(offline.calls.filter(c=>c[0]==='texImage2D').length,4);
+ eq(api.voxelUVBatches(exportWorld,state).map(b=>b.texture),[red,green]);engine.dispose();eq(offline.calls.filter(c=>c[0]==='deleteTexture').length,3);
+}
 console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
