@@ -1,3 +1,4 @@
+import hashlib
 import contextlib
 import importlib.util
 import io
@@ -46,6 +47,35 @@ class HandoffTests(unittest.TestCase):
             f.write_bytes(b"x" * (mod.LIMIT + 1))
             with self.assertRaises(ValueError):
                 mod.read_manifest(f)
+
+    def test_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = pathlib.Path(directory) / "receipt.json"
+            digest = "a" * 64
+            with patch.object(mod.subprocess, "run", return_value=Mock(returncode=0)) as run:
+                self.assertEqual(mod.execute("/fake/gameanything", BASE, digest, p), 0)
+                receipt = json.loads(p.read_text(encoding="utf-8"))
+                self.assertEqual(receipt["manifest_sha256"], digest)
+                self.assertEqual(receipt["status"], "cli_exit_zero")
+                self.assertEqual(receipt["returncode"], 0)
+                self.assertNotIn("goal", receipt)
+                self.assertNotIn("title", receipt)
+                with self.assertRaises(FileExistsError):
+                    mod.execute("/fake/gameanything", BASE, digest, p)
+                run.assert_called_once()
+            with patch.object(mod.subprocess, "run", return_value=Mock(returncode=3)):
+                p = pathlib.Path(directory) / "nonzero.json"
+                self.assertEqual(mod.execute("/fake/gameanything", BASE, digest, p), 3)
+                self.assertEqual(json.loads(p.read_text())["status"], "cli_exit_nonzero")
+            with patch.object(mod.subprocess, "run", side_effect=mod.subprocess.TimeoutExpired("cli", 60)):
+                p = pathlib.Path(directory) / "timeout.json"
+                with self.assertRaises(mod.subprocess.TimeoutExpired):
+                    mod.execute("/fake/gameanything", BASE, digest, p)
+                self.assertEqual(json.loads(p.read_text())["status"], "unknown")
+            f = pathlib.Path(directory) / "manifest.json"
+            raw = json.dumps(BASE, ensure_ascii=False).encode("utf-8")
+            f.write_bytes(raw)
+            self.assertEqual(mod.read_manifest_with_digest(f), (BASE, hashlib.sha256(raw).hexdigest()))
 
 if __name__ == "__main__":
     unittest.main()
