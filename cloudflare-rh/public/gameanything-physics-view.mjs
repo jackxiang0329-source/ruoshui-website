@@ -3,7 +3,7 @@ import {sceneModelVertices} from './gameanything-scene-models.mjs';
 import {lanternUniform,updateCoinEffects,effectVertices} from './gameanything-effects.mjs';
 import {validateTexture,textureBytes} from './gameanything-texture.mjs';
 import {defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms} from './gameanything-materials.mjs';
-import {validateVoxel,createVoxelState,voxelKey} from './gameanything-voxel.mjs';
+import {validateVoxel,createVoxelState,voxelKey,voxelCell} from './gameanything-voxel.mjs';
 import {createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,PHYSICS_DT,PHYSICS_RADIUS,PHYSICS_SPEED} from './gameanything-physics.mjs';
 import {actorAppearance,actorPose,actorParts,appendActorMesh} from './gameanything-actor.mjs';
 import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL} from './gameanything-voxel-webgl.mjs';
@@ -23,7 +23,7 @@ export function mountPhysics(root,world){
  function show(){
   if(disposed)return;
   if(gpu){try{gpu.draw(world,{...state,bursts},azimuth)}catch{failGPU()}}
-  const p=state.pos;map.textContent=world.layers[p.z].map((r,y)=>[...r].map((c,x)=>p.x===x&&p.y===y?'@':c==='C'&&state.coins.includes(p.z+':'+y+':'+x)?'.':c).join(' ')).join('\n');
+  const p=state.pos;map.textContent=world.layers[p.z].map((r,y)=>[...r].map((c,x)=>p.x===x&&p.y===y?'@':c==='C'&&state.coins.includes(p.z+':'+y+':'+x)?'.':voxelCell(world,x,y,p.z)).join(' ')).join('\n');
   status.textContent=(state.won?'通关！':running?'试玩中':'已暂停')+' · 楼层 '+(p.z+1)+' · 金币 '+state.coins.length+'/'+world.layers.flat().join('').split('C').slice(1).length+' · 坐标 '+state.x.toFixed(2)+', '+state.y.toFixed(2)+' · 跳跃高度 '+state.height.toFixed(2)+' · '+(gpu?'WebGL':'文字地图');
  }
  function stop(){running=false;state={...state,moving:false};if(frame!==null)win.cancelAnimationFrame(frame);frame=null;last=null;acc=0;resetInput()}
@@ -61,6 +61,6 @@ export function mountPhysics(root,world){
 }
 export function standalonePhysics(raw){
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
+ const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[voxelCell,createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 连续运动</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+code+'\nmountPhysics(document.getElementById("game"),'+data+');</script></html>';
 }
