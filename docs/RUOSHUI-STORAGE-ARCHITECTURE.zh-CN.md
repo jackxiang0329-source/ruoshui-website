@@ -59,3 +59,9 @@ catalog-postgres-health.mjs 仅供可信维护端调用，注入受控 connect �
 新增 scripts/ruoshui-storage-topology.mjs，供可信维护端对拟部署资源标识进行离线核验。production 与 preview 必须分别提供 researchDb（现有研究 DB）、accountDb（独立 ACCOUNT_DB）、privateBucket（专用私有 R2），catalogBackend 显式选择 disabled/d1/postgres；D1 目录需 catalogDb，PostgreSQL 目录需 catalogHyperdrive，拒绝无关后端残留配置。各 D1 UUID、R2 bucket 名称及 Hyperdrive ID 在同一类型内跨业务及环境不得重复；返回仅包含后端与资源数量，不回显标识或额外字段。使用合成配置的 Node22.16 29项断言实际通过，两份新增文件 Git Blob 与本地一致。统一巡检137项，独立安全 job 24套。
 
 该工具是离线计划预检，不是实际 Cloudflare 配置检查，不证明不同 Hyperdrive ID 指向不同 PostgreSQL 上游，也不验证资源所属账号、真实权限、备份或绑定；正式接入需另行只读核验上游数据库身份与角色、实际配置和连接。未设置生产或预览绑定、创建资源、修改数据库、部署或产生付费支出。上一轮 PostgreSQL fixture 与 security-core 日志均返回 BlobNotFound，任务步骤未返回，CI 根因仍不明；本轮保留全部发布门禁。
+
+## 第四项实施：连接释放与合成测试库安全门禁
+
+维护探针共享一次连接关闭尝试；同步异常、异步拒绝及超时不会触发重复 close。仍不保证底层驱动完成取消或释放，实际驱动应提供自己的超时和清理机制。Node 22.16.0 严格未处理拒绝模式实际执行39项模拟连接断言通过，两份源文件的 Git Blob SHA 与本地测试版本一致。
+
+独立 SQL 验收增加显式 disposable-ci-only 标志、rs_catalog 数据库及 postgres 会话/当前角色核验，并要求目标表与测试角色不存在。未确认执行必须在任何测试 DDL/DML 前拒绝。工作流只接受 psql 返回3且包含预期拒绝标记，不能将连接失败或其他 SQL 错误当作安全测试通过。Bash 语法及5项模拟退出码场景通过；真实 PostgreSQL 16 未运行，门禁仅为纵深保护，不能证明数据库实例确实可丢弃。禁止使用生产连接参数。未读取或修改任何生产数据，未改变发布门禁。此前重试仍失败，日志返回 BlobNotFound。
