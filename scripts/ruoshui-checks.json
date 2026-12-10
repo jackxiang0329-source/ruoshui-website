@@ -134,6 +134,10 @@
         "scripts/test-ruoshui-google-transport.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-google-login-transaction.mjs"
+      ],
+      [
         "scripts/test-ruoshui-account-center.mjs"
       ],
       [
