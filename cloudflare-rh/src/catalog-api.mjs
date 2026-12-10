@@ -5,15 +5,16 @@ const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status
 const deny=(status,error,extra)=>json({error},status,extra);
 const ID=/^[a-z0-9][a-z0-9-]{0,63}$/;
 const SUBJECTS=new Set(['math','physics','chemistry']);
+export function isCatalogRoute(path){return path==='/api/public-catalog'||path.startsWith('/api/public-catalog/')}
 // Invoke only after the site's outer API security gate has accepted the request.
 // Client is injected by trusted Worker code, never derived from request input.
 export async function catalogApi(request,env={}, {Client}={}){
+ const url=new URL(request.url);
+ if(url.pathname!=='/api/public-catalog')return deny(404,'Catalog not found');
  const backend=env.RUOSHUI_CATALOG_BACKEND;
  if(backend===undefined||backend==='disabled')return deny(404,'Catalog not found');
  if(env.RUOSHUI_API_GATE!=='1'||!['d1','hyperdrive'].includes(backend))return deny(503,'Catalog unavailable');
  if(request.method!=='GET')return deny(405,'Method not allowed',{Allow:'GET'});
- const url=new URL(request.url);
- if(url.pathname!=='/api/public-catalog')return deny(404,'Catalog not found');
  if(url.href.length>2048)return deny(414,'Request URL too long');
  const q=Object.create(null);
  for(const [key,value] of url.searchParams){if(!['id','subject','after','limit'].includes(key)||Object.hasOwn(q,key))return deny(400,'Invalid catalog query');q[key]=value}
