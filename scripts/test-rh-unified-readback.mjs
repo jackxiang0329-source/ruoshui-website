@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createServer} from 'node:http';
+import {verifyResponse,verifyUnifiedReadback} from './verify-rh-unified-readback.mjs';
+import {ASSETS,PREFIX,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+const body=Buffer.from('fixture bytes'),sha256=createHash('sha256').update(body).digest('hex'),pin={bytes:body.length,sha256},etag='"'+sha256+'"';
+let count=0,requests=0;const eq=(a,b)=>{assert.deepEqual(a,b);count++};
+const server=createServer((req,res)=>{
+ requests++;
+ const h={'Content-Length':String(body.length),'Content-Type':'application/wasm','ETag':etag};
+ switch(req.url){
+  case '/redirect':res.writeHead(302,{Location:'/ok'});res.end();return;
+  case '/status':res.writeHead(503,h);res.end(body);return;
+  case '/partial':res.writeHead(206,{...h,'Content-Range':'bytes 0-12/13'});res.end(body);return;
+  case '/length':h['Content-Length']='99';break;
+  case '/type':h['Content-Type']='text/plain';break;
+  case '/etag':h.ETag='"wrong"';break;
+  case '/encoding':h['Content-Encoding']='gzip';break;
+  case '/range':h['Content-Range']='bytes 0-12/13';break;
+  case '/stall':res.writeHead(200,h);res.flushHeaders();return;
+ }
+ res.writeHead(200,h);res.end(req.url==='/corrupt'?Buffer.alloc(body.length,65):body);
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+try{
+ const origin='http://127.0.0.1:'+server.address().port,options={contentType:'application/wasm',etag,timeoutMs:2000};
+ eq(await verifyResponse(origin+'/ok',pin,options),pin);
+ for(const path of ['redirect','status','partial','length','type','etag','encoding','range','corrupt']){await assert.rejects(verifyResponse(origin+'/'+path,pin,options));count++}
+ await assert.rejects(verifyResponse(origin+'/stall',pin,{...options,timeoutMs:80}));count++;
+ eq(requests,11);
+ for(const bad of [0,-1,300001,NaN]){await assert.rejects(verifyResponse(origin+'/ok',pin,{...options,timeoutMs:bad}));count++}
+ eq(requests,11);
+ const manifest=JSON.stringify(bridgeReport()),calls=[];
+ await assert.rejects(verifyUnifiedReadback({fetcher:async(url,opts)=>{
+  calls.push(url);eq(opts.redirect,'error');eq(opts.credentials,'omit');eq(opts.method,'GET');
+  const r=calls.length===1?new Response(manifest,{headers:{'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(manifest))}}):new Response('missing',{status:503});
+  Object.defineProperty(r,'url',{value:url});return r;
+ },onVerified:()=>{throw Error('unexpected success')}}),/身份异常/);count++;
+ eq(calls,['https://rhmath.pages.dev'+PREFIX+'rhmath-chinese-overlay.json','https://rhmath.pages.dev'+PREFIX+Object.keys(ASSETS)[0]]);
+ eq(Object.keys(ASSETS).length,15);
+ console.log('Unified runtime readback:',count,'assertions passed (real loopback HTTP; synthetic bytes; no production requests)');
+}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
