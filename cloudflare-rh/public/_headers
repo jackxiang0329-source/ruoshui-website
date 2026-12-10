@@ -307,3 +307,6 @@
 
 /gameanything-glb-skin.mjs
   Cache-Control: no-cache
+
+/gameanything-asset-db.mjs
+  Cache-Control: no-cache
