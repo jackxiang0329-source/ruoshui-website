@@ -118,3 +118,9 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 新增 google-transport.mjs，固定 Google 官方授权、令牌交换与 JWKS HTTPS 端点；参考 https://developers.google.com/identity/openid-connect/reference 和 https://developers.google.com/identity/openid-connect/openid-connect 。仅使用 openid scope、authorization code、state、nonce 与 S256 PKCE；回调 URI 固定为 https://rhmath.pages.dev/api/auth/google/callback（预留，尚无路由），不允许调用方替换，不启用新域名。密钥和授权码仅供可信服务端 POST 表单，不输出至日志、页面或 URL；仅返回 ID token，丢弃访问及刷新令牌，ID token 必须继续通过已合并的签名和 claims 验证。每次外部请求默认8秒时限，64 KiB实际 UTF-8 JSON 字节上限，拒绝重定向、错误 HTTP、非JSON、非法字符和异常响应；超时尝试取消正文和迟到响应，错误信息不含原始凭据。不缓存 JWKS，目前尚未实现受限缓存、刷新策略及整体登录流程总时限。
 
 真实 Node22.16 执行41项断言通过（模拟 Google HTTP，真实 Request/Response/ReadableStream）；两份新增文件与本地测试 Git Blob 一致。统一巡检129项。PR #108 已合并，原身份核心39项为前轮测试记录，不重复声称复测。本轮未调用真实 Google token 端点，未加入 HTTP 路由、自动注册、签发会话、生产 OAuth 凭据、绑定、数据库或模型修改；回调流程、浏览器事务、身份绑定管理、生产限流与真实 Google 验收待完成。#108 的 CI/部署全部失败，保留发布门禁。
+
+## 第十阶段（第五部分）：Google 登录事务与绑定会话签发核心
+
+新增 google-login-transaction.mjs 仅供可信服务器调用，仍未接入 HTTP 路由。启动事务使用独立 __Host-ruoshui-google Cookie，Secure、HttpOnly、SameSite=Lax、Path=/、无 Domain、5分钟有效期，保存浏览器随机数、nonce、PKCE verifier；授权 URL 仅包含 state、nonce 和 S256 challenge，不含 verifier 或客户端密钥。数据库仅存四个随机值摘要。回调在对 Google 发出任何网络请求前以原子 DELETE 消耗匹配且未过期的事务；失败必须重新发起，避免并发重放。随后调用已固定的官方 token/JWKS 端点、校验真实 RSA 签名及 claims，在 INSERT SELECT 内根据已验证 subject 与活跃账号的绑定关系及当前权限世代签发12小时会话，仅存摘要；未知或停用账号不签发、不自动注册或按邮箱合并。每次外部调用仍采用8秒等待时限，签发前另检查回调开始以来30秒的时间边界；这不是覆盖全部 D1 调用的硬超时。Cookie 清除、回调参数白名单、精确跨站导航例外、限流、已有会话处理、废弃登录事务清理、真实浏览器与 Google 配置验收须在下一步路由接入完成。生产不得接受调用者传入的 fetcher、时钟、JWKS 或身份数据。
+
+实际 Node22.16 SQLite 与真实 RSA 签名验证47项新断言通过（模拟 Google HTTP）。两个新增文件及使用的 google-identity、google-transport、0001/0005 迁移 Git Blob 与本地实际测试一致。全站巡检130项、独立安全 job 十七套。PR #109 已合并，其41项为上一轮测试，不重复声称本轮复测。#109 完整 CI 与生产发布仍失败；本轮无公网登录、生产凭据、D1/R2 配置或模型修改。
