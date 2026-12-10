@@ -647,10 +647,10 @@ with sync_playwright() as p:
     page.fill("#projectSearchQuery","反向求和")
     page.click("#projectSearchButton")
     expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:2:8")
+    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:9:8")
     expect(hit).to_be_visible()
     hit.click()
-    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:2:8")
+    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:9:8")
     expect(page.locator("#edit")).to_have_value("sections/proof.tex")
     assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="反向求和"
     # TeX metacharacters are literal, not interpreted as a regular expression.
