@@ -16,7 +16,7 @@
 
 ## 快速入口
 
-- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关、多结局互动剧情及 2D 迷宫可视化编辑、固定中文指令生成、可复现种子和自动通关、路径检查、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；新增 [AI 游戏创作](cloudflare-rh/public/gameanything-ai.html) 源码，复用共享非密钥模型配置与四协议请求模块，支持已验证版本的 AI 修改、失败保留、草稿修复、本地编辑和单步撤销；不含云端游戏执行器，真实模型连接仍待验收。
+- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关、多结局互动剧情及 2D 迷宫可视化编辑、固定中文指令生成、可复现种子和自动通关、路径检查、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；新增 [AI 游戏创作](cloudflare-rh/public/gameanything-ai.html) 源码，复用共享非密钥模型配置与四协议请求模块，支持已验证版本的 AI 修改、失败保留、草稿修复、本地编辑、单步撤销和经授权的图片参考创作；不含云端游戏执行器，真实模型连接仍待验收。
 
 - [当前源码版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md) · [全功能目录](https://rhmath.pages.dev/research-hub.html) · [一体化工作台](https://rhmath.pages.dev/latex.html)（目标上线地址，最新部署未确认）。
 
