@@ -19,17 +19,24 @@ function item(row){
  if(!row||typeof row.id!=='string'||!ID.test(row.id)||!SUBJECTS.has(row.subject)||!validTitle(row.title)||!validDate(row.published_at))throw fail(503,'Catalog data unavailable');
  return {id:row.id,subject:row.subject,title:row.title,publishedAt:row.published_at};
 }
-export function createCatalogStore({backend,d1,postgres}={}){
- if(!Object.hasOwn(SQL,backend)||(backend==='d1'?typeof d1?.prepare!=='function':typeof postgres?.query!=='function'))throw fail(503,'Catalog backend unavailable');
+export function createCatalogStore(config={}){
+ if(!config||typeof config!=='object'||Array.isArray(config))throw fail(503,'Catalog backend unavailable');
+ const {backend,d1,postgres}=config;
+ if(typeof backend!=='string'||!Object.hasOwn(SQL,backend)||(backend==='d1'?typeof d1?.prepare!=='function':typeof postgres?.query!=='function'))throw fail(503,'Catalog backend unavailable');
  const sql=SQL[backend];
  async function rows(query,params,max){
-  try{const result=backend==='d1'?(await d1.prepare(query).bind(...params).all()).results:(await postgres.query(query,params)).rows;
-   if(!Array.isArray(result)||result.length>max)throw Error('Invalid response');return result.map(item);
+  try{const response=backend==='d1'?await d1.prepare(query).bind(...params).all():await postgres.query(query,params);
+   if(backend==='d1'&&response?.success!==undefined&&response.success!==true)throw Error('Invalid response');
+   const result=backend==='d1'?response?.results:response?.rows;
+   if(!Array.isArray(result)||result.length>max)throw Error('Invalid response');
+   const output=[];for(let i=0;i<result.length;i++){if(!Object.hasOwn(result,i))throw Error('Sparse response');output.push(item(result[i]))}return output;
   }catch{throw fail(503,'Catalog data unavailable')}
  }
  return Object.freeze({
   async get(id){if(typeof id!=='string'||!ID.test(id))throw fail(400,'Invalid catalog id');const found=await rows(sql.get,[id],1);if(found.length&&found[0].id!==id)throw fail(503,'Catalog data unavailable');return found[0]??null},
-  async list({subject,after='',limit=20}={}){
+  async list(options={}){
+   if(!options||typeof options!=='object'||Array.isArray(options))throw fail(400,'Invalid catalog query');
+   const {subject,after='',limit=20}=options;
    if(!SUBJECTS.has(subject)||typeof after!=='string'||after!==''&&!ID.test(after)||!Number.isInteger(limit)||limit<1||limit>50)throw fail(400,'Invalid catalog query');
    const found=await rows(sql.list,[subject,after,limit+1],limit+1);
    if(found.some((r,i)=>r.subject!==subject||r.id<=(i?found[i-1].id:after)))throw fail(503,'Catalog data unavailable');
