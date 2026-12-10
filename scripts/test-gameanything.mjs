@@ -260,4 +260,15 @@ assert.ok(page.includes('href="/gameanything-explore.html"'));
 for(const id of ['gaExploreInput','gaExploreFile','gaExploreStatus','gaExplorePreview','gaExploreSample','gaExploreVerify','gaExplorePlay','gaExploreJson','gaExploreHtml'])assert.ok(explorePage.includes('id="'+id+'"'));
 assert.ok(!/\b(fetch|innerHTML|eval|localStorage)\b/.test(exploreUi));
 assert.match(headers,/\/gameanything-explore\.html\n[^\n]*\n[^\n]*\n[^\n]*connect-src 'none'/);
+for(let width=3;width<=16;width++)for(let height=3;height<=16;height++){
+ const map=generateMaze({width,height,coins:2,seed:width*100+height});
+ let player=createExploreState(map);
+ for(const dir of verifyMaze(map).route){
+  const target=['right','down','left','up'].indexOf(dir);
+  while(player.facing!==target)player=stepExplore(map,player,'turn-right');
+  const next=stepExplore(map,player,'forward');assert.ok(next!==player);player=next;
+ }
+ assert.ok(player.won&&player.coins.length===2);
+ for(let facing=0;facing<4;facing++)drawExplore({fillStyle:'',fillRect(...values){if(!values.every(Number.isFinite))throw Error('画布几何非有限数')}},map,{...createExploreState(map),facing},64,40);
+}
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
