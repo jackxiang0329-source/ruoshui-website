@@ -132,6 +132,9 @@
         "scripts/test-ruoshui-catalog-postgres-health.mjs"
       ],
       [
+        "scripts/test-ruoshui-catalog-validation.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
