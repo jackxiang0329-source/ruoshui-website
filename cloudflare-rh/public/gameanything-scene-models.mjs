@@ -1,4 +1,4 @@
-import {validateStaticAsset} from './gameanything-glb.mjs';
+import {validateStaticAsset,modelVertexTexture} from './gameanything-glb.mjs';
 // Small, portable decorative meshes. Full-size assets remain in the asset library.
 // Optional solid flag reserves the whole cell; absent means legacy pass-through.
 export function validateSceneModels(raw,layers){
@@ -46,7 +46,7 @@ export function sceneModelVertices(world,state){
    const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);
    if(l>1e-12)for(let k=0;k<3;k++){
     const id=idx[i+k],source=model.mesh.normals?.slice(id*3,id*3+3),normal=source?[source[0]*ca+source[2]*sa,source[1],-source[0]*sa+source[2]*ca]:n,ln=Math.hypot(...normal);
-    const tint=color.map((v,j)=>v*(model.mesh.baseColor?.[j]??1)*(model.mesh.colors?.[id*3+j]??1));
+    const tex=modelVertexTexture(model.mesh,id),tint=color.map((v,j)=>v*(model.mesh.baseColor?.[j]??1)*(model.mesh.colors?.[id*3+j]??1)*tex[j]);
     out.push(...q[k],...normal.map(v=>v/ln),...tint);
    }
   }
