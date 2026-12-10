@@ -12,7 +12,7 @@ const suites=[
 ];
 if(process.argv.length!==2)throw Error('No arguments supported');
 const tasks=suites.map(name=>({name,args:['scripts/test-ruoshui-catalog-'+name+'.mjs']}));
-tasks.push({name:'approved-manifest',args:['scripts/preview-ruoshui-catalog-import.mjs','data/catalog/approved-manifest.json'],privateOutput:true});
+tasks.push({name:'approved-manifest',args:['scripts/preview-ruoshui-catalog-import.mjs','--check','data/catalog/approved-manifest.json'],privateOutput:true});
 const results=[];
 for(const task of tasks){
  const start=performance.now();
