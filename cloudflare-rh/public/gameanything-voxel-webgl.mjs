@@ -1,3 +1,4 @@
+import {playerModelVertices} from './gameanything-player-model.mjs';
 import {sceneModelVertices} from './gameanything-scene-models.mjs';
 import {lanternUniform,effectVertices} from './gameanything-effects.mjs';
 import {textureBytes} from './gameanything-texture.mjs';
@@ -27,7 +28,7 @@ export function voxelCamera(world,state,azimuth,aspect){
  const eye=[center[0]+Math.cos(azimuth)*radius,center[1]+radius*.85,center[2]+Math.sin(azimuth)*radius];
  return voxelMatrixMultiply(voxelPerspective(Math.PI/4,aspect,.1,100),voxelLookAt(eye,center));
 }
-export function voxelMesh(world,state){
+export function voxelMesh(world,state,playerVertices){
  const verts=[];
  // Position, normal, RGB. Static primitives, no user-supplied shaders or textures.
  function box(x,y,z,w,h,d,color){
@@ -47,7 +48,7 @@ export function voxelMesh(world,state){
 
  }
  for(const v of sceneModelVertices(world,state))verts.push(v);
- appendActorMesh(verts,state,world.materials?.actor);
+ if(world.playerModel){for(const v of (playerVertices??playerModelVertices(world.playerModel,state)))verts.push(v)}else appendActorMesh(verts,state,world.materials?.actor);
  return new Float32Array(verts);
 }
 export function createVoxelGL(canvas){
@@ -67,7 +68,7 @@ export function createVoxelGL(canvas){
   for(const [p,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,p,v);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255]));
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
-  return {draw(world,state,azimuth){if(disposed||gl.isContextLost())throw Error('WebGL 上下文不可用');const base=voxelMesh(world,state),fx=effectVertices(world,state);let data=base;if(fx.length){data=new Float32Array(base.length+fx.length);data.set(base);data.set(fx,base.length)}gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.10,.16,.21,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});gl.uniformMatrix4fv(mvp,false,voxelCamera(world,state,azimuth,canvas.width/canvas.height));const m=voxelPatternUniforms(world.materials),count=base.length/9,actorCount=actorParts(state,world.materials?.actor).length*36;gl.uniform4f(lantern,...lanternUniform(world,state));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(image,0);
+  return {draw(world,state,azimuth){if(disposed||gl.isContextLost())throw Error('WebGL 上下文不可用');const player=world.playerModel?playerModelVertices(world.playerModel,state):null,base=voxelMesh(world,state,player),fx=effectVertices(world,state);let data=base;if(fx.length){data=new Float32Array(base.length+fx.length);data.set(base);data.set(fx,base.length)}gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.10,.16,.21,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12)});gl.uniformMatrix4fv(mvp,false,voxelCamera(world,state,azimuth,canvas.width/canvas.height));const m=voxelPatternUniforms(world.materials),count=base.length/9,actorCount=player?player.length/9:actorParts(state,world.materials?.actor).length*36;gl.uniform4f(lantern,...lanternUniform(world,state));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(image,0);
   if(m.pattern===4&&textureKey!==world.materials.texture){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,32,32,0,gl.RGB,gl.UNSIGNED_BYTE,textureBytes(world.materials.texture));textureKey=world.materials.texture}
   gl.uniform1f(pattern,m.pattern);gl.uniform1f(scale,m.scale);gl.drawArrays(gl.TRIANGLES,0,count-actorCount);gl.uniform1f(pattern,0);gl.drawArrays(gl.TRIANGLES,count-actorCount,actorCount+fx.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('GPU 绘制失败')},dispose};
  }catch(e){dispose();throw e}
