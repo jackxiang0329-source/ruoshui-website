@@ -1,0 +1,53 @@
+name: RHMath isolated BusyTeX 1GiB engine experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ruoshui/bridge-dist-release-gate-20261210']
+    paths:
+      - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
+      - 'scripts/build-rh-busytex-capacity-candidate.sh'
+      - 'scripts/verify-rh-busytex-memory.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-isolated-capacity-engine
+  cancel-in-progress: false
+jobs:
+  link-experimental-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install upstream native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gperf p7zip-full strace icu-devtools libarchive-tools libnsl-dev dos2unix bubblewrap texlive-binaries fonts-dejavu-core autoconf automake libtool pkg-config bison flex
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Emscripten
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+      - name: Link independent 1GiB experimental engine pair
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash -n scripts/build-rh-busytex-capacity-candidate.sh
+          bash scripts/build-rh-busytex-capacity-candidate.sh "$RUNNER_TEMP/busytex-capacity-build" "$RUNNER_TEMP/busytex-capacity-output"
+      - name: Independently check resulting WASM declaration and artifact hashes
+        run: |
+          node scripts/verify-rh-busytex-memory.mjs "$RUNNER_TEMP/busytex-capacity-output/busytex.wasm" 1073741824
+          cd "$RUNNER_TEMP/busytex-capacity-output"
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-engine-pair-not-release
+          path: ${{ runner.temp }}/busytex-capacity-output/
+          if-no-files-found: error
+          retention-days: 7
