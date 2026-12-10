@@ -266,3 +266,6 @@
   Cache-Control: no-cache
 /gameanything-physics-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-physics-view.mjs
+  Cache-Control: no-cache
