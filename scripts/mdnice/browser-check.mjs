@@ -132,7 +132,7 @@ try{
  await page.locator('#backupFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
  await page.locator('#documents option').filter({hasText:'外部文章'}).waitFor({state:'attached'});
  assert.equal(await page.locator('#documents option').count(),3);
- await page.locator('#assetsPanel summary').click();
+ await page.locator('#assetsPanel > summary').click();
  await page.locator('#assetFile').setInputFiles({name:'素材.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
  await page.locator('#assetSelect option').filter({hasText:'素材.png'}).waitFor({state:'attached'});
  await page.locator('#assetSelect').selectOption({label:'素材.png'});
@@ -165,7 +165,7 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#assetDelete').click();
  await page.locator('#assetCount').getByText('0/20',{exact:false}).waitFor();
  await page.locator('#preview img[alt="科研插图"]').waitFor();
- await page.locator('#assetsPanel summary').click();
+ await page.locator('#assetsPanel > summary').click();
  await page.locator('#docQuery').fill('外部文章');assert.equal(await page.locator('#documents option').count(),2);
  await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
