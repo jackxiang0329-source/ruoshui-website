@@ -342,5 +342,5 @@ const vp=createProject('voxel-demo','多层','voxel',sampleVoxel,1);
 assert.deepEqual(importProject(exportProject(vp),'voxel-copy').versions[0].game,sampleVoxel);
 assert.throws(()=>appendProject(vp,'grid',sampleGrid,2));
 for(const id of ['gaVoxelWidth','gaVoxelHeight','gaVoxelLevels','gaVoxelBlank','gaVoxelLayer','gaVoxelTile','gaVoxelDraw','gaVoxelEditor'])assert.ok(vPage.includes('id="'+id+'"'));
-assert.ok(aiPage.includes('<option value="voxel">'));assert.ok(aiApp.includes("disposePreview=mountVoxel(preview,artifact.game,$('gaAiVoxelView').value)"));assert.ok(aiApp.includes("standaloneVoxel(a.game,$('gaAiVoxelView').value)"));assert.ok(aiPage.includes('id="gaAiVoxelView"'));assert.ok(aiApp.includes('releasePreview();preview.replaceChildren()'));
+assert.ok(aiPage.includes('<option value="voxel">'));assert.ok(aiApp.includes("mountPhysics(preview,artifact.game):mountVoxel(preview,artifact.game,$('gaAiVoxelView').value)"));assert.ok(aiApp.includes("standalonePhysics(a.game):standaloneVoxel(a.game,mode)"));assert.ok(aiPage.includes('id="gaAiVoxelView"'));assert.ok(aiApp.includes('releasePreview();preview.replaceChildren()'));
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
