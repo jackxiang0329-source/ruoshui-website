@@ -15,16 +15,16 @@ export function validateProject(raw){
  if(versions.some((v,i)=>i>0&&v.at<versions[i-1].at))throw Error('版本时间顺序无效');
  return {id:raw.id,name:nameOf(raw.name),kind:raw.kind,versions};
 }
-export function readProjects(storage){
- const raw=storage.getItem(PROJECT_KEY);
+export function parseProjects(raw,limit=STORE_LIMIT,max=PROJECT_MAX){
  if(raw===null)return [];
- if(typeof raw!=='string'||raw.length>STORE_LIMIT)throw Error('本机工程容量超限');
+ if(typeof raw!=='string'||raw.length>limit)throw Error('本机工程容量超限');
  const data=JSON.parse(raw);
- if(!exact(data,['schema','projects'])||data.schema!==1||!Array.isArray(data.projects)||data.projects.length>PROJECT_MAX)throw Error('本机工程存档格式无效');
+ if(!exact(data,['schema','projects'])||data.schema!==1||!Array.isArray(data.projects)||data.projects.length>max)throw Error('本机工程存档格式无效');
  const projects=data.projects.map(validateProject);
  if(new Set(projects.map(p=>p.id)).size!==projects.length)throw Error('项目编号重复');
  return projects;
 }
+export function readProjects(storage){return parseProjects(storage.getItem(PROJECT_KEY))}
 export function writeProjects(storage,projects){
  if(!Array.isArray(projects)||projects.length>PROJECT_MAX)throw Error('最多保存12个项目');
  const clean=projects.map(validateProject);
@@ -44,8 +44,9 @@ export function appendProject(project,kind,game,at){
  return validateProject({...p,versions:[...p.versions,snapshot(kind,game,at)]});
 }
 export function exportProject(project){return JSON.stringify({schema:'ruoshui-game-project/1',project:validateProject(project)})}
+export const PROJECT_PACKAGE_LIMIT=2000000;
 export function importProject(raw,newId){
- if(typeof raw!=='string'||raw.length>STORE_LIMIT||!idOk(newId))throw Error('导入工程格式或容量无效');
+ if(typeof raw!=='string'||raw.length>PROJECT_PACKAGE_LIMIT||!idOk(newId))throw Error('导入工程格式或容量无效');
  const obj=JSON.parse(raw);
  if(!exact(obj,['schema','project'])||obj.schema!=='ruoshui-game-project/1')throw Error('不是弱水游戏工程');
  const p=validateProject(obj.project);
