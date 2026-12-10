@@ -35,7 +35,7 @@ export function parseStaticGLB(buffer){
   if(normalized?a.normalized!==true:a.normalized!==undefined&&a.normalized!==false)throw Error('访问器归一化无效');
   if(!integer(a.count,3,idx?30000:10000))throw Error('顶点或索引超限');
   const v=j.bufferViews[a.bufferView],off=v.byteOffset??0,ao=a.byteOffset??0,width=bytes*components,stride=v.byteStride??width;
-  if(!integer(ao,0,v.byteLength)||ao%bytes||stride<width||stride%bytes||ao+(a.count-1)*stride+width>v.byteLength||(idx&&v.byteStride!==undefined)||(!idx&&(off+ao)%4)||(!idx&&v.byteStride!==undefined&&stride%4))throw Error('访问器越界或步长无效');
+  if(!integer(ao,0,v.byteLength)||ao%bytes||stride<width||stride%bytes||ao+(a.count-1)*stride+width>v.byteLength||(idx&&v.byteStride!==undefined)||(!idx&&(off+ao)%4)||(!idx&&stride%4))throw Error('访问器越界或步长无效');
   const out=[];
   for(let i=0;i<a.count;i++)for(let k=0;k<components;k++){
    const at=start+off+ao+i*stride+k*bytes;
@@ -57,7 +57,7 @@ export function parseStaticGLB(buffer){
   if(!Array.isArray(j.materials)||j.materials.length!==1||p.material!==0)throw Error('仅支持单一不透明基础材质');
   const m=j.materials[0];allow(m,['name','pbrMetallicRoughness','alphaMode','doubleSided']);
   if(m.alphaMode!==undefined&&m.alphaMode!=='OPAQUE'||m.doubleSided!==undefined&&typeof m.doubleSided!=='boolean')throw Error('不支持透明材质');
-  const pbr=m.pbrMetallicRoughness??{};allow(pbr,['baseColorFactor','metallicFactor','roughnessFactor']);
+  const pbr=Object.hasOwn(m,'pbrMetallicRoughness')?m.pbrMetallicRoughness:{};allow(pbr,['baseColorFactor','metallicFactor','roughnessFactor']);
   const color=pbr.baseColorFactor??[1,1,1,1],unit=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
   if(!Array.isArray(color)||color.length!==4||!color.every(unit)||color[3]!==1||['metallicFactor','roughnessFactor'].some(k=>Object.hasOwn(pbr,k)&&!unit(pbr[k])))throw Error('基础材质数值无效');
   extra.baseColor=color.slice(0,3);
@@ -65,9 +65,9 @@ export function parseStaticGLB(buffer){
  return validateStaticAsset({version:1,positions,indices,...extra});
 }
 export function validateStaticAsset(raw){
- if(!raw||raw.version!==1||Object.keys(raw).some(k=>!['version','positions','indices','normals','colors','baseColor'].includes(k))||!Array.isArray(raw.positions)||!Array.isArray(raw.indices))throw Error('静态资产格式无效');
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.version!==1||Object.keys(raw).some(k=>!['version','positions','indices','normals','colors','baseColor'].includes(k))||!Array.isArray(raw.positions)||!Array.isArray(raw.indices))throw Error('静态资产格式无效');
  const p=raw.positions,i=raw.indices;
- if(p.length<9||p.length>30000||p.length%3||i.length<3||i.length>30000||i.length%3||p.some(q=>typeof q!=='number'||!Number.isFinite(q)||Math.abs(q)>1e6)||i.some(q=>!Number.isInteger(q)||q<0||q>=p.length/3))throw Error('静态资产数据超限或无效');
+ if(p.length<9||p.length>30000||p.length%3||i.length<3||i.length>30000||i.length%3||Array.from(p).some(q=>typeof q!=='number'||!Number.isFinite(q)||Math.abs(q)>1e6)||Array.from(i).some(q=>!Number.isInteger(q)||q<0||q>=p.length/3))throw Error('静态资产数据超限或无效');
  let area=0;for(let t=0;t<i.length;t+=3){const a=i[t]*3,b=i[t+1]*3,c=i[t+2]*3,u=[0,1,2].map(k=>p[b+k]-p[a+k]),v=[0,1,2].map(k=>p[c+k]-p[a+k]);area+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])}
  if(!Number.isFinite(area)||area<=1e-18)throw Error('模型没有有效三角面');
  const out={version:1,positions:p.slice(),indices:i.slice()};
@@ -76,7 +76,7 @@ export function validateStaticAsset(raw){
   const arr=raw[key],len=key==='baseColor'?3:p.length;
   if(!Array.isArray(arr)||arr.length!==len||!Array.from(arr).every(key==='normals'?v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1.001:unit))throw Error('模型顶点属性或颜色无效');
   if(key==='normals')for(let k=0;k<arr.length;k+=3)if(Math.abs(Math.hypot(...arr.slice(k,k+3))-1)>.002)throw Error('模型法线须为单位向量');
-  out[key]=arr.map(v=>Math.round(v*100000)/100000);
+  out[key]=arr.slice();
  }
  return out;
 }
