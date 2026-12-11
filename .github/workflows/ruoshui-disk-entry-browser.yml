@@ -1,0 +1,39 @@
+name: 弱水百宝箱 磁盘时光机入口浏览器验收
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/disk-time-machine/**'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/toolbox/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/test-rh-disk-entry-browser.py'
+      - '.github/workflows/ruoshui-disk-entry-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned browser tooling
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium webkit
+      - name: Real static source navigation and responsive layout
+        run: python -u scripts/test-rh-disk-entry-browser.py --output "$RUNNER_TEMP/disk-entry-browser"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: disk-entry-browser-screenshots
+          path: ${{ runner.temp }}/disk-entry-browser/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,137 @@
+"""Real browser navigation against the actual Cloudflare public source tree.
+No production access, artifact download or desktop execution. The local server
+applies the relevant committed _headers rules; this is not deployed CDN proof.
+"""
+import argparse
+import functools
+import http.server
+import pathlib
+import threading
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--root", type=pathlib.Path, default=pathlib.Path("cloudflare-rh/public"))
+parser.add_argument("--output", type=pathlib.Path, required=True)
+args = parser.parse_args()
+root = args.root.resolve()
+args.output.mkdir(parents=True, exist_ok=True)
+rules = {}
+current = None
+for line in (root / "_headers").read_text(encoding="utf-8").splitlines():
+    if line.startswith("/"):
+        current = line.strip()
+        rules[current] = {}
+    elif current and line.startswith("  ") and ":" in line:
+        name, value = line.strip().split(":", 1)
+        rules[current][name] = value.strip()
+route = "/disk-time-machine/"
+for key in (route, route + "*"):
+    policy = rules[key]["Content-Security-Policy"]
+    assert "default-src 'none'" in policy and "style-src 'self'" in policy
+    assert "form-action 'none'" in policy and "frame-ancestors 'none'" in policy
+    assert "script-src" not in policy and "connect-src" not in policy
+    assert rules[key]["Referrer-Policy"] == "no-referrer"
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        path = urlsplit(self.path).path
+        merged = dict(rules["/*"])
+        if path in ("/", "/index.html", "/research-hub.html"):
+            merged.update(rules[path])
+        elif path.startswith(route):
+            merged.update(rules[route + "*"])
+            if path in rules:
+                merged.update(rules[path])
+        elif path.startswith("/toolbox/"):
+            merged.update(rules["/toolbox/*"])
+        for name, value in merged.items():
+            self.send_header(name, value)
+        super().end_headers()
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(root)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+origin = "http://127.0.0.1:" + str(server.server_port)
+
+def assert_landing(page):
+    expect(page).to_have_url(origin + route)
+    expect(page.get_by_role("heading", name="磁盘时光机", exact=True)).to_be_visible()
+    expect(page.locator("a.primary")).to_have_attribute("href", "https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48786701295/artifacts/16523162346")
+    expect(page.locator("body")).to_contain_text("未签名")
+    expect(page.locator("body")).to_contain_text("不自动删除")
+    assert page.locator("script, iframe, form, input[type=file]").count() == 0
+
+def fit(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Horizontal overflow"
+
+def run_case(browser, label, width, height, javascript=True):
+    context = browser.new_context(viewport={"width":width,"height":height}, java_script_enabled=javascript, service_workers="block")
+    blocked = []
+    landing_requests = []
+    def guard(request_route):
+        req = request_route.request
+        if not req.url.startswith(origin + "/") or req.method not in ("GET","HEAD"):
+            blocked.append((req.method,req.url))
+            request_route.abort()
+        else:
+            request_route.continue_()
+    context.route("**/*", guard)
+    context.on("request", lambda req: landing_requests.append(req.url) if req.url.startswith(origin+route) else None)
+    try:
+        page = context.new_page()
+        for start in ("/", "/research-hub.html", "/toolbox/"):
+            response = page.goto(origin+start, wait_until="domcontentloaded")
+            assert response.status == 200, start
+            if javascript and start != "/toolbox/":
+                page.locator("#rhUnifiedQuery").fill("磁盘时光机")
+                link = page.locator('#rhUnifiedResults a[href="/disk-time-machine/"]')
+                expect(link).to_have_count(1)
+                expect(link).to_be_visible()
+            else:
+                link = page.locator('a[href="/disk-time-machine/"]')
+                expect(link).to_have_count(1)
+            link.click()
+            assert_landing(page)
+            fit(page)
+        response = page.goto(origin+route, wait_until="load")
+        assert response.status == 200
+        assert response.headers["content-security-policy"] == rules[route]["Content-Security-Policy"]
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert_landing(page)
+        page.locator("details summary").click()
+        expect(page.locator("details code")).to_be_visible()
+        fit(page)
+        page.screenshot(path=str(args.output/(label+"-download.png")),full_page=True)
+        page.get_by_role("link", name="首次使用与验收").click()
+        expect(page).to_have_url(origin+route+"acceptance.html")
+        expect(page.get_by_role("heading",name="首次使用与验收",exact=True)).to_be_visible()
+        fit(page)
+        page.screenshot(path=str(args.output/(label+"-guide.png")),full_page=True)
+        page.get_by_role("link",name="返回磁盘时光机").click()
+        # The guide's existing relative index link resolves to index.html on this server.
+        expect(page.get_by_role("heading",name="磁盘时光机",exact=True)).to_be_visible()
+        page.locator("header a.brand").click()
+        expect(page).to_have_url(origin+"/")
+        assert origin+route+"style.css" in landing_requests
+        assert not blocked, blocked
+        print("PASS:",label,"three entrances, search when enabled, local CSP, guide and no horizontal overflow",flush=True)
+    finally:
+        context.close()
+
+try:
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            run_case(browser,"chromium-desktop",1280,900)
+            run_case(browser,"chromium-mobile",390,844)
+            run_case(browser,"chromium-narrow-no-js",320,720,False)
+        finally:
+            browser.close()
+        browser = p.webkit.launch()
+        try:
+            run_case(browser,"webkit-mobile",390,844)
+        finally:
+            browser.close()
+finally:
+    server.shutdown()
+    server.server_close()
