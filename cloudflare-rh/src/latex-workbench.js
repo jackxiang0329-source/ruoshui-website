@@ -165,11 +165,28 @@ function appendAdvancedHandoff(root,id){
  root.append(document.createTextNode(' '),button);
  const note=document.createElement('p');note.className='muted';note.textContent='仅下载本机工程 ZIP；独立高级编译器须另行可用，导入后核对引擎及文献设置。不会自动传送稿件、切换引擎或宣称 PDF 已生成。';root.append(note);
 }
+// Only an explicit user action may change the runtime; never compile here.
+function appendManualBusytexRecovery(root){
+ const toggle=$('unifiedBusytex');
+ if(toggle.checked)return;
+ const button=document.createElement('button');button.type='button';button.id='fontFailureBusytex';button.dataset.advancedHandoff='1';button.textContent='手动选择 BusyTeX 中文内核';
+ const generation=editGeneration;button.disabled=!!active||ioBusy;
+ button.onclick=()=>{
+  if(generation!==editGeneration||active||ioBusy||engineGate.busy||!button.isConnected||toggle.disabled||toggle.checked)return;
+  // Disable idle compilation before switching; keep the existing change handler.
+  $('autoCompile').checked=false;idleCompile.cancel();toggle.checked=true;
+  toggle.dispatchEvent(new Event('change',{bubbles:true}));
+  $('autoCompileInfo').textContent='自动编译已关闭；请确认同源资源可用后手动编译。';
+  status('已手动选择 BusyTeX 中文内核，尚未编译；资源须另行可用。原稿不变，请手动编译。');
+ };
+ const note=document.createElement('p');note.className='muted';note.textContent='仅切换内核，不改变 TeX 引擎选择、不启动编译。建议先下载本次诊断日志；切换将清除当前诊断和旧编译缓存。中文资源未安装时仍可能失败。';
+ root.append(document.createTextNode(' '),button,note);
+}
 function showAdvice(error,log,engineTrace=''){
  const root=$('compileAdvice');root.replaceChildren();
  for(const item of compileAdvice(error,log,engineTrace)){
   const li=document.createElement('li');li.textContent=item.text;root.append(li);
-  if(item.code==='native-font-runtime')appendAdvancedHandoff(li,'fontFailureHandoff');
+  if(item.code==='native-font-runtime'){appendAdvancedHandoff(li,'fontFailureHandoff');appendManualBusytexRecovery(li)}
  }
 }
 function showAdvancedProfileBlock(message){
