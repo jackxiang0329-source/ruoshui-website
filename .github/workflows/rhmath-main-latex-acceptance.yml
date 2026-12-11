@@ -22,6 +22,16 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/personal-*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/ruoshui-model-profile.mjs'
+      - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -35,6 +45,8 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
+      - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
@@ -53,7 +65,11 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'ruoshui/unified-bridge-handshake-20261210'
+      - 'ruoshui/integration-game-postgres-20261210'
+      - 'ruoshui/integration-disk-latex-recovery-20261211'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
@@ -72,6 +88,16 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/personal-*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/ruoshui-model-profile.mjs'
+      - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -85,6 +111,8 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
+      - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
@@ -110,6 +138,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  personal-workspace-browser:
+    uses: ./.github/workflows/ruoshui-personal-workspace-browser.yml
   preflight:
     name: preflight / ${{ matrix.check }}
     runs-on: ubuntu-24.04

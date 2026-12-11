@@ -1,4 +1,4 @@
-import {isGoogleCallbackNavigation} from './google-login-api.mjs';
+import {isGoogleCallbackNavigation} from './google-callback-boundary.mjs';
 // Opt-in outer API boundary. Existing per-route authorization and body limits remain mandatory.
 const BINDINGS=Object.freeze({read:'RUOSHUI_READ_LIMITER',write:'RUOSHUI_WRITE_LIMITER',sensitive:'RUOSHUI_SENSITIVE_LIMITER'});
 function clientIp(v){

@@ -58,7 +58,7 @@ import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
 import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './latex-health.js';
 import {extractProbePdfText} from './latex-probe-pdf.js';
-import {compileAdvice,needsArphic,runCompileAttempts,compileFailureKind,nativeFontRuntimeFailure} from './latex-diagnose.js';
+import {compileAdvice,needsArphic,runCompileAttempts,compileFailureKind,retainRuntimeTrace} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
 import {bibliographyLogReport} from '../latex-workbench/quick/busytex-contract.mjs';
 import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,privateReadySyncQuery,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,parseNativePackageFileAudit,matchNativePackageFileAudit,PACKAGE_AUDIT_MAX_BYTES,parseNativePublicationAudit,matchNativePublicationAudit,PUBLICATION_AUDIT_MAX_BYTES,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
@@ -69,7 +69,7 @@ import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,po
 import {compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 import {createProjectHistory,compareProjectSnapshots} from './latex-history.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
-const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
+const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex','lualatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage[margin=25mm]{geometry}
@@ -165,11 +165,28 @@ function appendAdvancedHandoff(root,id){
  root.append(document.createTextNode(' '),button);
  const note=document.createElement('p');note.className='muted';note.textContent='仅下载本机工程 ZIP；独立高级编译器须另行可用，导入后核对引擎及文献设置。不会自动传送稿件、切换引擎或宣称 PDF 已生成。';root.append(note);
 }
+// Only an explicit user action may change the runtime; never compile here.
+function appendManualBusytexRecovery(root){
+ const toggle=$('unifiedBusytex');
+ if(toggle.checked)return;
+ const button=document.createElement('button');button.type='button';button.id='fontFailureBusytex';button.dataset.advancedHandoff='1';button.textContent='手动选择 BusyTeX 中文内核';
+ const generation=editGeneration;button.disabled=!!active||ioBusy;
+ button.onclick=()=>{
+  if(generation!==editGeneration||active||ioBusy||engineGate.busy||!button.isConnected||toggle.disabled||toggle.checked)return;
+  // Disable idle compilation before switching; keep the existing change handler.
+  $('autoCompile').checked=false;idleCompile.cancel();toggle.checked=true;
+  toggle.dispatchEvent(new Event('change',{bubbles:true}));
+  $('autoCompileInfo').textContent='自动编译已关闭；请确认同源资源可用后手动编译。';
+  status('已手动选择 BusyTeX 中文内核，尚未编译；资源须另行可用。原稿不变，请手动编译。');
+ };
+ const note=document.createElement('p');note.className='muted';note.textContent='仅切换内核，不改变 TeX 引擎选择、不启动编译。建议先下载本次诊断日志；切换将清除当前诊断和旧编译缓存。中文资源未安装时仍可能失败。';
+ root.append(document.createTextNode(' '),button,note);
+}
 function showAdvice(error,log,engineTrace=''){
  const root=$('compileAdvice');root.replaceChildren();
  for(const item of compileAdvice(error,log,engineTrace)){
   const li=document.createElement('li');li.textContent=item.text;root.append(li);
-  if(item.code==='native-font-runtime')appendAdvancedHandoff(li,'fontFailureHandoff');
+  if(item.code==='native-font-runtime'){appendAdvancedHandoff(li,'fontFailureHandoff');appendManualBusytexRecovery(li)}
  }
 }
 function showAdvancedProfileBlock(message){
@@ -197,7 +214,7 @@ function showLog(s,compiledDoc,error=''){
 }
 
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function showHandoff(){const root=$('handoffInfo');root.hidden=!handoff;if(!handoff){root.textContent='';$('clearHandoff').hidden=true;return}const a=handoff.advanced;root.textContent='保留的高级配置：'+(handoff.lua?'LuaLaTeX；':'')+(a?[a.collection,a.biber?'Biber':'',a.bibtex?'BibTeX':'',a.index?'MakeIndex':'',a.scope==='main'?'主文件目录编译':''].filter(Boolean).join(' / '):'')+'。'+handoffBlock(handoff);$('clearHandoff').hidden=false;$('includeProfile').checked=true}
+function showHandoff(preserveExportChoice=false){const root=$('handoffInfo');root.hidden=!handoff;if(!handoff){root.textContent='';$('clearHandoff').hidden=true;return}const a=handoff.advanced;root.textContent='保留的高级配置：'+(handoff.lua?'LuaLaTeX；':'')+(a?[a.collection,a.biber?'Biber':'',a.bibtex?'BibTeX':'',a.index?'MakeIndex':'',a.scope==='main'?'主文件目录编译':''].filter(Boolean).join(' / '):'')+'。'+(handoffBlock(handoff,{allowLua:$('unifiedBusytex').checked})||(handoff.lua?'统一内核可按保留的 LuaLaTeX 设置编译。':''));$('clearHandoff').hidden=false;if(!preserveExportChoice)$('includeProfile').checked=true}
 function setHandoff(value){handoff=validateHandoff(value);showHandoff()}
 $('clearHandoff').onclick=()=>{if(active||ioBusy||!handoff)return;if(confirm('清除保留的高级编译配置？不会改动源码或附件。')){setHandoff(null);invalidate();status('已清除迁移配置。请重新检查编译引擎和依赖。')}};
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
@@ -704,7 +721,7 @@ function stageImport(entries,label){
  for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
  $('zipMain').value=pendingProfile?pendingProfile.main:preferredMain(candidates);
  $('profileRestoreRow').hidden=!pendingProfile;
- if(pendingProfile)$('zipProfileInfo').textContent='已识别配置：'+pendingProfile.main+' · '+pendingProfile.engine+' · '+pendingProfile.template+'。'+(pendingProfile.engine==='lualatex'?' 主站不支持 LuaLaTeX。':'')+(profileScope(pendingProfile)==='main'?' 保留主文件目录编译设置。':'');
+ if(pendingProfile)$('zipProfileInfo').textContent='已识别配置：'+pendingProfile.main+' · '+pendingProfile.engine+' · '+pendingProfile.template+'。'+(pendingProfile.engine==='lualatex'?' 统一模式可恢复 LuaLaTeX；旧模式及不支持的高级流程仍需高级工作台。':'')+(profileScope(pendingProfile)==='main'?' 保留主文件目录编译设置。':'');
  pendingZip=entries;$('zipPicker').hidden=false;status(label+' 已读取。请选择主文件，再确认替换当前工程。');
 }
 $('importZip').onchange=async e=>{
@@ -732,7 +749,7 @@ function applyPendingProject(authorizedAi=null){
   const repair=aiCompile?aiRepairConfig:null,trace=wasAi?aiPendingTrace:null;
   const preserve=wasAi&&aiPreserveSettings&&name===mainName();
   const previous=preserve?{engine:$('engine').value,template:$('template').value,handoff}:null;
-  const restored=selection.restore?mainProfile(pendingProfile,path):null;
+  const restored=selection.restore?mainProfile(pendingProfile,path,{allowLua:$('unifiedBusytex').checked}):null;
   closeEdit();fileTabs.clear();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=selection.mode;setHandoff(previous?previous.handoff:restored?handoffFromProfile(pendingProfile):null);$('engine').value=previous?.engine??restored?.engine??'auto';$('template').value=previous?.template??restored?.template??'paper';clearZip(true);drawFiles();setBusy(false);invalidate();status('工程已导入。'+(previous?'已保留原工程编译设置。':restored?'已恢复主站支持的配置。'+restored.warning:'已重置为自动引擎与默认模板，请核对设置。'));if(wasAi){taskStep('apply','已应用候选工程');if(!aiCompile)taskEnd('done','源码已应用；未请求编译。');$('aiUseCurrent').checked=true;$('aiStyle').value='auto';aiNotice('AI 工程已导入，可继续对话修改或下载源码。')}if(aiCompile)void aiCompileWithRepair(repair,trace);return true;
  }catch(e){status('无法导入：'+e.message);if(authorizedAi){taskEnd('failed','应用失败；请检查候选。');aiNotice('一键导入失败：'+e.message)}}
 }
@@ -2132,18 +2149,21 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
-$('unifiedBusytex').onchange=()=>{lastCompile=null;status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
-$('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
+function selectedRuntime(){return $('unifiedBusytex').checked?'busytex':'siglum'}
+function invalidateRuntimeResult(){lastCompile=null;idleCompile.cancel();editGeneration++;resetChapterPreview();clearResult();clearExamPdf();$('examCompileInfo').textContent='编译内核已切换，请重新编译试卷。'}
+$('unifiedBusytex').onchange=()=>{invalidateRuntimeResult();showHandoff(true);status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；自动识别 LuaLaTeX 源码，只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
+$('isolatedCompile').onchange=()=>{invalidateRuntimeResult();status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
  const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};
- if($('unifiedBusytex').checked){job.isolated=true;progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
+ if((job.identity?.runtime??selectedRuntime())==='busytex'){job.isolated=true;progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
+ if(payload.engine==='lualatex')throw Error('LuaLaTeX 仅可在统一 BusyTeX 模式编译；不会回退旧引擎。');
  if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
  const trace=createEngineTrace();
  try{
   const result=await engineGate.run(()=>{progress('init');return makeCompiler(job,payload.engine,trace)},job.abort.signal,async(compiler,signal)=>{if(payload.arphic){progress('loading');if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。')}signal.throwIfAborted();return compiler.compile(payload.source,{engine:payload.engine,mainFile:payload.mainFile,additionalFiles:payload.additionalFiles,useCache:false})});
   const engineTrace=trace.read();
-  return result.success&&!nativeFontRuntimeFailure(engineTrace)?result:{...result,engineTrace};
+  return retainRuntimeTrace(result,engineTrace);
  }catch(e){job.abort.signal.throwIfAborted();return {success:false,error:e?.message||String(e),log:'',engineTrace:trace.read()}}
 }
 async function runHealthCheck(suite='basic'){
@@ -2208,7 +2228,7 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false,signal=null){
  if(signal?.aborted)return;
  idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
- let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
+ let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff,{allowLua:$('unifiedBusytex').checked});if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare($('unifiedBusytex').checked);identity=compileIdentity(p,files,selectedRuntime())}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(signal?.aborted)return;
  if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
@@ -2232,7 +2252,7 @@ async function compileProject(force=false,signal=null){
    return;
   }
   showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log,result.engineTrace);
-  if(result.engineTrace&&(!result.success||nativeFontRuntimeFailure(result.engineTrace))){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
+  if(result.engineTrace&&(!result.success||compileFailureKind('','',result.engineTrace)!=='tex-failure')){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return {kind:compileFailureKind(result.error,result.log,result.engineTrace),error:result.error||'',log:result.log||''}}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');

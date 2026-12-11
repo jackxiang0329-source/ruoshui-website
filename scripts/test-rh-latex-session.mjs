@@ -39,3 +39,41 @@ assert.throws(()=>unifiedSnapshot({...payload,arphic:true}),/Arphic/);
 for(const path of ['../escape.tex','main.tex','/absolute.tex'])assert.throws(()=>unifiedSnapshot({...payload,additionalFiles:{[path]:bytes}}));
 assert.equal((await unifiedResult({success:true,exitCode:0,pdf:bytes})).success,false);
 console.log('统一BusyTeX：同源握手、版本锁定、错误关闭、附件路径、原始引擎及真实PDF结果约束通过（模拟测试）。');
+
+// Exercise the shared trace selection -> isolated session result -> main quality
+// gate contract. Synthetic engine result and mock frame, not an actual SDK fault.
+import {retainRuntimeTrace} from '../cloudflare-rh/src/latex-diagnose.js';
+import {assessCompileLog} from '../cloudflare-rh/src/latex-starters.js';
+const isolatedHardFaults=[
+ ['Cannot enlarge memory, requested 603983872 bytes, but the limit is 603979776 bytes!','引擎内存或容量故障'],
+ ['not enough memo\nry for buffer allocation','引擎内存或容量故障'],
+ ['internal error; cannot read font names','底层字体初始化失败']
+];
+for(const [trace,warning] of isolatedHardFaults){
+ const session=fixture(),pending=session.run();
+ session.emit('ready');
+ const result=retainRuntimeTrace({success:true,pdf:bytes,log:'Output written on main.pdf',error:''},trace);
+ session.emit('result',{result});
+ const received=await pending;
+ assert.equal(received.engineTrace,trace);
+ assert.equal(received.pdf,bytes);
+ const quality=assessCompileLog(received.log,received.error,received.engineTrace);
+ assert.equal(quality.reusable,false);
+ assert.ok(quality.warnings.includes(warning));
+ assert.equal(session.removed(),1);
+ assert.equal(session.listeners.size,0);
+}
+const normalSession=fixture(),normalPending=normalSession.run();
+normalSession.emit('ready');
+normalSession.emit('result',{result:retainRuntimeTrace({success:true,pdf:bytes,log:'Output written on main.pdf',error:''},'normal progress')});
+const normalReceived=await normalPending;
+assert.equal(normalReceived.engineTrace,undefined);
+assert.equal(assessCompileLog(normalReceived.log,normalReceived.error,normalReceived.engineTrace).reusable,true);
+const failedSession=fixture(),failedPending=failedSession.run();
+failedSession.emit('ready');
+failedSession.emit('result',{result:retainRuntimeTrace({success:false,error:'exit 1',log:''},isolatedHardFaults[0][0])});
+const failedReceived=await failedPending;
+assert.equal(failedReceived.success,false);
+assert.equal(failedReceived.engineTrace,isolatedHardFaults[0][0]);
+assert.equal(failedReceived.pdf,undefined);
+console.log('Isolated legacy session preserves hard runtime callbacks through shared PDF quality gate.');

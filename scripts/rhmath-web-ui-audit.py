@@ -49,6 +49,17 @@ def assets(root,pages):
                 need(page=='compute' and is_module,'unexpected compute module');continue
             file=root/SCRIPT_ALIASES[name] if name in SCRIPT_ALIASES else public/name
             raw=file.read_bytes();need(0<len(raw)<=1_100_000,'asset outside budget: '+name);out[name]=raw
+    if 'hub' in pages:
+        # The hub now loads the actual shared registry lazily. Stage its complete
+        # local metadata module graph, not a substitute search index.
+        for name in ('ruoshui-tool-registry.mjs','rh-directory-query.js',
+                     'toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js',
+                     'toolbox/toolbox-core.js','toolbox/toolbox-extra.js',
+                     'toolbox/toolbox-region-data.js','toolbox/toolbox-food-data.js',
+                     'toolbox/toolbox-postal-data.js'):
+            raw=(public/name).read_bytes()
+            need(0<len(raw)<=1_100_000,'registry module outside budget: '+name)
+            out[name]=raw
     if 'compute' in pages:
         src=root/'cloudflare-rh/src'
         mapping={f'static/latex/latex-research-{name}.js':src/f'latex-research-{name}.js' for name in COMPUTE_MODULES}
@@ -101,6 +112,8 @@ def hub(page,root,search_enabled=True):
         query=page.locator('#rhUnifiedQuery');results=page.locator('#rhUnifiedResults')
         query.fill('scipy_meta_paule_mandel')
         expect(results.locator('a[href*="rhMethod=scipy_meta_paule_mandel"]')).to_be_visible()
+        query.fill('PDF 合并')
+        expect(results.locator('a[href="/toolbox/?tool=pdf-merge"]')).to_be_visible()
         query.fill('RHMathNoMatchFixture123')
         expect(page.locator('#rhUnifiedStatus')).to_contain_text('没有匹配')
         expect(results).to_be_hidden()

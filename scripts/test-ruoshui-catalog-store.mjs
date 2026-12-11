@@ -8,8 +8,8 @@ try{
  const schema=await readFile(new URL('../cloudflare-rh/catalog-migrations/d1/0001_public_catalog.sql',import.meta.url),'utf8');sqlite.exec(schema);sqlite.exec(schema);
  const date='2026-12-10T00:00:00Z',insert=sqlite.prepare('INSERT INTO rs_public_catalog VALUES(?,?,?,?,?)');
  for(const [id,subject,title,published] of [['a','math','代数',1],['b','math','分析',1],['c','math','草稿',0],['d','physics','力学',1]])insert.run(id,subject,title,published,date);
- const d1={prepare(sql){return {bind(...p){return {async all(){return {results:sqlite.prepare(sql).all(...p)}}}}}}};
- let pgCalls=[];const postgres={async query(sql,p){pgCalls.push([sql,p]);assert.ok(sql.includes('$1'));assert.ok(!sql.includes('?'));return {rows:sqlite.prepare(sql.replace(/\$[1-3]/g,'?')).all(...p)}}};
+ const d1={prepare(sql){return {bind(...p){return {async all(){return {success:true,results:sqlite.prepare(sql).all(...p)}}}}}}};
+ let pgCalls=[];const postgres={async query(sql,p){pgCalls.push([sql,p]);assert.ok(sql.includes('$1'));assert.ok(!sql.includes('?'));return {rows:sqlite.prepare(sql.replace('public.rs_public_catalog','rs_public_catalog').replace(/\$[1-3]/g,'?')).all(...p)}}};
  for(const [backend,config] of [['d1',{d1}],['postgres',{postgres}]]){
   const s=createCatalogStore({backend,...config});const a={id:'a',subject:'math',title:'代数',publishedAt:date};
   eq(await s.get('a'),a);eq(await s.get('c'),null);eq(await s.get('unknown'),null);

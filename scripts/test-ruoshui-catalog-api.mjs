@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {catalogApi} from '../cloudflare-rh/src/catalog-api.mjs';
+import {CATALOG_POSTGRES_SQL as SQL} from '../cloudflare-rh/src/catalog-postgres-pool.mjs';
+let n=0,calls=0,params,clients=0,ends=0;
+const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const row={id:'a',subject:'math',title:'数学',published_at:'2026-12-10T00:00:00Z'};
+const db={prepare(){return {bind(...p){params=p;return {async all(){calls++;return {success:true,results:p[0]==='missing'?[]:[row]}}}}}}};
+const d1={RUOSHUI_API_GATE:'1',RUOSHUI_CATALOG_BACKEND:'d1',CATALOG_DB:db};
+const req=(query='',method='GET',path='/api/public-catalog')=>new Request('https://fixture.test'+path+query,{method});
+const status=async(query,env,expected,method='GET',path,options)=>eq((await catalogApi(req(query,method,path),env,options)).status,expected);
+await status('?id=a',{},404);await status('?id=a',{...d1,RUOSHUI_CATALOG_BACKEND:'disabled'},404);
+for(const env of [{...d1,RUOSHUI_API_GATE:'0'},{...d1,RUOSHUI_CATALOG_BACKEND:'auto'},{...d1,CATALOG_DB:null},{...d1,DB:db},{...d1,ACCOUNT_DB:db},{...d1,CATALOG_HYPERDRIVE:{}},{...d1,RUOSHUI_CATALOG_BACKEND:'hyperdrive'}])await status('?id=a',env,503);
+await status('?id=a',d1,405,'POST');await status('?id=a',d1,404,'GET','/api/public-catalog/other');
+for(const query of ['','?id=a&id=b','?id=a&subject=math','?id=BAD','?id=','?subject=bad','?subject=math&limit=01','?subject=math&limit=51','?subject=math&limit=0','?subject=math&after=BAD','?subject=math&x=1','?subject=math&subject=math','?subject=math&limit=1e1','?subject=math&__proto__=x'])await status(query,d1,400);
+await status('?id='+'x'.repeat(2050),d1,414);eq(calls,0);
+const item=await catalogApi(req('?id=a'),d1);eq(item.status,200);eq(await item.json(),{item:{id:'a',subject:'math',title:'数学',publishedAt:row.published_at}});eq(item.headers.get('cache-control'),'no-store');eq(item.headers.get('x-content-type-options'),'nosniff');eq(params,['a']);
+await status('?id=missing',d1,404);const page=await catalogApi(req('?subject=math&limit=50'),d1);eq(page.status,200);eq((await page.json()).items.length,1);eq(params,['math','',51]);
+const failure={prepare(){throw Error('secret binding')}};const error=await catalogApi(req('?id=a'),{...d1,CATALOG_DB:failure});eq(error.status,503);eq(await error.json(),{error:'Catalog unavailable'});
+class Client{constructor(){clients++}on(){}async connect(){}async query(sql){return {command:sql==='BEGIN READ ONLY'?'BEGIN':sql==='COMMIT'?'COMMIT':'SELECT',rows:sql===SQL.get?[row]:[]}}async end(){ends++}}
+const hd={RUOSHUI_API_GATE:'1',RUOSHUI_CATALOG_BACKEND:'hyperdrive',CATALOG_HYPERDRIVE:{connectionString:'postgres://fixture:secret@hyperdrive.example.test/catalog'}};
+await status('?id=a',hd,503);await status('?id=a',{...hd,CATALOG_DB:db},503,'GET',undefined,{Client});eq(clients,0);
+await status('?id=a',hd,200,'GET',undefined,{Client});await status('?id=a',hd,200,'GET',undefined,{Client});eq(clients,2);eq(ends,2);eq(calls,3);
+console.log('Catalog HTTP API: '+n+' assertions passed (mock bindings)');

@@ -1,0 +1,50 @@
+name: 弱水百宝箱 Markdown Nice 联合验收
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/toolbox/mdnice*'
+      - 'cloudflare-rh/src/mdnice-*'
+      - 'cloudflare-rh/src/worker.js'
+      - 'cloudflare-rh/src/api-security-gate.mjs'
+      - 'cloudflare-rh/public/_headers'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'scripts/mdnice/**'
+      - 'scripts/test-rhmath-mdnice*.mjs'
+      - 'scripts/build-rh.mjs'
+      - '.github/workflows/ruoshui-mdnice-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - name: Core and service tests
+        run: |
+          node scripts/test-rhmath-mdnice-core.mjs
+          node scripts/test-rhmath-mdnice-formula-core.mjs
+          node scripts/test-rhmath-mdnice-mathjax-stage.mjs
+          node --test scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-renderer.mjs scripts/test-rhmath-mdnice-sync.mjs
+          node scripts/test-rhmath-research-hub.mjs
+          node scripts/test-ruoshui-api-security-gate.mjs
+      - name: Shared production bundle in isolated directory
+        run: node scripts/mdnice/build-native.mjs
+      - name: Install pinned browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Real desktop and mobile browser acceptance (mocked cloud APIs)
+        run: |
+          cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/browser-check.mjs" "$PWD/.mdnice-browser-dist"

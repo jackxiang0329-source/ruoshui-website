@@ -1,12 +1,9 @@
 import {startGoogleLogin,finishGoogleLogin,clearGoogleAttemptCookie} from './google-login-transaction.mjs';
 import {accountSessionCookie} from './account-session-api.mjs';
-import {GOOGLE_CALLBACK} from './google-transport.mjs';
+import {GOOGLE_CALLBACK,isGoogleCallbackNavigation} from './google-callback-boundary.mjs';
+export {isGoogleCallbackNavigation};
 const SITE=new URL(GOOGLE_CALLBACK).origin,START='/api/auth/google/start',CALLBACK=new URL(GOOGLE_CALLBACK).pathname;
 const CENTER='/account-center.html',HEX=/^[a-f0-9]{64}$/;
-export function isGoogleCallbackNavigation(request,env={}){
- const u=new URL(request.url);
- return env.RUOSHUI_GOOGLE_LOGIN==='1'&&u.origin===SITE&&u.pathname===CALLBACK&&request.method==='GET'&&request.headers.get('Origin')===null&&request.headers.get('Sec-Fetch-Mode')==='navigate'&&request.headers.get('Sec-Fetch-Dest')==='document'&&['cross-site','same-origin','none'].includes(request.headers.get('Sec-Fetch-Site'));
-}
 function reply(status,{location,cookies=[],allow}={}){
  const headers=new Headers({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Content-Type':'text/plain; charset=utf-8'});
  if(location)headers.set('Location',location);if(allow)headers.set('Allow',allow);for(const cookie of cookies)headers.append('Set-Cookie',cookie);
