@@ -19,3 +19,19 @@ def inspect_history(path):
                     note="空闲页可由 SQLite 重用，不能保证立即释放给操作系统。先备份再考虑维护。")
     finally:
         db.close()
+
+
+def compact_copy(source,destination):
+    """仅压缩新建备份；原始数据库保持不变。"""
+    from history_backup import backup
+    result=backup(source,destination)
+    p=Path(destination).resolve(strict=True)
+    db=sqlite3.connect(p)
+    try:
+        db.execute("VACUUM")
+        if db.execute("PRAGMA quick_check").fetchall()!=[("ok",)]:
+            raise ValueError("压缩副本完整性检查失败")
+    finally:
+        db.close()
+    return dict(result,bytes=p.stat().st_size,
+                note="仅压缩新备份，不删除历史、不替换原数据库。")
