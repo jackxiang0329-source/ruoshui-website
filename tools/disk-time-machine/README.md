@@ -66,5 +66,14 @@ py -3 -m unittest -v
 - 使用 `py -3 history_backup.py "源数据库完整路径" "新备份文件完整路径"` 执行 SQLite 一致性备份并检查完整性，拒绝覆盖已有文件；失败产物需人工核查。备份包含敏感路径，须存放在本地安全位置。尚未实现 GUI 备份、恢复、自动压缩或清理。
 - 新增矩形面积、越界、保护目录、修改后阻断、硬链接、备份不覆盖等回归测试。MFT 底层枚举、自动注册计划任务、系统通知、在线更新及正式下载页仍待实现。
 
+
+## v0.7：MFT 枚举探测及102条目录模式
+
+- 新增 `py -3 mft_index.py C: --max-batches 64`，使用 Windows FSCTL_ENUM_USN_DATA 有界枚举 NTFS 记录；候选路径依赖真实根文件引用号，拒绝歧义、孤儿、循环、重解析点和非法名称。默认不保存候选路径，不读取文件内容，不写入容量快照。权限不足或非 NTFS 时回退普通扫描；仅支持 V2 记录。
+- 桌面增加“NTFS 枚举探测”“USN 变更检查”“按日建立快照”三个入口；前两项要求输入本地盘符 C: 或 C:\。按日快照手动调用每日扫描逻辑，不注册后台任务。
+- 软件目录模式由39条增加到102条；覆盖科研文献、TeX、开发工具、通讯工具、同步资料、创作软件、游戏及虚拟机等。规则首段索引避免逐条遍历，并保留保护优先级。路径规则数量不等于软件数量；新增目录模式未经各软件版本真实安装逐一验证。
+- 目前 MFT 不提供历史文件长度，不验证所有硬链接路径或记录与实时文件身份的一致性，不是完整 MFT 极速容量扫描；USN 未接入增量快照更新。尚无自动删除、隔离恢复、后台计划注册、系统通知、正式安装签名或下载页。
+- 官方接口参考：[MFT 枚举](https://learn.microsoft.com/zh-cn/windows/win32/api/winioctl/ni-winioctl-fsctl_enum_usn_data)、[枚举参数](https://learn.microsoft.com/zh-cn/windows/win32/api/winioctl/ns-winioctl-mft_enum_data_v0)、[V2记录](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-usn_record_v2)。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
