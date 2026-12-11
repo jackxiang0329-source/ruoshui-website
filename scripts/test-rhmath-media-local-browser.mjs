@@ -77,6 +77,19 @@ try{
  }
  // 生成一秒原创 440 Hz PCM 样本，无第三方媒体。
  const rate=8000,samples=rate,wav=Buffer.alloc(44+samples*2);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(samples*2,40);for(let i=0;i<samples;i++)wav.writeInt16LE(Math.round(8000*Math.sin(2*Math.PI*440*i/rate)),44+2*i);
+ // 在同一浏览器事件循环内启动及取消，避免极速样本完成导致竞态。
+ await page.locator('#file').setInputFiles({name:'cancel.wav',mimeType:'audio/wav',buffer:wav});
+ await page.locator('#operation').selectOption('trim');
+ const cancelled=await page.evaluate(()=>{
+  const get=id=>document.getElementById(id);
+  get('run').click();
+  const busy=['file','operation','start','duration','quality','run'].every(id=>get(id).disabled)&&!get('cancel').disabled&&get('localForm').getAttribute('aria-busy')==='true';
+  get('cancel').click();
+  return {busy,restored:!get('file').disabled&&!get('operation').disabled&&!get('start').disabled&&!get('duration').disabled&&get('quality').disabled&&!get('run').disabled&&get('cancel').disabled&&get('localForm').getAttribute('aria-busy')==='false',status:get('status').textContent,hidden:get('save').hidden};
+ });
+ assert.deepEqual(cancelled,{busy:true,restored:true,status:'已取消本地处理',hidden:true});
+ await page.locator('#clear').click();
+ console.log('MEDIA CANCELLATION: active form locked, cancellation restores operation-specific controls');
  if(wanted.includes('wav')){
  await page.locator('#file').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:wav});
  await page.locator('#operation').selectOption('wav');const wavStarted=Date.now();console.log('WASM START: wav');await page.locator('#run').click();
