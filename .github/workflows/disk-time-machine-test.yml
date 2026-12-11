@@ -58,6 +58,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - run: python desktop.py --smoke-test
+      - name: Exercise desktop buttons and worker interactions
+        shell: pwsh
+        run: |
+          python gui_acceptance.py | Set-Content -Encoding utf8 "gui-acceptance.json"
+          if ($LASTEXITCODE -ne 0) { throw "GUI acceptance failed" }
+          Get-Content "gui-acceptance.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-gui-acceptance
+          path: tools/disk-time-machine/gui-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
       - run: python -m pip install pyinstaller==6.11.1
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name RuoshuiDiskTimeMachine desktop.py
       - name: Smoke test packaged application
