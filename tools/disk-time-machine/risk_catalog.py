@@ -109,15 +109,24 @@ RULES = (
 PRIORITY={"protected":4,"unknown":3,"review_required":3,"review_regenerable":2,"review_temp":2}
 LABELS={"protected":"重要数据，保护","unknown":"用途未知，保留","review_required":"必须人工确认","review_regenerable":"可重建候选，需确认","review_temp":"临时文件候选，需确认"}
 
+# 按首路径段索引，避免每个扫描文件遍历全部102条规则。
+RULE_INDEX={}
+for order,rule in enumerate(RULES):
+    RULE_INDEX.setdefault(rule[0][0],[]).append((order,rule))
+
 def explain(path, base_risk="unknown"):
     parts=tuple(p.casefold() for p in PureWindowsPath(str(path)).parts)
     matches=[]
-    for pattern,app,kind,risk,advice in RULES:
-        if any(parts[i:i+len(pattern)]==pattern for i in range(len(parts)-len(pattern)+1)):
-            matches.append((pattern,app,kind,risk,advice))
+    seen=set()
+    for i,part in enumerate(parts):
+        for order,rule in RULE_INDEX.get(part,()):
+            pattern=rule[0]
+            if order not in seen and parts[i:i+len(pattern)]==pattern:
+                seen.add(order)
+                matches.append((order,rule))
     if matches:
         # 重要数据规则不能被缓存规则覆盖。
-        _,app,kind,risk,advice=max(matches,key=lambda r:(PRIORITY[r[3]],len(r[0])))
+        _,(_,app,kind,risk,advice)=max(matches,key=lambda item:(PRIORITY[item[1][3]],len(item[1][0]),-item[0]))
         if base_risk=="protected":
             risk="protected"
             advice="命中重要数据保护规则；保留原文件。"+advice
