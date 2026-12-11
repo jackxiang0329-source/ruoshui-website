@@ -166,6 +166,10 @@ jobs:
       - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
+      - name: Three independent cold-process LuaLaTeX six-font capacity regressions
+        if: ${{ !cancelled() && steps.browser_ready.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode chinese-fonts --engine lua --font-repetitions 3 --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       # Preserve the book failure as a hard gate, but independently collect
       # main-site recovery evidence when verified resources and tools are ready.
       - uses: actions/setup-node@v4
