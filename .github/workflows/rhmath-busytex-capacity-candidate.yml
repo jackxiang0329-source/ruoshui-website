@@ -1,0 +1,168 @@
+name: RHMath isolated BusyTeX 1GiB engine experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ruoshui/bridge-dist-release-gate-20261210']
+    paths:
+      - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
+      - 'scripts/build-rh-busytex-capacity-candidate.sh'
+      - 'scripts/verify-rh-busytex-memory.mjs'
+      - 'scripts/test-rh-busytex-memory.mjs'
+      - 'cloudflare-rh/latex-workbench/capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+  pull_request:
+    branches: ['ruoshui/sdk-wasm-controlled-evidence-20261210']
+    paths:
+      - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
+      - 'scripts/build-rh-busytex-capacity-candidate.sh'
+      - 'scripts/verify-rh-busytex-memory.mjs'
+      - 'scripts/test-rh-busytex-memory.mjs'
+      - 'cloudflare-rh/latex-workbench/capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-isolated-capacity-engine
+  cancel-in-progress: false
+jobs:
+  link-experimental-engine:
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ruoshui/bridge-dist-release-gate-20261210') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/ruoshui/bridge-dist-release-gate-20261210') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install upstream native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gperf p7zip-full strace icu-devtools libarchive-tools libnsl-dev dos2unix bubblewrap texlive-binaries fonts-dejavu-core autoconf automake libtool pkg-config bison flex
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify memory checker regressions
+        run: node scripts/test-rh-busytex-memory.mjs
+      - name: Inspect actual pinned baseline before building
+        run: |
+          curl --fail --location --retry 3 --max-time 180 https://github.com/TeXlyre/texlyre-busytex-build/releases/download/build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1/busytex.wasm -o "$RUNNER_TEMP/baseline-busytex.wasm"
+          printf '%s  %s\n' 8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0 "$RUNNER_TEMP/baseline-busytex.wasm" | sha256sum -c -
+          node scripts/verify-rh-busytex-memory.mjs "$RUNNER_TEMP/baseline-busytex.wasm" 603979776
+      - name: Install pinned Emscripten
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+      - name: Link independent 1GiB experimental engine pair
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash -n scripts/build-rh-busytex-capacity-candidate.sh
+          bash scripts/build-rh-busytex-capacity-candidate.sh "$RUNNER_TEMP/busytex-capacity-build" "$RUNNER_TEMP/busytex-capacity-output"
+      - name: Independently check resulting WASM declaration and artifact hashes
+        run: |
+          node scripts/verify-rh-busytex-memory.mjs "$RUNNER_TEMP/busytex-capacity-output/busytex.wasm" 1073741824
+          cd "$RUNNER_TEMP/busytex-capacity-output"
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-engine-pair-not-release
+          path: ${{ runner.temp }}/busytex-capacity-output/
+          if-no-files-found: error
+          retention-days: 7
+
+  compare-experimental-engine:
+    needs: link-experimental-engine
+    if: ${{ needs.link-experimental-engine.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: cloudflare-rh/latex-workbench
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-engine-pair-not-release
+          path: ${{ runner.temp }}/capacity-candidate-input
+      - name: Reverify linked pair and run local evidence unit tests
+        run: |
+          python3 -B -m unittest -v test_capacity_candidate test_capacity_comparison
+          python3 -B - "$RUNNER_TEMP/capacity-candidate-input" <<'PY'
+          import sys
+          from pathlib import Path
+          from capacity_candidate import candidate_identities, fixed_assets
+          print(candidate_identities(Path(sys.argv[1]), fixed_assets()))
+          PY
+      - name: Build a single immutable editor image for both groups
+        run: |
+          docker build --build-arg RHMATH_CHINESE_OVERLAY=1 --tag rhmath-capacity-comparison:local .
+          image="$(docker image inspect --format '{{.Id}}' rhmath-capacity-comparison:local)"
+          echo "$image" > "$RUNNER_TEMP/capacity-image-id"
+          mkdir "$RUNNER_TEMP/base-loader"
+          cid="$(docker create --pull never "$image")"
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/texlive-extra.js" "$RUNNER_TEMP/base-loader/texlive-extra.js"
+      - name: Prepare local browser and overlay dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python3 -m venv "$RUNNER_TEMP/overlay-venv"
+          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0
+          "$RUNNER_TEMP/overlay-venv/bin/playwright" install --with-deps chromium
+      - name: Restore exact-version Chinese package cache
+        id: overlay_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
+            ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
+          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
+      - name: Extract targeted pinned Chinese dependencies and font index
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -B stage_chinese_overlay.py "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/overlay-native"
+          generator="$RUNNER_TEMP/overlay-native/build_font_index.py"
+          curl --fail --location --retry 3 --max-time 120 https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/d45c17bf9e9cff60b1092024730561b51777d453/scripts/build_font_index.py -o "$generator"
+          test "$(git hash-object "$generator")" = 347cc16945ec3ab24f787be9c2edd51aa8d01193
+          "$RUNNER_TEMP/overlay-venv/bin/python" "$generator" --texmf-dist "$RUNNER_TEMP/overlay-native/texmf-dist" --output "$RUNNER_TEMP/overlay-native/texmf-dist/busytex-fontindex.txt"
+      - name: Generate actual Chinese JS and data package with upstream packager
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
+      - name: Compare three cold Lua six-font trials per engine on loopback
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u run_capacity_comparison.py \
+            --image "$(cat "$RUNNER_TEMP/capacity-image-id")" \
+            --overlay "$RUNNER_TEMP/overlay-output" \
+            --candidate "$RUNNER_TEMP/capacity-candidate-input" \
+            --output "$RUNNER_TEMP/capacity-comparison-evidence" --repetitions 3
+      - name: Retain both result logs even when a trial fails
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: capacity-comparison-evidence-not-release
+          path: ${{ runner.temp }}/capacity-comparison-evidence/
+          if-no-files-found: warn
+          retention-days: 7
