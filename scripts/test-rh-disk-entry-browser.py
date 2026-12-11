@@ -62,7 +62,16 @@ def assert_landing(page):
     assert page.locator("script, iframe, form, input[type=file]").count() == 0
 
 def fit(page):
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Horizontal overflow"
+    page.wait_for_load_state("load")
+    data = page.evaluate("""() => {
+        const width = window.innerWidth;
+        return {width, scrollWidth:document.documentElement.scrollWidth,
+          overflowing:[...document.querySelectorAll("body *")].filter(e => {
+            const r=e.getBoundingClientRect();
+            return r.width>0 && (r.right>width+1 || r.left < -1);
+          }).slice(0,20).map(e=>({tag:e.tagName,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)}))};
+    }""")
+    assert data["scrollWidth"] <= data["width"] + 1, f"Horizontal overflow at {page.url}: {data}"
 
 def run_case(browser, label, width, height, javascript=True):
     context = browser.new_context(viewport={"width":width,"height":height}, java_script_enabled=javascript, service_workers="block")
@@ -115,23 +124,42 @@ def run_case(browser, label, width, height, javascript=True):
         assert origin+route+"style.css" in landing_requests
         assert not blocked, blocked
         print("PASS:",label,"three entrances, search when enabled, local CSP, guide and no horizontal overflow",flush=True)
+    except Exception:
+        if not page.is_closed():
+            try:
+                page.screenshot(path=str(args.output/(label+"-failure.png")),full_page=True,timeout=5000)
+            except Exception as screenshot_error:
+                print("Failure screenshot unavailable:",screenshot_error,flush=True)
+        raise
     finally:
         context.close()
 
+failures = []
 try:
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        try:
-            run_case(browser,"chromium-desktop",1280,900)
-            run_case(browser,"chromium-mobile",390,844)
-            run_case(browser,"chromium-narrow-no-js",320,720,False)
-        finally:
-            browser.close()
-        browser = p.webkit.launch()
-        try:
-            run_case(browser,"webkit-mobile",390,844)
-        finally:
-            browser.close()
+        for engine, cases in (
+            (p.chromium, [("chromium-desktop",1280,900,True),
+                          ("chromium-mobile",390,844,True),
+                          ("chromium-narrow-no-js",320,720,False)]),
+            (p.webkit, [("webkit-mobile",390,844,True),
+                        ("webkit-narrow-no-js",320,720,False)]),
+        ):
+            browser = None
+            try:
+                browser = engine.launch()
+                for case in cases:
+                    try:
+                        run_case(browser,*case)
+                    except Exception as error:
+                        failures.append(case[0])
+                        print("FAIL:",case[0],str(error),flush=True)
+            except Exception as error:
+                failures.append(engine.name+" launch/cleanup")
+                print("FAIL:",engine.name,str(error),flush=True)
+            finally:
+                if browser is not None:
+                    browser.close()
 finally:
     server.shutdown()
     server.server_close()
+assert not failures, "Browser acceptance failed: "+", ".join(failures)
