@@ -4,7 +4,7 @@ import stat
 import time
 from pathlib import Path
 from disk_time_machine import root_key, classify, is_reparse
-from storage_metrics import protected_paths, protection_match
+from storage_metrics import protected_paths, protection_match, identity
 from risk_catalog import explain
 
 def review(db,root,relative,min_age_days=7):
@@ -12,8 +12,9 @@ def review(db,root,relative,min_age_days=7):
         raise ValueError("最小文件年龄须在1至365天")
     root=Path(root_key(root))
     rel=Path(relative)
-    if rel.is_absolute() or rel.drive or not rel.parts or ".." in rel.parts:
-        return {"status":"blocked","reason":"非法相对路径"}
+    if (rel.is_absolute() or rel.drive or not rel.parts or ".." in rel.parts
+            or (os.name=="nt" and any(":" in part or part.endswith((" ",".")) for part in rel.parts))):
+        return {"status":"blocked","reason":"非法相对路径或数据流","delete_authorized":False}
     path=root/rel
     def blocked(reason):
         return {"status":"blocked","reason":reason,"delete_authorized":False}
@@ -38,14 +39,18 @@ def review(db,root,relative,min_age_days=7):
         return blocked("硬链接数量不为1，不能估算释放空间")
     if getattr(st,"st_file_attributes",0)&(0x1000|0x40000|0x400000):
         return blocked("离线或召回文件，可能涉及同步数据")
-    latest=db.execute("""SELECT id,errors FROM snapshots WHERE root=? AND finished IS NOT NULL
+    latest=db.execute("""SELECT id,errors,skipped FROM snapshots WHERE root=? AND finished IS NOT NULL
         ORDER BY finished DESC,id DESC LIMIT 1""",(str(root),)).fetchone()
-    if latest is None or latest[1]:
+    if latest is None or latest[1] or latest[2]:
         return blocked("缺少完整扫描快照")
     row=db.execute("SELECT size,modified,risk FROM files WHERE snapshot=? AND path=?",
                    (latest[0],str(rel))).fetchone()
     if not row or row[:2]!=(st.st_size,st.st_mtime_ns):
         return blocked("文件状态已变化或未纳入快照，请重新扫描")
+    measured=db.execute("SELECT identity,links FROM file_metrics WHERE snapshot=? AND path=?",(latest[0],str(rel))).fetchone()
+    if measured:
+        if not measured[0] or measured[0]!=identity(st) or measured[1]!=1:
+            return blocked("深度快照身份无法确认或文件对象已变化")
     if row[2] not in ("review_temp","review_regenerable"):
         return blocked("历史快照未将其标记为候选")
     if time.time_ns()-st.st_mtime_ns<min_age_days*86400*10**9:
