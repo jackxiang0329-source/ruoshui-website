@@ -19,9 +19,11 @@ assert.ok(read('cloudflare-rh/src/worker.js').includes('if(p.startsWith(MEDIA_PR
 assert.ok(JSON.parse(read('cloudflare-rh/wrangler.jsonc')).assets.run_worker_first.includes('/static/media-engine/*'));
 assert.ok(read('scripts/build-rh.mjs').includes("'/static/media-engine/*'"));
 class Element{
- constructor(){this.listeners={};this.disabled=false;this.hidden=false;this.value='mp4';this.textContent='';this.files=[]}
+ constructor(){this.listeners={};this.attributes=new Map();this.disabled=false;this.hidden=false;this.value='mp4';this.textContent='';this.files=[]}
  addEventListener(event,fn){this.listeners[event]=fn}
- removeAttribute(){}
+ setAttribute(name,value){this.attributes.set(name,String(value))}
+ getAttribute(name){return this.attributes.get(name)??null}
+ removeAttribute(name){this.attributes.delete(name)}
  reset(){}
 }
 for(const [i,response,allowed] of [[0,{ok:false,json:async()=>manifest},false],[1,{ok:true,json:async()=>({...manifest,release:'wrong'})},false],[2,{ok:true,json:async()=>manifest},true],[3,null,false]]){
@@ -34,6 +36,9 @@ for(const [i,response,allowed] of [[0,{ok:false,json:async()=>manifest},false],[
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(elements.get('run').disabled,!allowed);
  assert.equal(elements.get('cancel').disabled,true);
+ assert.equal(elements.get('localForm').getAttribute('aria-busy'),'false');
+ for(const id of ['file','operation'])assert.equal(elements.get(id).disabled,false,id);
+ for(const id of ['start','duration','quality'])assert.equal(elements.get(id).disabled,true,id);
  assert.equal(requests,1);
  if(!allowed){await elements.get('localForm').listeners.submit({preventDefault(){}});assert.equal(requests,1)}
 }
