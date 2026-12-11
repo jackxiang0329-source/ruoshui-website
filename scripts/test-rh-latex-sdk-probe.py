@@ -101,20 +101,31 @@ try:
         diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
-            wasm_responses=[]
-            wasm_overflow=[False]
-            def capture_wasm(response):
-                if response.url==TARGET:
-                    if len(wasm_responses)<4:
-                        wasm_responses.append(response)
-                    else:
-                        wasm_overflow[0]=True
-            context.on('response',capture_wasm)
-            def browser_identity():
+            # Read and hash completed responses before later compiler traffic can
+            # evict them from the Chromium inspector cache. Store digests, not bodies.
+            wasm_records=[]
+            wasm_errors=[]
+            wasm_count=[0]
+            def capture_wasm(request):
+                if request.url!=TARGET:
+                    return
+                wasm_count[0]+=1
+                if wasm_count[0]>4:
+                    return
                 try:
-                    return verify_browser_wasm(wasm_responses,runtime_identity['upstreamWasmSha256'],wasm_overflow[0])
+                    response=request.response()
+                    if response is None:
+                        raise ValueError('Completed WASM request has no response')
+                    result=verify_browser_wasm([response],runtime_identity['upstreamWasmSha256'])
+                    wasm_records.extend(result['responses'])
                 except Exception as error:
-                    return {'status':'failed','reason':str(error)[:300],'observedResponses':len(wasm_responses),'overflow':wasm_overflow[0]}
+                    wasm_errors.append(str(error)[:300])
+            context.on('requestfinished',capture_wasm)
+            def browser_identity():
+                count=wasm_count[0]
+                if wasm_errors or not 1<=count<=4 or len(wasm_records)!=count:
+                    return {'status':'failed','reason':'; '.join(wasm_errors) or 'Missing, incomplete or excessive browser WASM responses','observedResponses':count,'overflow':count>4}
+                return {'status':'verified','responses':list(wasm_records),'scope':'completed Chromium HTTP response bodies hashed at requestfinished; not compiled instance attestation'}
             page=context.new_page()
             events=[]
             def capture(kind,value):
