@@ -30,10 +30,15 @@ class ShadowTests(unittest.TestCase):
         self.db.close()
         self.tmp.cleanup()
 
-    def run_shadow(self):
+    def run_shadow(self,canonical=None,changed_root=False):
+        root_meta=dict(file_id="100",serial=7,directory=True,delete_pending=False,attributes=16,path=canonical or self.root)
+        calls=[]
+        def root_reader(p,include_path=False):
+            calls.append(p)
+            return dict(root_meta,file_id="101" if changed_root and len(calls)>1 else "100")
         with patch("incremental_shadow.root_key",return_value=self.root):
             return shadow(self.db,self.root,1,2,self.before,self.window,
-                reader=lambda *a,**k:self.m,path_reader=lambda p:self.m)
+                reader=lambda *a,**k:self.m,path_reader=lambda p:self.m,root_reader=root_reader)
 
     def test_matching_length_delta(self):
         result=self.run_shadow()
@@ -41,6 +46,16 @@ class ShadowTests(unittest.TestCase):
         self.assertEqual(result["logical_delta"],2)
         self.assertFalse(result["incremental_written"])
         self.assertEqual(self.db.execute("SELECT count(*) FROM snapshots").fetchone()[0],2)
+
+    def test_root_alias_requires_identity(self):
+        self.m["path"]=r"C:\long folder\a.bin"
+        self.assertEqual(self.run_shadow(canonical=r"C:\long folder")["status"],"shadow_match")
+        self.assertEqual(self.run_shadow(canonical=r"C:\long folder",changed_root=True)["reason"],"root_identity")
+
+    def test_sibling_and_other_volume_fallback(self):
+        for p in (r"C:\data2\a.bin",r"D:\data\a.bin",r"C:\data\..\other\a.bin"):
+            self.m["path"]=p
+            self.assertEqual(self.run_shadow()["reason"],"outside_root")
 
     def test_structural_event_falls_back(self):
         self.window["records"][0]["reason"]=0x100
