@@ -58,6 +58,8 @@ on:
     branches:
       - main
       - 'ruoshui/unified-bridge-handshake-20261210'
+      - 'ruoshui/integration-game-postgres-20261210'
+      - 'ruoshui/integration-disk-latex-recovery-20261211'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'

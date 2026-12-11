@@ -32,11 +32,17 @@ class Handler(SimpleHTTPRequestHandler):
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_port}/latex.html"
-def compile_pdf(page,source,engine="auto"):
+def compile_pdf(page,source,engine="auto",check_runtime_lock=False):
     page.locator("#source").fill(source)
     page.locator("#engine").select_option(engine)
     page.locator("#compile").click()
     try:
+        if check_runtime_lock:
+            expect(page.locator("#compile")).to_be_disabled(timeout=10000)
+            expect(page.locator("#unifiedBusytex")).to_be_disabled(timeout=10000)
+            expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+            expect(page.locator("#fontFailureBusytex")).to_have_count(0)
+            print("PASS: runtime selection locked during real compilation",flush=True)
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         actual=page.locator("#status").inner_text()
         assert "PDF 已生成" in actual, actual
@@ -78,31 +84,98 @@ def smoke_matrix(browser):
             expect(page.locator("#compile")).to_be_enabled(timeout=30000)
             if isolated:
                 page.locator("#isolatedCompile").check()
+            # An unused dependency exercises byte-exact project preservation without changing TeX semantics.
+            attachment=b"\xef\xbb\xbfRHMath recovery fixture\r\nSecond line\r\n"
+            page.locator("#extras").set_input_files({"name":"recovery-fixture.txt","mimeType":"text/plain","buffer":attachment})
+            expect(page.locator("#files li").filter(has_text="recovery-fixture.txt")).to_have_count(1)
             for i,engine in enumerate(engines):
                 marker="RHMathProbe"+str(i)+engine
                 source=r"\documentclass{article}\begin{document}"+marker+r"\end{document}"
                 try:
-                    result=compile_pdf(page,source,engine)
+                    result=compile_pdf(page,source,engine,check_runtime_lock=True)
                 except AssertionError:
                     if engine=="xelatex" and "cannot read font names" in page.locator("#engineTrace").inner_text():
                         button=page.locator("#fontFailureHandoff")
                         expect(button).to_be_enabled()
-                        page.once("dialog",lambda d:d.dismiss())
-                        button.click()
-                        expect(page.locator("#source")).to_have_value(source)
-                        expect(page.locator("#engine")).to_have_value(engine)
-                        expect(page.locator("#pdfActions")).to_be_hidden()
-                        page.once("dialog",lambda d:d.accept())
-                        with page.expect_download(timeout=15000) as exported:
+                        # Export reads attachments asynchronously before presenting its
+                        # confirmation. Wait for I/O to finish before registering
+                        # the next handler, otherwise both once listeners may handle
+                        # the same delayed dialog.
+                        decisions=[]
+                        unexpected_dialogs=[]
+                        downloads=[]
+                        def handle_export_dialog(dialog):
+                            if dialog.type!="confirm" or "确认导出" not in dialog.message or len(decisions)>=2:
+                                unexpected_dialogs.append((dialog.type,dialog.message))
+                                dialog.dismiss()
+                                return
+                            accept=bool(decisions)
+                            decisions.append(accept)
+                            if accept:
+                                dialog.accept()
+                            else:
+                                dialog.dismiss()
+                        def record_export(download):
+                            downloads.append(download)
+                        page.on("dialog",handle_export_dialog)
+                        page.on("download",record_export)
+                        try:
                             button.click()
+                            expect(button).to_be_enabled(timeout=15000)
+                            assert decisions==[False], decisions
+                            assert not unexpected_dialogs, unexpected_dialogs
+                            assert not downloads, "Cancelled export produced a download"
+                            expect(page.locator("#source")).to_have_value(source)
+                            expect(page.locator("#engine")).to_have_value(engine)
+                            expect(page.locator("#pdfActions")).to_be_hidden()
+                            with page.expect_download(timeout=15000) as exported:
+                                button.click()
+                            expect(button).to_be_enabled(timeout=15000)
+                            assert decisions==[False,True], decisions
+                            assert not unexpected_dialogs, unexpected_dialogs
+                            assert len(downloads)==1, len(downloads)
+                        finally:
+                            page.remove_listener("dialog",handle_export_dialog)
+                            page.remove_listener("download",record_export)
                         with zipfile.ZipFile(exported.value.path()) as z:
                             assert z.read("main.tex").decode()==source
+                            assert z.read("recovery-fixture.txt")==attachment
                             profiles=[name for name in z.namelist() if name.endswith(".json")]
                             assert len(profiles)==1
                             profile=json.loads(z.read(profiles[0]))
                             assert profile["engine"]=="xelatex"
                         expect(page.locator("#source")).to_have_value(source)
                         expect(page.locator("#engine")).to_have_value(engine)
+                        recovery=page.locator("#fontFailureBusytex")
+                        expect(recovery).to_be_enabled()
+                        expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+                        # Exercise the real failure UI at a mobile viewport. Keep the
+                        # detached element to verify its callback cannot act twice.
+                        page.set_viewport_size({"width":390,"height":844})
+                        page.locator("#autoCompile").check()
+                        stale=recovery.element_handle()
+                        recovery.click()
+                        expect(page.locator("#unifiedBusytex")).to_be_checked()
+                        expect(page.locator("#autoCompile")).not_to_be_checked()
+                        expect(page.locator("#source")).to_have_value(source)
+                        expect(page.locator("#engine")).to_have_value(engine)
+                        expect(page.locator("#pdfActions")).to_be_hidden()
+                        expect(page.locator("#status")).to_contain_text("尚未编译")
+                        expect(page.locator("#compile")).to_be_enabled()
+                        expect(recovery).to_have_count(0)
+                        expect(button).to_have_count(0)
+                        page.locator("#unifiedBusytex").uncheck()
+                        stale.evaluate("(button)=>button.click()")
+                        expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+                        expect(page.locator("#source")).to_have_value(source)
+                        expect(page.locator("#engine")).to_have_value(engine)
+                        expect(page.locator("#files li").filter(has_text="recovery-fixture.txt")).to_have_count(1)
+                        page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName===\u0027DETAILS\u0027)p.open=true}}")
+                        with page.expect_download(timeout=15000) as preserved:
+                            page.locator("#exportZip").click()
+                        with zipfile.ZipFile(preserved.value.path()) as z:
+                            assert z.read("recovery-fixture.txt")==attachment
+                        print("PASS: manual BusyTeX recovery preserves source and engine; disables auto compile and rejects detached action",flush=True)
                         page.locator("#source").fill(source+"\n% edited after failed compile")
                         expect(button).to_have_count(0)
                         print("PASS: native font failure local advanced ZIP handoff; original compiler failure retained",flush=True)
