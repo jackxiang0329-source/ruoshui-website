@@ -1,5 +1,6 @@
 """Synthetic local resource fixtures, including real WASM declaration checks."""
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -30,6 +31,14 @@ class DeliveryTests(unittest.TestCase):
         for name,data in self.changed.items():
             (self.pair/name).write_bytes(data)
         (self.pair/"SHA256SUMS").write_text("".join(meta(data)["sha256"]+"  "+name+"\n" for name,data in self.changed.items()),encoding="ascii")
+        self.receipt = {"schema":1,"scope":"verified-experimental-retention-not-release",
+                        "originalRun":48569124184,"originalArtifact":16418209599,
+                        "originalHead":"8395828ed5afd3766dcc155485090da062e6103b",
+                        "retentionRun":"48808947864","retentionCommit":"2a9b539241abc721d0696583affeb085afbb31da",
+                        "candidate":self.pins,"wasmDeclaredMaximumBytes":1073741824,
+                        "releaseReady":False,"remoteInstallAllowed":False}
+        self.receipt_path = self.pair/"retention-receipt.json"
+        self.receipt_path.write_text(json.dumps(self.receipt),encoding="utf-8")
         for name, value in (("fixed_assets",lambda: self.fixed), ("PAIR",self.pins)):
             patcher = patch.object(m,name,value)
             patcher.start()
@@ -41,6 +50,8 @@ class DeliveryTests(unittest.TestCase):
     def test_valid_isolated_evidence(self):
         result = self.verify()
         self.assertEqual(len(result["resources"]),15)
+        self.assertEqual(result["retainedSource"]["artifact"],16535541747)
+        self.assertEqual(result["retainedSource"]["receiptSha256"],meta(self.receipt_path.read_bytes())["sha256"])
         self.assertFalse(result["releaseReady"])
         self.assertFalse(result["remoteWriteAllowed"])
         self.assertNotIn("objects",result)
@@ -83,6 +94,23 @@ class DeliveryTests(unittest.TestCase):
         with patch.object(m,"PAIR",{}):
             with self.assertRaisesRegex(ValueError,"Unexpected experimental pair"):
                 self.verify()
+
+    def test_wrong_receipt(self):
+        for key, value in (("originalRun",0),("retentionRun","wrong"),("releaseReady",True),
+                           ("remoteInstallAllowed",0),("candidate",{}),("schema",True)):
+            self.receipt_path.write_text(json.dumps({**self.receipt,key:value}),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"Unexpected retention receipt"):
+                self.verify()
+
+    def test_duplicate_receipt_key(self):
+        self.receipt_path.write_text(json.dumps(self.receipt)[:-1]+',"schema":1}',encoding="utf-8")
+        with self.assertRaisesRegex(ValueError,"Duplicate retention receipt"):
+            self.verify()
+
+    def test_missing_receipt(self):
+        self.receipt_path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.verify()
 
 if __name__ == "__main__":
     unittest.main()

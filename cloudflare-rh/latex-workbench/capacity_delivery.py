@@ -17,6 +17,31 @@ NAMES = frozenset(("busytex_worker.js", "busytex_pipeline.js", "busytex.js", "bu
                    "texlive-recommended.data", "texlive-extra.js", "texlive-extra.data",
                    "biber.js", "biber.wasm", "biber.data", "texlive-rhmath-zh.js", "texlive-rhmath-zh.data"))
 
+def verified_retention_receipt(directory, pair):
+    path = directory / "retention-receipt.json"
+    before = identity(path, 8192)
+    def unique_keys(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("Duplicate retention receipt key")
+            result[key] = value
+        return result
+    receipt = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    expected = {"schema":1,"scope":"verified-experimental-retention-not-release",
+                "originalRun":48569124184,"originalArtifact":16418209599,
+                "originalHead":"8395828ed5afd3766dcc155485090da062e6103b",
+                "retentionRun":"48808947864","retentionCommit":"2a9b539241abc721d0696583affeb085afbb31da",
+                "candidate":pair,"wasmDeclaredMaximumBytes":1073741824,
+                "releaseReady":False,"remoteInstallAllowed":False}
+    # Canonical JSON comparison distinguishes booleans from integers and forbids extra keys.
+    if json.dumps(receipt,sort_keys=True) != json.dumps(expected,sort_keys=True):
+        raise ValueError("Unexpected retention receipt identity or scope")
+    if identity(path,8192) != before:
+        raise ValueError("Retention receipt changed")
+    return {"run":48808947864,"artifact":16535541747,"receiptSha256":before["sha256"],
+            "originalRun":48569124184,"originalArtifact":16418209599}
+
 def verify_delivery(directory, pair_directory):
     if not directory.is_absolute() or not stat.S_ISDIR(directory.lstat().st_mode):
         raise ValueError("Expected a real absolute resource directory")
@@ -26,6 +51,7 @@ def verify_delivery(directory, pair_directory):
     pair = candidate_identities(pair_directory, fixed)
     if pair != PAIR:
         raise ValueError("Unexpected experimental pair identities")
+    retention = verified_retention_receipt(pair_directory, pair)
     pins = {**fixed, **pair}
     if {p.name for p in directory.iterdir()} != NAMES:
         raise ValueError("Resource directory must contain exactly the 15 fixed files")
@@ -42,7 +68,10 @@ def verify_delivery(directory, pair_directory):
         raise ValueError("Candidate namespace overlaps baseline")
     if candidate_identities(pair_directory, fixed) != pair:
         raise ValueError("Pair changed during delivery verification")
+    if verified_retention_receipt(pair_directory, pair) != retention:
+        raise ValueError("Retention receipt changed during verification")
     return {"schema": 1, "scope": "local-capacity-delivery-evidence-not-installable",
+            "retainedSource": retention,
             "candidateVersion": CANDIDATE_VERSION, "baselineVersion": BASELINE_VERSION,
             "wasmDeclaredMaximumBytes": 1073741824, "releaseReady": False, "remoteWriteAllowed": False,
             "resources": entries, "totalBytes": sum(row["bytes"] for row in entries)}

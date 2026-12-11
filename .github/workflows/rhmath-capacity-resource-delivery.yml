@@ -26,12 +26,25 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          name: experimental-engine-pair-not-release
+          name: verified-experimental-engine-pair-not-release
           path: ${{ runner.temp }}/capacity-candidate-input
-          run-id: 48569124184
+          run-id: 48808947864
           github-token: ${{ github.token }}
       - name: Test local delivery contracts
         run: python3 -B -m unittest -v test_capacity_candidate test_capacity_delivery
+      - name: Verify retained pair and source receipt before resource build
+        run: |
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from capacity_delivery import verified_retention_receipt, PAIR
+          from capacity_candidate import candidate_identities, fixed_assets
+          directory=Path(os.environ["RUNNER_TEMP"])/"capacity-candidate-input"
+          pair=candidate_identities(directory,fixed_assets())
+          if pair!=PAIR:
+              raise RuntimeError("Retained pair identity mismatch")
+          print(verified_retention_receipt(directory,pair))
+          PY
       - name: Unit test and build isolated overlay-enabled editor
         run: |
           python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay test_stage_chinese_overlay
