@@ -35,15 +35,15 @@ MFT 完整容量快照、USN 增量快照写入、实际隔离和恢复、自动
 ## 预览 Release 草稿门槛
 
 - 已增加独立发布准备模块和手动工作流，核验指定 push 构建的提交号、工作流来源、七组任务、EXE 和 GUI 验收报告、EXE SHA256 及候选版本。
-- 工作流仅创建未签名预览 Release 草稿，不自动公开、不覆盖已有版本、不标为最新稳定版。当前位于开发分支，尚未运行；需工作流进入默认分支且具有相应 Actions 权限后手动触发。默认参数固定为通过验收的 RC13（run 48786691999、commit 52fa885e3067d8459b23480602fcfaeba36259f2）。
+- 工作流仅创建未签名预览 Release 草稿，不自动公开、不覆盖已有版本、不标为最新稳定版。手动触发仍需工作流进入默认分支；开发分支另设仅限 RC13 的显式草稿请求，要求精确提交信息及固定 JSON（draft=true、publish=false），普通提交不创建 Release。默认参数固定为通过验收的 RC13（run 48786691999、commit 52fa885e3067d8459b23480602fcfaeba36259f2）。
 - 若 Actions 临时产物已过期，必须重新完成验收并指定新构建，禁止换用未验收文件。
 - 真实 Windows 10/11 设备验收、人工安全审查和签名策略仍为公开正式发布前的门槛。
 
 ## 真实发布产物校验证据
 
-- 开发分支专用 push 仅运行 verify，禁止创建 Release 草稿。实际校验运行 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 已通过，draft-release 正确跳过。
+- 首次开发分支专用 push 仅运行 verify，未创建 Release 草稿。实际校验运行 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 已通过，draft-release 正确跳过。
 - 已从 RC13 原始构建 48786691999 下载真实 EXE 与两个验收报告，通过来源、提交号、七组任务及摘要核验，生成独立 ZIP 13038272 字节，并成功上传 [verified-preview-release](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。
-- 该产物仍是14天临时 Actions 下载，不是永久公开 Release。手动草稿发布与真实用户设备验收仍未执行。
+- 该产物仍是14天临时 Actions 下载，不是永久公开 Release。显式 RC13 草稿请求已触发 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，须核验最终结果；真实用户设备验收仍未执行。
 
 ## 下载与校验
 
