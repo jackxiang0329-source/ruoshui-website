@@ -37,10 +37,10 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  for(const bad of [undefined,'','bad','A'.repeat(64),123]){
   await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
   await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
@@ -87,7 +87,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 
