@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from disk_time_machine import open_db,scan
 from snapshot_dashboard import overview,search
+from history_maintenance import inspect_history
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -34,6 +35,16 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(search(self.db,self.root,risk="protected")["matches"],1)
         with self.assertRaises(ValueError):
             search(self.db,self.root,risk="invalid")
+
+    def test_history_diagnostics(self):
+        (self.root/"file.bin").write_bytes(b"abc")
+        scan(self.db,self.root,self.dbpath)
+        report=inspect_history(self.dbpath)
+        self.assertEqual(report["status"],"ok")
+        self.assertEqual((report["snapshots"],report["records"]),(1,1))
+        self.assertGreater(report["page_bytes"],0)
+        self.assertGreaterEqual(report["unused_page_bytes"],0)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0],1)
 
     def test_paging_stays_on_snapshot(self):
         for i in range(105):
