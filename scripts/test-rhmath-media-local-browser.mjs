@@ -17,6 +17,9 @@ if(selected!==undefined&&!operations.includes(selected))throw Error('invalid ope
 const wanted=selected?[selected]:operations;
 const {env,counts}=await fileMediaFixture(assets),served=new Set();
 const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
+const headers=await readFile(new URL('../cloudflare-rh/public/_headers',import.meta.url),'utf8');
+const csp=headers.match(/\/toolbox\/\*\n(?:[^\n]+\n)*?  Content-Security-Policy: ([^\n]+)/)?.[1];
+assert.ok(csp,'missing actual toolbox CSP');
 const server=createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path.startsWith(MEDIA_PREFIX)){
@@ -29,14 +32,14 @@ const server=createServer(async(req,res)=>{try{
  if(!allowed.has(path)){res.writeHead(404);res.end();return}
  const f=new URL('../cloudflare-rh/public'+path,import.meta.url);
  const mime={'.html':'text/html','.js':'text/javascript','.json':'application/json','.wasm':'application/wasm'}[extname(path)]||'application/octet-stream';
- res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
+ res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':csp});res.end(await readFile(f));
  }catch{res.destroy()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const tmp=await mkdtemp(join(tmpdir(),'rhmath-media-fixture-'));
 try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
- page.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))external.push(r.url());if(r.method()==='POST')posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{const u=new URL(r.url());if(!['http:','blob:'].includes(u.protocol)||u.origin!==origin||u.username||u.password)external.push(r.url());if(!['GET','HEAD'].includes(r.method()))posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
  async function terminal(op,started){
   try{
@@ -67,9 +70,11 @@ try{
  async function convert(op){
   await page.locator('#file').setInputFiles({name:'sample.mkv',mimeType:'video/x-matroska',buffer:fixture});
   await page.locator('#operation').selectOption(op);
-  if(op==='trim'||op==='frame')await page.locator('#start').fill('0.25');
-  if(op==='trim')await page.locator('#duration').fill('0.75');
+  if(op==='trim'||op==='frame')await page.locator('#start').fill('0.2');
+  if(op==='trim')await page.locator('#duration').fill('0.8');
   if(op==='compress')await page.locator('#quality').selectOption('small');
+  const invalid=await page.locator('#localForm').evaluate(form=>Array.from(form.elements).filter(el=>el.willValidate&&!el.validity.valid).map(el=>({id:el.id,error:el.validationMessage})));
+  assert.deepEqual(invalid,[],op+' invalid fixture controls');
   const started=Date.now();console.log('WASM START:',op);await page.locator('#run').click();
   await terminal(op,started);
   const event=page.waitForEvent('download');await page.locator('#save').click();const download=await event;
