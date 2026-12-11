@@ -81,7 +81,31 @@ class IdUnion(c.Union):
 class IdDescriptor(c.Structure):
     _fields_=[("size",w.DWORD),("kind",c.c_int),("value",IdUnion)]
 
-def metadata_by_id(drive,file_id):
+def normalize_handle_path(value,drive):
+    from ntfs_journal import normalize_drive
+    if not value.startswith("\\\\?\\"):
+        raise ValueError("非规范化本地路径")
+    p=PureWindowsPath(value[4:])
+    if not p.is_absolute() or p.drive.upper()!=normalize_drive(drive) or ".." in p.parts:
+        raise ValueError("句柄路径不属于请求卷")
+    if any(":" in part or "\x00" in part for part in p.parts[1:]):
+        raise ValueError("不支持数据流或非法路径")
+    return str(p)
+
+def final_handle_path(k,h,drive):
+    fn=k.GetFinalPathNameByHandleW
+    fn.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,w.DWORD]
+    fn.restype=w.DWORD
+    n=fn(h,None,0,0)
+    if not 0<n<=32768:
+        raise OSError("无法获取有界规范化句柄路径")
+    buf=c.create_unicode_buffer(n+1)
+    actual=fn(h,buf,len(buf),0)
+    if not 0<actual<len(buf):
+        raise OSError("句柄路径在查询期间变化或不可用")
+    return normalize_handle_path(buf.value,drive)
+
+def metadata_by_id(drive,file_id,include_path=False):
     """按完整 NTFS 引用打开只读属性句柄，不需要由父目录推测路径。"""
     from ntfs_journal import normalize_drive
     drive=normalize_drive(drive)
@@ -120,10 +144,13 @@ def metadata_by_id(drive,file_id):
                 raise c.WinError(c.get_last_error())
             if s.allocation<0 or s.eof<0:
                 raise ValueError("文件长度异常")
-            return dict(file_id=str((i.index_high<<32)|i.index_low),serial=i.serial,
+            result=dict(file_id=str((i.index_high<<32)|i.index_low),serial=i.serial,
                         attributes=i.attributes,directory=bool(s.directory),
                         delete_pending=bool(s.delete_pending),logical_bytes=s.eof,
                         allocation_bytes=s.allocation,links=s.links)
+            if include_path and not s.directory and not s.delete_pending and not i.attributes&(0x400|0x1000|0x40000|0x400000):
+                result["path"]=final_handle_path(k,h,drive)
+            return result
         finally:
             k.CloseHandle(h)
     finally:
