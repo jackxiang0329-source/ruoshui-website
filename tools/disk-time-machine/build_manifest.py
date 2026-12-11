@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-VERSION="1.0.0-rc.9"
+VERSION="1.0.0-rc.10"
 
 def manifest(executable,commit):
     executable=Path(executable)
