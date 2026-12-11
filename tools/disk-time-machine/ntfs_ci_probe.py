@@ -7,7 +7,7 @@ from ntfs_journal import inspect
 
 def report(drive):
     t=time.perf_counter()
-    m=probe(drive,max_batches=4,verify_limit=32)
+    m=probe(drive,max_batches=4,verify_limit=32,id_verify_limit=32)
     elapsed=time.perf_counter()-t
     j=inspect(drive)
     # 只保留状态与聚合计数；不输出路径、卷标识、日志游标或异常文本。
@@ -16,6 +16,8 @@ def report(drive):
             "verified_files":(m.get("verified_sample") or {}).get("verified",0),
             "probe_seconds":elapsed,"usn_status":j.get("status"),
             "mapping_diagnostics":m.get("mapping_diagnostics",{}),
+            "verified_id_files":(m.get("verified_id_sample") or {}).get("verified",0),
+            "id_sample":m.get("verified_id_sample"),
             "note":"有界探测；权限或日志不可用不等于底层功能验证通过。"}
 
 if __name__=="__main__":
