@@ -93,7 +93,7 @@ for(const edition of ['questions','solutions']){
   const nominal=await compileExamEdition(fixture,edition,{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf',engineTrace:trace})});
   assert.equal(nominal.outcome,'review');
   assert.ok(nominal.warnings.includes(warning));
-  assert.ok(nominal.log.includes('[引擎回调（独立节选）]\\n'+trace));
+  assert.ok(nominal.log.includes('[引擎回调（独立节选）]\n'+trace));
   const rejected=await compileExamEdition(fixture,edition,{...options,assessLog:assessCompileLog,run:async()=>({success:false,error:'exit 1',log:'',engineTrace:trace})});
   assert.equal(rejected.outcome,'failed');
   assert.equal(rejected.pdf,undefined);
@@ -104,6 +104,6 @@ for(const edition of ['questions','solutions']){
  assert.equal(clean.outcome,'compiled');
  assert.equal(clean.log,'Output written on main.pdf');
 }
-const separated=await compileExamEdition(fixture,'questions',{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf\\nnot enough memo',engineTrace:'ry for buffer allocation'})});
+const separated=await compileExamEdition(fixture,'questions',{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf\nnot enough memo',engineTrace:'ry for buffer allocation'})});
 assert.ok(!separated.warnings.includes('引擎内存或容量故障'));
 console.log('Both exam editions preserve independent hard-runtime evidence and review classification.');
