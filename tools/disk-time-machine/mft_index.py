@@ -1,0 +1,109 @@
+"""NTFS MFT 只读有界枚举及候选路径解析；不代替容量扫描。"""
+import argparse
+import json
+import struct
+from pathlib import PureWindowsPath
+from ntfs_journal import volume, normalize_drive, parse_records
+
+ENUM=0x000900b3
+REQUEST=struct.Struct("<Qqq")
+DIRECTORY=0x10
+REPARSE=0x400
+MAX_USN=(1<<63)-1
+
+def enumerate_records(ioctl,max_batches=64,start=0):
+    if not 1<=max_batches<=256 or not 0<=start<2**64:
+        raise ValueError("无效枚举参数")
+    records=[]
+    unknown=0
+    cursor=start
+    for _ in range(max_batches):
+        try:
+            data=ioctl(ENUM,REQUEST.pack(cursor,0,MAX_USN),size=65536)
+        except OSError as exc:
+            if getattr(exc,"winerror",None)==38:
+                return dict(status="enumerated" if not unknown else "partial",
+                            cursor=str(cursor),records=records,unsupported=unknown,eof=True)
+            raise
+        _,batch,unsupported=parse_records(data)
+        nxt=struct.unpack_from("<Q",data)[0]
+        if nxt<=cursor:
+            return dict(status="stalled",cursor=str(cursor),records=records,unsupported=unknown,eof=False)
+        records.extend(batch)
+        unknown+=unsupported
+        cursor=nxt
+    return dict(status="partial",cursor=str(cursor),records=records,unsupported=unknown,eof=False)
+
+def candidate_paths(records,drive,root_id):
+    """以完整64位文件引用号关联；拒绝孤儿、循环、歧义及重解析点。
+    路径仅为候选，未与当前文件句柄验证，不可用于清理。
+    """
+    root=PureWindowsPath(normalize_drive(drive)+"\\")
+    root_id=str(root_id)
+    by_id={}
+    ambiguous=set()
+    for r in records:
+        key=r["file_id"]
+        old=by_id.get(key)
+        if old and (old["parent_id"],old["name"],old["attributes"])!=(r["parent_id"],r["name"],r["attributes"]):
+            ambiguous.add(key)
+        by_id[key]=r
+    cache={}
+    base=by_id.get(root_id)
+    if base and base["attributes"]&DIRECTORY and not base["attributes"]&REPARSE and root_id not in ambiguous:
+        cache[root_id]=root
+    def resolve(fid):
+        chain=[]
+        seen=set()
+        cur=fid
+        while cur not in cache:
+            if cur in seen or cur in ambiguous or cur not in by_id or cur==root_id:
+                return None
+            seen.add(cur)
+            r=by_id[cur]
+            name=r["name"]
+            if (r["attributes"]&REPARSE or not name or name in (".","..")
+                    or any(c in name for c in "\\/:*\x00?\"<>|") or "\ufffd" in name
+                    or name.endswith((" ","."))):
+                return None
+            parent=r["parent_id"]
+            if parent not in by_id or not by_id[parent]["attributes"]&DIRECTORY:
+                return None
+            chain.append((cur,name))
+            cur=parent
+            if len(chain)>1024:
+                return None
+        path=cache[cur]
+        for key,name in reversed(chain):
+            path=path/name
+            cache[key]=path
+        return cache.get(fid)
+    paths={}
+    for fid in by_id:
+        p=resolve(fid)
+        if p is not None:
+            paths[fid]=str(p)
+    return paths
+
+def probe(drive,max_batches=64):
+    try:
+        drive=normalize_drive(drive)
+        with volume(drive) as (ioctl,serial):
+            result=enumerate_records(ioctl,max_batches)
+        records=result.pop("records")
+        # 根引用必须来自真实卷根元数据，而非猜测序列号。
+        import os
+        root_id=str(os.stat(drive+"\\",follow_symlinks=False).st_ino)
+        paths=candidate_paths(records,drive,root_id)
+        return dict(result,volume_serial=serial,record_count=len(records),
+                    candidate_count=len(paths),unmapped_count=len({r["file_id"] for r in records})-len(paths),
+                    note="仅枚举记录和候选路径，不提供文件大小，不保证完整硬链接路径；没有写入快照。")
+    except (OSError,ValueError) as exc:
+        return {"status":"unavailable","error":str(exc),"note":"不自动提权；普通扫描仍可使用。"}
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("drive")
+    p.add_argument("--max-batches",type=int,default=64)
+    a=p.parse_args()
+    print(json.dumps(probe(a.drive,a.max_batches),ensure_ascii=False,indent=2))
