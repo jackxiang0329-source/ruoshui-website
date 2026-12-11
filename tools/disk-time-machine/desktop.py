@@ -16,6 +16,7 @@ from task_config import export_task
 from snapshot_dashboard import overview,search
 from risk_catalog import LABELS
 from history_backup import backup
+from history_maintenance import inspect_history
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
@@ -40,8 +41,8 @@ class App:
     def __init__(self, window):
         self.window=window
         window.title("弱水 · 磁盘时光机")
-        window.geometry("1050x680")
-        window.minsize(900,560)
+        window.geometry("1280x760")
+        window.minsize(1050,620)
         style=ttk.Style(window)
         if "clam" in style.theme_names():
             style.theme_use("clam")
@@ -107,7 +108,7 @@ class App:
             self.buttons.append(b)
         filters=ttk.Frame(frame)
         filters.pack(fill="x",pady=(0,8))
-        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history)):
+        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history),("历史库诊断",lambda:self.run("diagnostics"))):
             b=ttk.Button(filters,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
@@ -187,6 +188,8 @@ class App:
                 result=search(db,root,**folder)
             elif mode=="backup":
                 result=backup(self.db_path.resolve(),folder)
+            elif mode=="diagnostics":
+                result=inspect_history(self.db_path.resolve())
             elif mode=="review":
                 result=review(db,root,folder)
             elif mode=="batch-review":
@@ -232,6 +235,10 @@ class App:
     def render(self,mode,root,result):
         if mode!="search":
             self.search_page=None
+        if mode=="diagnostics":
+            self.message.set("历史库诊断："+result["status"]+"；数据库 "+format_bytes(result["database_bytes"])+"；可重用页 "+format_bytes(result["unused_page_bytes"]))
+            self.details.set(f"快照 {result['snapshots']} 个，文件记录 {result['records']} 条。"+result["note"])
+            return
         if mode=="backup":
             self.message.set("历史库备份完成："+result["destination"]+"；"+format_bytes(result["bytes"]))
             return
