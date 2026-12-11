@@ -67,6 +67,33 @@ class DiskTests(unittest.TestCase):
         scan(self.db,self.root,self.path)
         self.assertEqual(compare(self.db,self.root,7)["status"],"coverage_changed")
 
+    def test_equal_skip_counts_different_paths(self):
+        a=scan(self.db,self.root,self.path)
+        b=scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE snapshots SET finished=finished-7*86400 WHERE id=?",(a["snapshot"],))
+            self.db.execute("UPDATE snapshots SET skipped=1 WHERE id IN (?,?)",(a["snapshot"],b["snapshot"]))
+            self.db.executemany("INSERT INTO scan_exclusions VALUES (?,?,?)",
+                [(a["snapshot"],"first","reparse"),(b["snapshot"],"second","reparse")])
+        self.assertEqual(compare(self.db,self.root,7)["status"],"coverage_changed")
+        with self.db:
+            self.db.execute("UPDATE scan_exclusions SET path='first' WHERE snapshot=?",(b["snapshot"],))
+        self.assertEqual(compare(self.db,self.root,7)["status"],"ok")
+        with self.db:
+            self.db.execute("DELETE FROM scan_coverage WHERE snapshot=?",(a["snapshot"],))
+        self.assertEqual(compare(self.db,self.root,7)["status"],"coverage_unknown")
+
+    def test_database_exclusion_recorded(self):
+        path=self.root/"local.sqlite3"
+        db=open_db(path)
+        try:
+            result=scan(db,self.root,path)
+            self.assertTrue(result["partial"])
+            self.assertIn(("local.sqlite3","history_database"),
+                db.execute("SELECT path,reason FROM scan_exclusions WHERE snapshot=?",(result["snapshot"],)).fetchall())
+        finally:
+            db.close()
+
     def test_recent(self):
         (self.root/"notes.tex").write_text("abc",encoding="utf-8")
         scan(self.db,self.root,self.path)
