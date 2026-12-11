@@ -43,6 +43,18 @@ watchdog.unref();
 try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
+ // 捕获浏览器生命周期及 Worker 事件；只在 CI 输出原创夹具的诊断信息。
+ page.on('crash',()=>console.error('MEDIA BROWSER CRASH'));
+ page.on('close',()=>console.log('MEDIA BROWSER PAGE CLOSED'));
+ browser.on('disconnected',()=>console.log('MEDIA BROWSER DISCONNECTED'));
+ page.on('worker',worker=>{
+  console.log('MEDIA WORKER START:',worker.url());
+  worker.on('close',()=>console.log('MEDIA WORKER CLOSED:',worker.url()));
+ });
+ page.on('console',message=>{
+  if(message.type()==='error'||message.type()==='warning')console.error('MEDIA BROWSER CONSOLE:',message.type(),message.text().slice(0,500));
+ });
+ page.on('requestfailed',request=>console.error('MEDIA REQUEST FAILED:',request.url(),request.failure()?.errorText));
  page.on('request',r=>{const u=new URL(r.url());if(!['http:','blob:'].includes(u.protocol)||u.origin!==origin||u.username||u.password)external.push(r.url());if(!['GET','HEAD'].includes(r.method()))posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
  // A hidden, previously invalid time field must never block an unrelated operation.
