@@ -4,6 +4,7 @@ import json
 import struct
 from pathlib import PureWindowsPath
 from ntfs_journal import volume, normalize_drive, parse_records
+from windows_metadata import metadata, verify_candidates
 
 ENUM=0x000900b3
 REQUEST=struct.Struct("<Qqq")
@@ -85,17 +86,20 @@ def candidate_paths(records,drive,root_id):
             paths[fid]=str(p)
     return paths
 
-def probe(drive,max_batches=64):
+def probe(drive,max_batches=64,verify_limit=0):
     try:
         drive=normalize_drive(drive)
         with volume(drive) as (ioctl,serial):
             result=enumerate_records(ioctl,max_batches)
         records=result.pop("records")
         # 根引用必须来自真实卷根元数据，而非猜测序列号。
-        import os
-        root_id=str(os.stat(drive+"\\",follow_symlinks=False).st_ino)
+        root_meta=metadata(drive+"\\")
+        if root_meta["serial"]!=serial or not root_meta["directory"] or root_meta["attributes"]&REPARSE:
+            return {"status":"volume_changed","note":"卷根身份验证失败；不进行路径核验。"}
+        root_id=root_meta["file_id"]
         paths=candidate_paths(records,drive,root_id)
-        return dict(result,volume_serial=serial,record_count=len(records),
+        sample=verify_candidates({k:v for k,v in paths.items() if k!=root_id},serial,limit=verify_limit) if verify_limit else None
+        return dict(result,volume_serial=serial,record_count=len(records),verified_sample=sample,
                     candidate_count=len(paths),unmapped_count=len({r["file_id"] for r in records})-len(paths),
                     note="仅枚举记录和候选路径，不提供文件大小，不保证完整硬链接路径；没有写入快照。")
     except (OSError,ValueError) as exc:
@@ -105,5 +109,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("drive")
     p.add_argument("--max-batches",type=int,default=64)
+    p.add_argument("--verify-limit",type=int,default=0)
     a=p.parse_args()
-    print(json.dumps(probe(a.drive,a.max_batches),ensure_ascii=False,indent=2))
+    print(json.dumps(probe(a.drive,a.max_batches,a.verify_limit),ensure_ascii=False,indent=2))
