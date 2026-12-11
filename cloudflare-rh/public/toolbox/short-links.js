@@ -112,14 +112,16 @@ $('importCsv').addEventListener('change',()=>run(async()=>{
  }finally{input.value=''}
 }));
 
-let currentQr=null;
+let currentQr=null,currentPng=null;
 function resetQr(){
- currentQr=null;$('qrCanvas').hidden=true;$('qrPng').disabled=true;$('qrSvg').disabled=true;
+ currentQr=null;currentPng=null;$('qrCanvas').hidden=true;$('qrPng').disabled=true;$('qrSvg').disabled=true;
 }
 function generateQr(){
  resetQr();try{
   const q=shortQr($('qrInput').value,location.origin,{level:$('qrLevel').value,ink:$('qrInk').value,scale:Number($('qrScale').value)});
-  paintQr($('qrCanvas'),q);currentQr=q;$('qrCanvas').hidden=false;$('qrPng').disabled=false;$('qrSvg').disabled=false;
+  paintQr($('qrCanvas'),q);currentQr=q;$('qrCanvas').hidden=false;$('qrSvg').disabled=false;
+  // Encode before the download click, preserving the browser's user activation.
+  $('qrCanvas').toBlob(blob=>{if(currentQr!==q)return;if(!blob){$('qrStatus').textContent='PNG 编码失败，请重新生成';return}currentPng=blob;$('qrPng').disabled=false},'image/png');
   $('qrStatus').textContent='本地生成完成：'+q.pixels+' × '+q.pixels+' 像素';
  }catch(e){$('qrStatus').textContent=String(e.message||e)}
 }
@@ -132,7 +134,7 @@ $('qrFromResult').addEventListener('click',()=>showQr($('short').value));
 $('qrGenerate').addEventListener('click',generateQr);
 for(const id of ['qrInput','qrLevel','qrInk','qrScale'])$(id).addEventListener(id==='qrInput'?'input':'change',()=>{resetQr();$('qrStatus').textContent='参数已更改，请重新生成'});
 $('qrSvg').addEventListener('click',()=>{if(currentQr)saveQrBlob(new Blob([qrSvg(currentQr)],{type:'image/svg+xml'}),'ruoshui-short-link.svg')});
-$('qrPng').addEventListener('click',()=>{if(currentQr)$('qrCanvas').toBlob(b=>saveQrBlob(b,'ruoshui-short-link.png'),'image/png')});
+$('qrPng').addEventListener('click',()=>{if(currentQr&&currentPng)saveQrBlob(currentPng,'ruoshui-short-link.png')});
 
 function clearWorkspace(){
  challenge.clear();$('challengeStatus').textContent='';$('reputationConsent').checked=false;
