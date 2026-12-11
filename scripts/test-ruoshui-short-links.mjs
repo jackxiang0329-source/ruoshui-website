@@ -1,4 +1,4 @@
-import {ownSlug,batchTargets,csv} from '../cloudflare-rh/public/toolbox/short-links-core.mjs';
+import {ownSlug,batchTargets,csv,importTargets,duplicateKey} from '../cloudflare-rh/public/toolbox/short-links-core.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -6,6 +6,7 @@ import {shortLinks,targetUrl} from '../cloudflare-rh/src/short-links.mjs';
 const sql=new DatabaseSync(':memory:');
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0001_short_links.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0002_password.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0003_daily_visits.sql',import.meta.url),'utf8'));
 const db={prepare(q){const s=sql.prepare(q);return {bind(...a){return {async first(){return s.get(...a)||null},async all(){return {results:s.all(...a)}}}}}}};
 const origin='https://rhmath.example',token='x'.repeat(48),now=1800000000000;
 const env={RUOSHUI_SHORT_LINKS:'1',SHORT_LINK_DB:db,SHORT_LINK_ADMIN_TOKEN:token,RUOSHUI_API_GATE:'1',SHORT_LINK_PASSWORD_LIMITER:{limit:async()=>({success:true})}};
@@ -63,6 +64,19 @@ const stored=sql.prepare("SELECT password_salt,password_hash,visits FROM short_l
 const protectedInfo=await (await call('/api/short-links/resolve','POST',{slug:'protected'})).json();assert.equal(protectedInfo.item.protected,1);assert.ok(!('password_hash' in protectedInfo.item));assert.ok(!('password_salt' in protectedInfo.item));
 const opened=await unlock('test-password-2026');assert.equal(opened.status,303);assert.equal(opened.headers.get('Location'),target);
 assert.equal((await unlock('test-password-2026')).status,404);
-const stats=await call('/api/short-links/stats');assert.equal(stats.status,200);const summary=(await stats.json()).summary;assert.equal(summary.protected,1);assert.equal(summary.visits,2);
+const stats=await call('/api/short-links/stats');assert.equal(stats.status,200);const report=await stats.json(),summary=report.summary;assert.equal(summary.protected,1);assert.equal(summary.visits,2);
 assert.equal((await call('/api/short-links/stats','GET',undefined,false)).status,401);
 console.log('弱水短链接：密码保护、限流、计数、摘要回归通过');
+
+assert.deepEqual(importTargets('\uFEFF"原始网址","备注"\r\n"https://example.com/a?q=1,2","逗号,备注"\r\n"https://example.com/b","双引号""示例"\r\n'),['https://example.com/a?q=1,2','https://example.com/b']);
+assert.deepEqual(importTargets('https://example.com/a\nhttps://example.com/b'),['https://example.com/a','https://example.com/b']);
+for(const bad of ['url,target\nhttps://example.com,https://example.com','note,comment\nhttps://example.com,hello','url\n"abc','url\n"https://example.com"x','url\n=1+1','url\n'+Array(21).fill('https://example.com').join('\n')])assert.throws(()=>importTargets(bad));
+assert.equal(duplicateKey('HTTPS://EXAMPLE.COM:443/a'),'https://example.com/a');
+assert.notEqual(duplicateKey('https://example.com/a?x=1'),duplicateKey('https://example.com/a?x=2'));
+assert.equal(report.trendTimezone,'UTC');assert.equal(report.trend.length,30);
+assert.equal(report.trend.at(-1).visits,2);assert.equal(report.trend.at(-2).visits,null);
+assert.equal(sql.prepare('SELECT sum(visits) AS n FROM short_link_daily_visits').get().n,2);
+assert.equal((await call('/s/'+random.slug,'GET',undefined,false,env,now+86400000)).status,302);
+const next=await (await call('/api/short-links/stats','GET',undefined,true,env,now+86400000)).json();
+assert.equal(next.trend.at(-1).visits,1);assert.equal(next.trend.at(-2).visits,2);assert.equal(next.summary.visits,3);
+console.log('弱水短链接：CSV 导入、重复检测、UTC 日聚合回归通过');
