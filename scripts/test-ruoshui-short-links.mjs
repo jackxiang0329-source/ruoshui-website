@@ -240,12 +240,12 @@ try{
  assert.equal((await member(aSession,'create',{target,slug:'no-human'},dayAfter,challengeEnv)).status,400);
  assert.equal((await member(aSession,'create',{target,slug:'human-ok',challengeToken:'create-token'},dayAfter,challengeEnv)).status,201);
  assert.equal((await member(aSession,'create',{target,slug:'wrong-action',challengeToken:'report-token'},dayAfter,challengeEnv)).status,403);
- assert.equal((await submitReport('account-b','spam',challengeEnv)).status,400);
- assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,202);
- assert.equal((await call('/api/short-links/create','POST',{target,slug:'trusted-admin'},true,challengeEnv)).status,201);
+ assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam'},false,challengeEnv,dayAfter,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,400);
+ assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,dayAfter,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,202);
+ assert.equal((await call('/api/short-links/create','POST',{target,slug:'trusted-admin'},true,challengeEnv,dayAfter)).status,201);
  assert.equal(seen,3);
  assert.equal((await member(aSession,'create',{target,slug:'replayed',challengeToken:'create-token'},dayAfter,challengeEnv)).status,403);
- assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,403);
+ assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,dayAfter,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,403);
  assert.equal(seen,5);
 }finally{globalThis.fetch=originalFetch}
 console.log('弱水短链接：Turnstile 配置、用途域名绑定、失败关闭与创建举报接入回归通过（模拟 Siteverify）');
