@@ -35,6 +35,7 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
@@ -53,7 +54,7 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
   pull_request:
-    branches: [main]
+    branches: [main, 'ruoshui/postgres-probe-release-once-20261210']
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
@@ -85,6 +86,7 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
