@@ -176,6 +176,27 @@ def compare(db, root, days):
                 top_groups=sorted(groups.items(),key=lambda x:abs(x[1]),reverse=True)[:30],
                 note="路径级逻辑长度变化；不识别真实移动、硬链接或物理磁盘分配。")
 
+def recent(db, root, days):
+    root = root_key(root)
+    latest = db.execute(
+        "SELECT id,finished,errors,skipped FROM snapshots WHERE root=? AND finished IS NOT NULL ORDER BY finished DESC,id DESC LIMIT 1",
+        (root,)).fetchone()
+    if not latest:
+        return {"status":"no_snapshot"}
+    lower = (latest[1]-days*86400)*1000000000
+    upper = (latest[1]+1)*1000000000
+    params = (latest[0],lower,upper)
+    predicate = " FROM files WHERE snapshot=? AND modified>=? AND modified<?"
+    totals = db.execute("SELECT risk,count(*),sum(size)"+predicate+" GROUP BY risk",params)
+    files = db.execute("SELECT path,size,modified,risk"+predicate+" ORDER BY size DESC LIMIT 100",params)
+    return {"status":"partial" if latest[2] else "ok", "days":days,
+            "as_of":timestamp(latest[1]), "errors":latest[2],"skipped":latest[3],
+            "by_risk":[{"risk":r,"files":n,"logical_bytes":s} for r,n,s in totals],
+            "top_files":[{"path":p,"logical_bytes":s,"modified":timestamp(m/1e9),"risk":r}
+                         for p,s,m,r in files],
+            "note":"仅为当前仍存在且近期修改的文件；容量不是净增长，也不证明文件是在周期内新增。"}
+
+
 def main():
     default = Path(os.environ.get("LOCALAPPDATA",str(Path.home()))) / "Ruoshui" / "DiskTimeMachine" / "history.sqlite3"
     parser = argparse.ArgumentParser(description=__doc__)
@@ -185,11 +206,19 @@ def main():
     report = subs.add_parser("compare")
     report.add_argument("root")
     report.add_argument("--days",type=int,choices=PERIODS,default=30)
+    recent_parser = subs.add_parser("recent")
+    recent_parser.add_argument("root")
+    recent_parser.add_argument("--days",type=int,choices=PERIODS,default=30)
     args = parser.parse_args()
     path = args.db.resolve()
     db = open_db(path)
     try:
-        result = scan(db,args.root,path) if args.command=="scan" else compare(db,args.root,args.days)
+        if args.command == "scan":
+            result = scan(db,args.root,path)
+        elif args.command == "recent":
+            result = recent(db,args.root,args.days)
+        else:
+            result = compare(db,args.root,args.days)
         print(json.dumps(result,ensure_ascii=False,indent=2))
     finally:
         db.close()
