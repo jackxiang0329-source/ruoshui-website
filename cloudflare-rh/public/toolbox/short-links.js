@@ -11,7 +11,9 @@ async function riskConsent(){
  const config=await r.json();if(!r.ok||!config.ok||typeof config.reputationEnabled!=='boolean')throw Error(config.error||'信誉查询配置不可用');
  $('reputationNotice').hidden=!config.reputationEnabled;
  if(config.reputationEnabled&&!$('reputationConsent').checked)throw Error('请阅读并同意本次网址信誉查询后重新提交');
- return config.reputationEnabled?{reputationConsent:true}:{};
+ const consent=config.reputationEnabled?{reputationConsent:true}:{};
+ $('reputationConsent').checked=false;
+ return consent;
 }
 async function api(action,data){
  const admin=$('accountMode').value==='admin',token=$('token').value;
