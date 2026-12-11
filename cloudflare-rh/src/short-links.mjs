@@ -24,6 +24,31 @@ async function body(request){
  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();throw Error('请求体过大')}s+=dec.decode(value,{stream:true})}
  const x=JSON.parse(s+dec.decode());if(!x||typeof x!=='object'||Array.isArray(x))throw Error('请求格式无效');return x;
 }
+
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+async function passwordDigest(password,salt){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:Uint8Array.from(salt.match(/../g),x=>parseInt(x,16)),iterations:100000},key,256);
+ return hex(new Uint8Array(bits));
+}
+function equalDigest(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
+const validPassword=p=>typeof p==='string'&&p.length>=8&&p.length<=128&&!/[\x00-\x1f\x7f]/.test(p);
+function passwordPage(slug,status=200){
+ return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>弱水短链接 · 密码验证</title><body><main><h1>此短链接受到密码保护</h1><p>请输入分享者提供的访问密码。</p>'+(status===401?'<p role="alert">验证失败，请检查密码。</p>':'')+'<form method="post" action="/s/'+slug+'"><label>访问密码 <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="off"></label><button type="submit">继续访问</button></form><p>弱水百宝箱 · 请勿输入自己的账号密码。</p></main></body></html>',{status,headers:{...headers,'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+}
+async function passwordAttempt(request,env){
+ const ip=request.headers.get('CF-Connecting-IP')||'',limiter=env.SHORT_LINK_PASSWORD_LIMITER;
+ if(!/^[0-9a-f:.]{3,64}$/i.test(ip)||typeof limiter?.limit!=='function')return 503;
+ let timer;try{const result=await Promise.race([limiter.limit({key:'short-password:'+ip}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),2000)})]);return result?.success===true?200:result?.success===false?429:503}catch{return 503}finally{clearTimeout(timer)}
+}
+async function passwordBody(request){
+ if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('Content-Type')||''))throw Error('format');
+ const reader=request.body?.getReader();if(!reader)throw Error('body');
+ let total=0,s='';const dec=new TextDecoder('utf-8',{fatal:true});
+ while(true){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>2048){await reader.cancel();throw Error('size')}s+=dec.decode(value,{stream:true})}
+ const params=new URLSearchParams(s+dec.decode()),values=params.getAll('password');if(values.length!==1||[...params.keys()].some(k=>k!=='password')||!validPassword(values[0]))throw Error('password');return values[0];
+}
+
 export async function shortLinks(request,env,now=Date.now()){
  const u=new URL(request.url),p=u.pathname,db=env.SHORT_LINK_DB;
  if(env.RUOSHUI_SHORT_LINKS!=='1')return fail(404,'短链接服务尚未启用');
@@ -31,26 +56,45 @@ export async function shortLinks(request,env,now=Date.now()){
  if(u.protocol!=='https:')return fail(403,'仅支持 HTTPS 服务入口');
  try{
   if(p.startsWith('/s/')){
-   if(!['GET','HEAD'].includes(request.method))return fail(405,'请求方法不允许');
+   if(!['GET','HEAD','POST'].includes(request.method))return fail(405,'请求方法不允许');
    const slug=p.slice(3);if(!SLUG.test(slug))return fail(404,'短链接不存在');
    const condition='slug=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)';
-   const query=request.method==='HEAD'?'SELECT target FROM short_links WHERE '+condition:'UPDATE short_links SET visits=visits+1 WHERE '+condition+' RETURNING target';
-   const row=await db.prepare(query).bind(slug,now).first();if(!row)return fail(404,'短链接不存在、已停用或已到期');
+   const row=await db.prepare('SELECT target,password_salt,password_hash FROM short_links WHERE '+condition).bind(slug,now).first();
+   if(!row)return fail(404,'短链接不存在、已停用或已到期');
    let target;try{target=targetUrl(row.target,u.origin)}catch{return fail(410,'目标地址已失效')}
-   return new Response(null,{status:302,headers:{...headers,Location:target}});
+   if(row.password_hash!==null||row.password_salt!==null){
+    if(!/^[0-9a-f]{64}$/.test(row.password_hash||'')||!/^[0-9a-f]{32}$/.test(row.password_salt||''))return fail(503,'密码配置异常');
+    if(request.method==='HEAD')return new Response(null,{status:200,headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+    if(request.method==='GET')return passwordPage(slug);
+    if(request.headers.get('Origin')!==u.origin||!['same-origin',null].includes(request.headers.get('Sec-Fetch-Site')))return fail(403,'禁止跨站验证');
+    const limited=await passwordAttempt(request,env);if(limited!==200)return fail(limited,limited===429?'验证过于频繁':'验证限流不可用');
+    let password;try{password=await passwordBody(request)}catch{return passwordPage(slug,401)}
+    if(!equalDigest(await passwordDigest(password,row.password_salt),row.password_hash))return passwordPage(slug,401);
+   }else{
+    if(request.method==='POST')return fail(405,'请求方法不允许');
+    if(request.method==='HEAD')return new Response(null,{status:302,headers:{...headers,Location:target}});
+   }
+   const changed=await db.prepare('UPDATE short_links SET visits=visits+1 WHERE '+condition+' AND password_hash IS ? AND password_salt IS ? AND target=? RETURNING slug').bind(slug,now,row.password_hash,row.password_salt,row.target).first();
+   if(!changed)return fail(404,'短链接已不可用');
+   return new Response(null,{status:request.method==='POST'?303:302,headers:{...headers,Location:target}});
   }
   if(env.RUOSHUI_API_GATE!=='1')return fail(503,'创建与管理需要启用站点 API 安全网关');
   const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
   if((origin&&origin!==u.origin)||(site&&!['same-origin','none'].includes(site)))return fail(403,'禁止跨站管理请求');
   if(!await authorized(request,env))return fail(401,'需要短链接专用管理员令牌');
+  if(p==='/api/short-links/stats'&&request.method==='GET'){
+   const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links').bind(now).first();
+   const top=await db.prepare('SELECT slug,visits FROM short_links ORDER BY visits DESC,slug LIMIT 10').bind().all();
+   return json(200,{ok:true,summary:row,top:top.results||[]});
+  }
   if(p==='/api/short-links/list'&&request.method==='GET'){
-   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links ORDER BY created_at DESC,slug LIMIT 200').bind().all();
+   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links ORDER BY created_at DESC,slug LIMIT 200').bind().all();
    return json(200,{ok:true,items:rows.results||[],limit:200});
   }
   if(p==='/api/short-links/resolve'&&request.method==='POST'){
    let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
    const slug=x.slug;if(typeof slug!=='string'||!SLUG.test(slug))return fail(400,'短链标识无效');
-   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links WHERE slug=?').bind(slug).first();
+   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=?').bind(slug).first();
    return row?json(200,{ok:true,item:row,active:row.revoked_at===null&&(row.expires_at===null||row.expires_at>now)&&(row.max_visits===null||row.visits<row.max_visits)}):fail(404,'短链接不存在');
   }
   if(request.method!=='POST')return fail(405,'请求方法不允许');
@@ -64,10 +108,14 @@ export async function shortLinks(request,env,now=Date.now()){
   let target;try{target=targetUrl(x.target,u.origin)}catch{return fail(400,'目标须为有效的公开 HTTP(S) 域名网址，且不可指向本站短链或接口')}
   const alias=x.slug??'',days=x.days??0,max=x.maxVisits??null;
   if(typeof alias!=='string'||(alias!==''&&!SLUG.test(alias))||!Number.isInteger(days)||days<0||days>3650||(max!==null&&(!Number.isInteger(max)||max<1||max>1000000)))return fail(400,'后缀、有效期或访问次数限制无效');
+  const password=x.password??'';
+  if(password!==''&&!validPassword(password))return fail(400,'访问密码需为 8 至 128 字符且不含控制字符');
+  if(password!==''&&typeof env.SHORT_LINK_PASSWORD_LIMITER?.limit!=='function')return fail(503,'密码验证限流尚未配置');
+  const salt=password?hex(crypto.getRandomValues(new Uint8Array(16))):null,hash=password?await passwordDigest(password,salt):null;
   const expiry=days?now+days*86400000:null;
   for(let i=0;i<5;i++){
    const slug=alias||randomSlug();
-   const row=await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits) VALUES(?,?,?,?,?) RETURNING slug').bind(slug,target,now,expiry,max).first();
+   const row=await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash) VALUES(?,?,?,?,?,?,?) RETURNING slug').bind(slug,target,now,expiry,max,salt,hash).first();
    if(row)return json(201,{ok:true,slug,shortUrl:u.origin+'/s/'+slug,expiresAt:expiry,maxVisits:max});
    if(alias)return fail(409,'自定义后缀已存在');
   }
