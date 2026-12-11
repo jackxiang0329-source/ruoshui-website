@@ -47,6 +47,12 @@ export async function shortLinks(request,env,now=Date.now()){
    const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links ORDER BY created_at DESC,slug LIMIT 200').all();
    return json(200,{ok:true,items:rows.results||[],limit:200});
   }
+  if(p==='/api/short-links/resolve'&&request.method==='POST'){
+   let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
+   const slug=x.slug;if(typeof slug!=='string'||!SLUG.test(slug))return fail(400,'短链标识无效');
+   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links WHERE slug=?').bind(slug).first();
+   return row?json(200,{ok:true,item:row,active:row.revoked_at===null&&(row.expires_at===null||row.expires_at>now)&&(row.max_visits===null||row.visits<row.max_visits)}):fail(404,'短链接不存在');
+  }
   if(request.method!=='POST')return fail(405,'请求方法不允许');
   if(!['/api/short-links/create','/api/short-links/revoke'].includes(p))return fail(404,'接口不存在');
   let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
