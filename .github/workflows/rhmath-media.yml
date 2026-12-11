@@ -46,9 +46,13 @@ jobs:
           node scripts/test-rhmath-subtitle-import.mjs
           node scripts/test-rhmath-media-timeline.mjs
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
+      - name: Verify supported Chromium runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -65,7 +69,8 @@ jobs:
         run: node scripts/test-rhmath-media-browser.mjs
   local-engine:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Nine bounded 185-second browser operations plus runner setup and output validation.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:

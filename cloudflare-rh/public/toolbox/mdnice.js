@@ -91,7 +91,23 @@ async function compressRaster(file){
  let url;
  try{
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)throw Error('请选择 5 MB 以内的 PNG、JPEG 或 WebP');
-  url=URL.createObjectURL(file);const image=new Image();image.src=url;await image.decode();
+  url=URL.createObjectURL(file);let image=new Image();image.src=url;
+  try{await image.decode()}
+  catch{
+   // WebKit can reject a local blob image. Retry once with the same bounded file
+   // via FileReader; do not change the MIME, pixel or output limits.
+   URL.revokeObjectURL(url);url=null;
+   const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('本地图片读取失败'));
+    reader.onabort=()=>reject(Error('本地图片读取已取消'));
+    reader.readAsDataURL(file);
+   });
+   if(typeof data!=='string'||data.length>6700000||!data.startsWith('data:'+file.type+';base64,'))throw Error('本地图片编码无效');
+   image=new Image();image.src=data;
+   try{await image.decode()}catch{throw Error('本地图片解码失败，请检查文件格式')}
+  }
   if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸超限');
   const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
@@ -547,7 +563,7 @@ $('formulaPng').onclick=async()=>{
 let diagramResult=null,diagramUrl=null,diagramSeq=0,diagramKind='flowchart';
 function invalidateDiagram(){
  diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
- if(diagramUrl)URL.revokeObjectURL(diagramUrl);diagramUrl=null;
+ diagramUrl=null; // Local data URI: no object URL to revoke.
  $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;$('diagramStatus').textContent='';
 }
 $('diagramSource').oninput=invalidateDiagram;
@@ -557,7 +573,14 @@ $('diagramRun').onclick=async()=>{
  invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,header=diagramSource.trim().split(/\r?\n/)[0].trim(),kind=header==='rh-pie'?'pie':header==='rh-bar'?'bar':header==='sequenceDiagram'?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
  try{
   const svg=['pie','bar'].includes(kind)?renderDataChart(diagramSource):await (await import('./mdnice-diagram.mjs')).renderDiagram(diagramSource);if(n!==diagramSeq)return;
-  diagramKind=kind;diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  // Both renderers return validated local SVG. Verify actual image decoding
+  // before enabling download or insertion; WebKit may reject blob SVG URLs.
+  if(typeof svg!=='string'||svg.length>1500000)throw Error('图表 SVG 超限');
+  const uri='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  const image=new Image();image.src=uri;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth>12000||image.naturalHeight>12000)throw Error('图表图像尺寸无效');
+  if(n!==diagramSeq)return;
+  diagramKind=kind;diagramResult=svg;diagramUrl=uri;
   $('diagramPreview').src=diagramUrl;$('diagramPreview').hidden=false;$('diagramDownload').disabled=false;$('diagramInsert').disabled=false;
   $('diagramStatus').textContent='图表已生成；可导出 SVG 或压缩为文章图片。';
  }catch(e){if(n===diagramSeq)$('diagramStatus').textContent='图表生成失败：'+e.message}
@@ -569,6 +592,7 @@ $('diagramInsert').onclick=async()=>{
  const n=diagramSeq,docId=library.active,original=source.value,a=source.selectionStart,b=source.selectionEnd,url=diagramUrl;
  try{
   const image=new Image();image.src=url;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth>12000||image.naturalHeight>12000)throw Error('图表图像尺寸无效');
   const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
