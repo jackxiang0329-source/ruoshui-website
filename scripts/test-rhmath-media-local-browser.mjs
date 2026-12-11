@@ -14,6 +14,7 @@ const {chromium}=createRequire(join(deps,'package.json'))('playwright');
 const operations=['wav','mp4','webm','mp3','mute','compress','trim','frame','subtitle'];
 const selected=process.env.RHMATH_MEDIA_TEST_OPERATION;
 const isolationCases={
+ 'probe-vp8-opus':{args:['-map','0:v:0','-map','0:a:0','-c:v','libvpx','-threads','1','-deadline','good','-cpu-used','4','-crf','20','-b:v','250k','-pix_fmt','yuv420p','-c:a','libopus','probe.webm'],video:'vp8',audio:'opus'},
  'probe-vp9-video':{args:['-map','0:v:0','-an','-c:v','libvpx-vp9','-threads','1','-row-mt','0','-deadline','good','-cpu-used','4','-crf','33','-b:v','0','-pix_fmt','yuv420p','probe.webm'],video:'vp9',audio:null},
  'probe-vp8-video':{args:['-map','0:v:0','-an','-c:v','libvpx','-threads','1','-deadline','good','-cpu-used','4','-crf','20','-b:v','250k','-pix_fmt','yuv420p','probe.webm'],video:'vp8',audio:null},
  'probe-opus-audio':{args:['-map','0:a:0','-vn','-c:a','libopus','probe.webm'],video:null,audio:'opus'}
