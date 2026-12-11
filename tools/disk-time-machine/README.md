@@ -38,5 +38,15 @@ py -3 -m unittest -v
 - 风险目录库识别 19 种目录模式，覆盖浏览器用户资料、微信 QQ、Docker、npm/pip、Gradle、本地模型、Steam、同步盘、个人资料等。规则只提供建议，命中保护规则优先；不保证识别所有软件版本。新快照应用新规则，旧快照保留当时分类，桌面展示重新解释当前路径。
 - 此版本没有 MFT 枚举、完整 USN 路径映射、物理分配大小统计、EXE 安装包，也未接入百宝箱网页。桌面界面需 Windows 人工验收；合成 USN 单元测试不能代替底层真机验证。
 
+
+## v0.4：深度存储统计、保护目录、趋势与 EXE 预览构建
+
+- 普通扫描保持默认；`py -3 disk_time_machine.py scan 'C:\' --detailed` 启用额外存储字节和硬链接身份采样，可能较慢。Windows GetCompressedFileSizeW 对压缩和稀疏文件有帮助，但普通文件可能返回逻辑长度，不代表簇分配大小。仅对已知设备和文件身份、且已获取存储值的对象去重汇总；未测量或身份未知的对象不计入汇总。所有指标均非可释放空间。
+- `py -3 disk_time_machine.py protect 'D:\Research'` 将目录及子目录加入本地保护名单，在新快照中优先标记保护；桌面版可直接选择目录后点击保护按钮。现阶段不支持名单删除和旧快照重分类。名单只涉及风险提示，不执行删除。
+- `py -3 disk_time_machine.py trend 'C:\' --days 90` 查询已有实际卷容量采样；桌面版增加趋势图，换卷、容量改变及缺失采样处不直接连线。不生成伪造的日期数据。
+- GitHub Actions 在四组测试通过后运行 Windows 桌面冒烟测试、PyInstaller 独立 EXE 构建、EXE 启动测试、SHA256 校验与预览产物上传。产物为未签名测试版，保留14天；并非正式发布。
+- 日常快照可由用户在 Windows 任务计划程序中手动设置每日运行 `py -3 disk_time_machine.py scan 'C:\'`，设置正确的工作目录；当前不自动创建计划任务，不需要管理员权限。尚无数据库自动保留/压缩机制，暂不建议频繁全盘深度扫描。
+- [微软 GetCompressedFileSizeW](https://learn.microsoft.com/zh-cn/windows/win32/api/fileapi/nf-fileapi-getcompressedfilesizew)；[FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)。后续改进包括基于句柄的分配长度、稳定卷标识、MFT 扫描、完整目录树及数据保留策略。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
