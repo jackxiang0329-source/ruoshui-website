@@ -1,4 +1,7 @@
 // MIT — native implementation; no third-party shortener code.
+import {authenticateAccount} from './account-core.mjs';
+import {accountSessionAuthorization} from './account-session-api.mjs';
+const MEMBER_DAILY_LIMIT=20,MEMBER_TOTAL_LIMIT=1000;
 const SLUG=/^[A-Za-z0-9_-]{3,40}$/;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
 const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
@@ -81,32 +84,46 @@ export async function shortLinks(request,env,now=Date.now()){
   if(env.RUOSHUI_API_GATE!=='1')return fail(503,'创建与管理需要启用站点 API 安全网关');
   const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
   if((origin&&origin!==u.origin)||(site&&!['same-origin','none'].includes(site)))return fail(403,'禁止跨站管理请求');
-  if(!await authorized(request,env))return fail(401,'需要短链接专用管理员令牌');
+  let owner=null;
+  if(request.headers.has('Authorization')){
+   if(!await authorized(request,env))return fail(401,'管理员令牌无效');
+  }else{
+   if(env.RUOSHUI_SHORT_LINK_MEMBERS!=='1')return fail(403,'普通用户短链接尚未开放');
+   if(env.RUOSHUI_ACCOUNT_SESSION_API!=='1'||!env.ACCOUNT_DB?.prepare||typeof env.RUOSHUI_SENSITIVE_LIMITER?.limit!=='function')return fail(503,'统一账户服务不可用');
+   if(request.method==='POST'&&origin!==u.origin)return fail(403,'需要同源账户请求');
+   if(u.search)return fail(400,'不接受查询参数');
+   const identity=await authenticateAccount(env.ACCOUNT_DB,accountSessionAuthorization(request),now);
+   if(!identity)return fail(401,'请先登录弱水百宝箱');
+   owner=identity.id;
+  }
+  const dayStart=Math.floor(now/86400000)*86400000;
   if(p==='/api/short-links/stats'&&request.method==='GET'){
-   const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links').bind(now).first();
-   const top=await db.prepare('SELECT slug,visits FROM short_links ORDER BY visits DESC,slug LIMIT 10').bind().all();
+   const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links WHERE owner_id IS ?').bind(now,owner).first();
+   const top=await db.prepare('SELECT slug,visits FROM short_links WHERE owner_id IS ? ORDER BY visits DESC,slug LIMIT 10').bind(owner).all();
    const today=Math.floor(now/86400000);
-   const daily=await db.prepare('SELECT day,visits FROM short_link_daily_visits WHERE day BETWEEN ? AND ? ORDER BY day').bind(today-29,today).all();
+   const daily=owner===null?await db.prepare('SELECT day,visits FROM short_link_daily_visits WHERE day BETWEEN ? AND ? ORDER BY day').bind(today-29,today).all():await db.prepare('SELECT day,visits FROM short_link_owner_daily_visits WHERE owner_id=? AND day BETWEEN ? AND ? ORDER BY day').bind(owner,today-29,today).all();
    const map=new Map((daily.results||[]).map(x=>[x.day,x.visits]));
    const trend=Array.from({length:30},(_,i)=>{const day=today-29+i;return {date:new Date(day*86400000).toISOString().slice(0,10),visits:map.get(day)??null}});
-   return json(200,{ok:true,summary:row,top:top.results||[],trend,trendTimezone:'UTC'});
+   return json(200,{ok:true,summary:row,top:top.results||[],trend,trendTimezone:'UTC',scope:owner===null?'legacy-admin':'member'});
   }
   if(p==='/api/short-links/list'&&request.method==='GET'){
-   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links ORDER BY created_at DESC,slug LIMIT 200').bind().all();
+   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE owner_id IS ? ORDER BY created_at DESC,slug LIMIT 200').bind(owner).all();
    return json(200,{ok:true,items:rows.results||[],limit:200});
   }
   if(p==='/api/short-links/resolve'&&request.method==='POST'){
    let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
+   if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
    const slug=x.slug;if(typeof slug!=='string'||!SLUG.test(slug))return fail(400,'短链标识无效');
-   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=?').bind(slug).first();
+   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=? AND owner_id IS ?').bind(slug,owner).first();
    return row?json(200,{ok:true,item:row,active:row.revoked_at===null&&(row.expires_at===null||row.expires_at>now)&&(row.max_visits===null||row.visits<row.max_visits)}):fail(404,'短链接不存在');
   }
   if(request.method!=='POST')return fail(405,'请求方法不允许');
   if(!['/api/short-links/create','/api/short-links/revoke'].includes(p))return fail(404,'接口不存在');
   let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
+  if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
   if(p.endsWith('/revoke')){
    if(typeof x.slug!=='string'||!SLUG.test(x.slug))return fail(400,'短链标识无效');
-   const row=await db.prepare('UPDATE short_links SET revoked_at=? WHERE slug=? AND revoked_at IS NULL RETURNING slug').bind(now,x.slug).first();
+   const row=await db.prepare('UPDATE short_links SET revoked_at=? WHERE slug=? AND owner_id IS ? AND revoked_at IS NULL RETURNING slug').bind(now,x.slug,owner).first();
    return row?json(200,{ok:true}):fail(404,'短链接不存在或已停用');
   }
   let target;try{target=targetUrl(x.target,u.origin)}catch{return fail(400,'目标须为有效的公开 HTTP(S) 域名网址，且不可指向本站短链或接口')}
@@ -119,8 +136,15 @@ export async function shortLinks(request,env,now=Date.now()){
   const expiry=days?now+days*86400000:null;
   for(let i=0;i<5;i++){
    const slug=alias||randomSlug();
-   const row=await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash) VALUES(?,?,?,?,?,?,?) RETURNING slug').bind(slug,target,now,expiry,max,salt,hash).first();
+   // One write statement enforces both quotas even under concurrent requests.
+   const row=owner===null
+    ?await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash,owner_id) VALUES(?,?,?,?,?,?,?,NULL) RETURNING slug').bind(slug,target,now,expiry,max,salt,hash).first()
+    :await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash,owner_id) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM short_links WHERE owner_id=? AND created_at>=? AND created_at<?)<? AND (SELECT count(*) FROM short_links WHERE owner_id=?)<? RETURNING slug').bind(slug,target,now,expiry,max,salt,hash,owner,owner,dayStart,dayStart+86400000,MEMBER_DAILY_LIMIT,owner,MEMBER_TOTAL_LIMIT).first();
    if(row)return json(201,{ok:true,slug,shortUrl:u.origin+'/s/'+slug,expiresAt:expiry,maxVisits:max});
+   if(owner!==null){
+    const quota=await db.prepare('SELECT count(*) AS total,coalesce(sum(created_at>=? AND created_at<?),0) AS daily FROM short_links WHERE owner_id=?').bind(dayStart,dayStart+86400000,owner).first();
+    if(quota.total>=MEMBER_TOTAL_LIMIT||quota.daily>=MEMBER_DAILY_LIMIT)return fail(429,'已达到短链接创建额度');
+   }
    if(alias)return fail(409,'自定义后缀已存在');
   }
   return fail(503,'随机后缀冲突，请重试');
