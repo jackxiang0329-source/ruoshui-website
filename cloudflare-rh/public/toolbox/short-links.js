@@ -1,4 +1,4 @@
-import {ownSlug,batchTargets,csv} from './short-links-core.mjs';
+import {ownSlug,batchTargets,csv,importTargets,duplicateKey} from './short-links-core.mjs';
 const $=id=>document.getElementById(id);
 let busy=false,historyRows=[],batchRows=[];
 const status=t=>{$('status').textContent=t};
@@ -15,6 +15,7 @@ async function refresh(){
  const out=await api('list');historyRows=out.items;$('historyCsv').disabled=!historyRows.length;
  renderHistory();
  const stats=await api('stats'),v=stats.summary;
+ renderTrend(stats.trend);
  $('stats').textContent='全部 '+v.total+' · 有效 '+v.active+' · 密码保护 '+v.protected+' · 累计访问 '+v.visits;
  $('topLinks').replaceChildren(...stats.top.map(r=>{const li=document.createElement('li');li.textContent=r.slug+' · '+r.visits+' 次';return li}));
 }
@@ -54,9 +55,12 @@ $('batch').addEventListener('click',()=>run(async()=>{
  const targets=batchTargets($('batchInput').value),days=Number($('days').value),maxVisits=$('max').value?Number($('max').value):null;
  if(!$('token').value)throw Error('请输入短链接专用管理员令牌');
  batchRows=[];$('batchCsv').disabled=true;$('batchResult').textContent='';
+ const seen=new Set();
  for(const [i,target] of targets.entries()){
   status('正在处理 '+(i+1)+' / '+targets.length);
-  try{const out=await api('create',{target,days,maxVisits});batchRows.push([target,out.shortUrl,'成功']);}
+  const key=duplicateKey(target);
+  if(seen.has(key)){batchRows.push([target,'','批内重复，已跳过']);}
+  else try{seen.add(key);const out=await api('create',{target,days,maxVisits});batchRows.push([target,out.shortUrl,'成功']);}
   catch(e){batchRows.push([target,'',String(e.message||e)]);}
   $('batchResult').textContent=batchRows.map(row=>row[0]+' → '+(row[1]||row[2])).join('\n');
  }
@@ -67,3 +71,25 @@ $('historyCsv').addEventListener('click',()=>saveCsv('ruoshui-short-links-histor
 
 $('linkSearch').addEventListener('input',renderHistory);
 $('linkFilter').addEventListener('change',renderHistory);
+
+function renderTrend(rows){
+ const el=$('trend');el.replaceChildren();
+ if(!Array.isArray(rows))return;
+ const max=Math.max(1,...rows.map(r=>r.visits??0));
+ for(const r of rows){
+  const line=document.createElement('div');line.className='trend-row';
+  const date=document.createElement('span');date.textContent=r.date;
+  const bar=document.createElement(r.visits===null?'span':'meter');
+  if(r.visits===null){bar.textContent='暂无记录'}else{bar.min=0;bar.max=max;bar.value=r.visits;bar.setAttribute('aria-label',r.date+'：'+r.visits+'次')}
+  const value=document.createElement('span');value.textContent=r.visits===null?'—':String(r.visits);
+  line.append(date,bar,value);el.append(line);
+ }
+}
+$('importCsv').addEventListener('change',()=>run(async()=>{
+ const input=$('importCsv'),file=input.files?.[0];if(!file)return;
+ try{
+  if(file.size>65536)throw Error('CSV 文件超过 64 KiB');
+  const data=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  const urls=importTargets(data);$('batchInput').value=urls.join('\n');status('已导入 '+urls.length+' 条，检查列表后手动批量生成');
+ }finally{input.value=''}
+}));
