@@ -1,4 +1,4 @@
-# v1.0.0-rc.1 发布验收门槛
+# v1.0 候选版发布验收门槛
 
 候选版本只提供本地只读扫描、历史统计、人工复核及历史库备份。未完成的功能不得写入稳定版本宣传。
 
@@ -7,6 +7,10 @@
 - v0.9：Windows/Linux 两种 Python 版本测试通过；Windows EXE 启动、定时扫描冒烟测试通过。
 - v0.9：Windows CI 普通扫描10000临时文件耗时0.4801907秒；历史重扫及比较0.4840086秒；合成 MFT 路径映射0.0690985秒。非真实全盘性能。
 - 证据：[Actions #48732666939](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48732666939)。
+
+- RC10：七组 CI 通过，真实 USN 文件增长影子对照8192字节，与完整扫描一致；仅限已知夹具身份，不代表通用增量写入。见 [RC10 日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749560726)。
+- 百万真实文件专项：[运行记录](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749489307)，须核实最终报告。
+- 只读候选版可以单独验收；实验性 MFT/USN 功能不作为稳定功能宣传，实际隔离、自动删除和自动更新不在只读首发范围内。
 
 ## 本候选版待验收
 
