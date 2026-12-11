@@ -64,3 +64,10 @@
 - 启用验证时普通用户批量生成暂需逐条验证；管理员批量不变。浏览器真实弹窗、移动端兼容性及生产验证密钥尚待验收。专项测试通过模拟 Siteverify 覆盖配置、用途、域名、失败与创建/举报接入，不声称真实 Cloudflare 请求已通过。
 - V0.8 站点专项、短链账户策略和举报审核回归已通过。PR 已恢复 mergeable=true，但 publication-core 三项失败仍阻塞全站发布。V0.9 CI、真实 D1、浏览器、第三方实时恶意网址信誉检测均待完成；成员功能和人机验证开关未在生产开启。
 - Cloudflare 官方参考：https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ 与 https://developers.cloudflare.com/turnstile/reference/content-security-policy/ 。
+
+## V1.0 RC1 发布质检与验证防重放
+- V0.9 的 GitHub Actions 短链专项已通过（模拟 Siteverify），站点巡检通过；publication-core 仍报告三项错误。核对 main 与功能分支对应文件 Git blob 一致，错误涉及已有科研生成器及静态资源测试，不是新增短链源码直接造成。
+- 同步科研计算生成器与现有品牌标题/导航；将科研中心开放数学首页链接修正为 /open-math.html，遵从 routePath。静态资源合成测试的精确文件数由 90 改为 93（已有 DB-IP IPv4、IPv6 和许可证三个必需资源），补充每个资源缺失及内容篡改失败测试，保留其他完整性及目录检查。尚待新 CI 验证三项修复。
+- 0007_challenge_replay.sql 顺序应用于 SHORT_LINK_DB。成功 Siteverify 后在 D1 以令牌 SHA-256 摘要为主键原子占用，重复令牌返回 403，数据库异常返回 503；摘要保留十分钟，成功验证时最多清理 100 条过期记录。不记录原始令牌。该保护补充而不替代供应商验证；新增真实 SQLite 并发防重放回归，真实 D1 多实例仍待测试。
+- 尚未选定或接入第三方实时信誉供应商。任何外部网址查询应先核实服务条款、成本、网址隐私（完整 URL 可能含个人信息或授权参数）及拒绝服务时的失败策略；不得自动把私有链接提交给未经配置的第三方。人工封禁与举报继续有效。
+- RC1 只是候选版本，不是上线证明。保持普通用户与 Turnstile 生产开关关闭，待完整 CI、真实浏览器/扫码、独立 D1 迁移和 Cloudflare 预览配置验收。
