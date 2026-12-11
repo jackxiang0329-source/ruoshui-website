@@ -11,7 +11,8 @@
 - RC10：七组 CI 通过，真实 USN 文件增长影子对照8192字节，与完整扫描一致；仅限已知夹具身份，不代表通用增量写入。见 [RC10 日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749560726)。
 - 百万真实文件专项通过：普通扫描41.031秒，重扫及七日比较41.874秒，两份快照数据库111906816字节。[报告](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749489307)。不包括文件生成耗时。
 - RC11 七组任务通过，USN 扩容、截断、等长覆盖影子对照均一致，重命名正确回退。[报告](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48750295144)。
-- RC12 新增打包 EXE 九项临时夹具自检及报告，当前尚待实际运行确认。
+- RC12 七组 CI 成功，打包 EXE 九项端到端临时夹具自检全部通过。[证据](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48775328884)。
+- RC13 增加真实 Tk 按钮交互、后台任务、目录钻取、检索、备份及错误恢复自动化验收，尚待运行。
 - 只读候选版可以单独验收；实验性 MFT/USN 功能不作为稳定功能宣传，实际隔离、自动删除和自动更新不在只读首发范围内。
 
 ## 本候选版待验收
