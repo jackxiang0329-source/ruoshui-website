@@ -14,6 +14,8 @@ from safety_review import review
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
+from scheduled_entry import main as scheduled_main
+import json
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
@@ -81,7 +83,7 @@ class App:
             self.buttons.append(b)
         advanced=ttk.Frame(frame)
         advanced.pack(fill="x",pady=(0,8))
-        for title,mode in (("NTFS 枚举探测","mft"),("USN 变更检查","usn"),("按日建立快照","daily")):
+        for title,mode in (("NTFS 枚举探测","mft"),("USN 变更检查","usn"),("按日建立快照","daily"),("定时运行报告","scheduled-report")):
             b=ttk.Button(advanced,text=title,command=lambda m=mode:self.run(m))
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
@@ -137,9 +139,12 @@ class App:
             elif mode in ("mft","usn"):
                 from ntfs_journal import normalize_drive
                 drive=normalize_drive(root)
-                result=probe(drive) if mode=="mft" else poll(db,drive)
+                result=probe(drive,verify_limit=1000 if detailed else 0) if mode=="mft" else poll(db,drive)
             elif mode=="daily":
                 result=daily(db,root,self.db_path.resolve())
+            elif mode=="scheduled-report":
+                p=self.db_path.parent/"last-scheduled-run.json"
+                result=json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"status":"no_report"}
             elif mode=="review":
                 result=review(db,root,folder)
             elif mode=="directory":
@@ -181,6 +186,10 @@ class App:
         self.window.after(100,self.drain)
 
     def render(self,mode,root,result):
+        if mode=="scheduled-report":
+            self.message.set("最近定时任务："+str(result.get("status","unknown")))
+            self.details.set(json.dumps(result,ensure_ascii=False))
+            return
         if mode in ("mft","usn","daily"):
             status=result.get("status","unknown")
             if mode=="mft":
@@ -190,7 +199,8 @@ class App:
             else:
                 s=result.get("scan",{})
                 self.message.set("按日快照："+status+"；文件数 "+str(s.get("files","—"))+"；"+result.get("note",""))
-            self.details.set(result.get("error") or result.get("note",""))
+            sample=result.get("verified_sample")
+            self.details.set(("核验文件："+str(sample["verified"])+"；分配长度样本："+format_bytes(sample["allocation_bytes"])+"；"+sample["note"]) if sample else result.get("error") or result.get("note",""))
             return
         if mode=="review":
             self.message.set("只读安全复核完成；没有修改或删除任何文件。")
@@ -359,6 +369,8 @@ class App:
 
 if __name__=="__main__":
     import sys
+    if len(sys.argv)>1 and sys.argv[1]=="--scheduled-scan":
+        raise SystemExit(scheduled_main(sys.argv[2:]))
     root=tk.Tk()
     App(root)
     if "--smoke-test" in sys.argv:
