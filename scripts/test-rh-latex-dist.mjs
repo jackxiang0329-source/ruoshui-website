@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {stageBridge} from './stage-rh-unified-bridge.mjs';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,RHMATH_VENDOR_ASSETS,browserBuildOptions,OCR_ASSETS} from './verify-rh-latex-dist.mjs';
 // 兼容性契约：固定旧入口，不根据生成结果放宽期望。
@@ -16,6 +17,13 @@ for(const m of RHMATH_BROWSER_MODULES){
  });
 }
 console.log('8 browser module entry/output and isolation contracts verified.');
+// 独立固定资源契约：原17项 OCR/语言资源以及新增3项 GeoIP 数据与许可证。
+const expectedGeoIp=['dbip-country-ipv4-num.csv','dbip-country-ipv6-num.csv','DBIP-LICENSE'];
+assert.deepEqual(OCR_ASSETS,[
+ 'tesseract.esm.min.js','worker.min.js','worker.LICENSE.txt','tesseract.LICENSE.txt','tesseract-package.LICENSE.md','tesseract-core-lstm.wasm.js','core.LICENSE','eng.traineddata.gz','eng.README.md','chi_sim.traineddata.gz','chi_sim.README.md','opencc.mjs','opencc.LICENSE','pinyin.mjs','pinyin.LICENSE','yaml.mjs','yaml.LICENSE',...expectedGeoIp
+]);
+// 原90个合成资产加3个必需的 GeoIP 资产；不从被测函数反推预期值。
+const expectedFixtureFiles=93;
 const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
@@ -37,10 +45,10 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
  // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
  for(const bad of [undefined,'','bad','A'.repeat(64),123]){
   await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
   await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
@@ -66,6 +74,11 @@ try{
  await rm(join(root,'research-project-store.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-project-store.mjs',data);
  await rm(join(root,'static/latex/ai-exam.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/ai-exam.js',data);
  await put('static/ocr/eng.traineddata.gz','wrong');await assert.rejects(verifyLatexDist(root),/OCR asset integrity mismatch/);await put('static/ocr/eng.traineddata.gz',data);
+ for(const name of expectedGeoIp){
+  const path='static/ocr/'+name;
+  await rm(join(root,path));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put(path,data);
+  await put(path,'corrupted fixture');await assert.rejects(verifyLatexDist(root),/OCR asset integrity mismatch/);await put(path,data);
+ }
  await rm(join(root,'toolbox/ocr.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/ocr.mjs',data);
  await rm(join(root,'toolbox/office.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/office.mjs',data);
  for(const path of ['rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js']){await rm(join(root,path));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put(path,data)}
@@ -87,8 +100,38 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,90);
- console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
+ // Explicitly enabling the new default cannot bypass verification of installed bridge bytes.
+ const enabledPage=fullPage+'<input id="unifiedBusytex" type="checkbox" checked>';
+ await put('latex.html',enabledPage);
+ await assert.rejects(verifyLatexDist(root),/requires installed static bridge/);
+ const input=join(root,'bridge-input');
+ await mkdir(input);
+ for(const name of ['rhmath-quick-source.tar.gz','texlyre-source.tar.gz','texlyre-LICENSE.txt','texlyre-source.txt'])await put('bridge-input/'+name,data);
+ await put('bridge-input/assets/index-test.js','export {}');
+ await put('bridge-input/bridge.html','<script type="module" src="/texlyre/rhmath-bridge/assets/index-test.js"></script>');
+ await mkdir(join(root,'texlyre'));
+ const installed=join(root,'texlyre/rhmath-bridge');
+ await stageBridge(input,installed);
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles+7);
+ const bridgeManifest=await (await import('node:fs/promises')).readFile(join(installed,'installation.json'));
+ await rm(join(installed,'installation.json'));
+ await assert.rejects(verifyLatexDist(root),/缺少桥接安装清单/);
+ await put('texlyre/rhmath-bridge/installation.json',bridgeManifest);
+ await put('texlyre/rhmath-bridge/assets/index-test.js','export { }');
+ await assert.rejects(verifyLatexDist(root),/已有安装清单/);
+ // Even when default is off, a present bridge cannot escape integrity checking.
+ await put('latex.html',fullPage);
+ await assert.rejects(verifyLatexDist(root),/已有安装清单/);
+ await put('texlyre/rhmath-bridge/assets/index-test.js','export {}');
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles+7);
+ await rename(installed,installed+'.real');
+ await symlink(installed+'.real',installed,'dir');
+ await assert.rejects(verifyLatexDist(root),/Expected asset directory/);
+ await rm(installed);await rename(installed+'.real',installed);
+ await rm(join(root,'texlyre'),{recursive:true});
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
+ console.log('Static release gate regression checks passed, including GeoIP integrity (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 
 // 固定原始第三方路径和目录契约，避免清单变化同时放宽验证。

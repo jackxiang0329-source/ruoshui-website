@@ -6,6 +6,13 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
+import sys
+from rhmath_browser_wasm_identity import TARGET, verify_browser_wasm, verify_and_deliver
+# 先独立运行无网络读回回归，失败即停止本次验收。
+for test_file in ('test-rh-latex-runtime-integrity.py', 'rhmath_browser_wasm_identity.py'):
+    subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name(test_file))], check=True, timeout=30)
+# 先使用真实 Chromium 和回环合成资源验证主动交付契约。
+subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('test-rh-wasm-controlled-browser.py'))], check=True, timeout=120)
 root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -49,16 +56,24 @@ def remote_runtime_identity(local):
     # Reuse its extracted digest rather than fetch a second copy of the manifest.
     expected=local["upstreamWasmSha256"]
     if expected is None:
-        return {"status":"unavailable","reason":"Verified upstream manifest does not expose WASM digest","manifestSha256":local["upstreamManifestSha256"]}
+        raise ValueError("Verified upstream manifest does not expose WASM digest")
     if not isinstance(expected,str) or len(expected)!=64 or any(c not in "0123456789abcdef" for c in expected):
         raise ValueError("Invalid staged upstream WASM digest")
     target=base+"/wasm/busytex.wasm"
     digest=hashlib.sha256()
     total=0
     prefix=b""
-    with opener.open(Request(target,headers={"Accept-Encoding":"identity"}),timeout=45) as response:
+    with opener.open(Request(target,headers={"Accept-Encoding":"identity","User-Agent":"RHMath-CI-Runtime-Integrity/1.0"}),timeout=45) as response:
         if response.status!=200 or response.geturl()!=target:
             raise ValueError("Unexpected runtime response")
+        encoding=response.headers.get("Content-Encoding")
+        if encoding is not None and encoding.strip().lower()!="identity":
+            raise ValueError("Unexpected runtime content encoding")
+        if response.headers.get("Content-Range") is not None:
+            raise ValueError("Unexpected partial runtime response")
+        length=response.headers.get("Content-Length")
+        if length is not None and (not length.isascii() or not length.isdecimal() or len(length)>9 or not 8<=int(length)<=128*1024*1024):
+            raise ValueError("Invalid runtime content length")
         while chunk:=response.read(1024*1024):
             total+=len(chunk)
             if total>128*1024*1024:
@@ -66,6 +81,8 @@ def remote_runtime_identity(local):
             if len(prefix)<8:
                 prefix=(prefix+chunk)[:8]
             digest.update(chunk)
+        if length is not None and total!=int(length):
+            raise ValueError("Runtime content length mismatch")
     actual={"bytes":total,"sha256":digest.hexdigest()}
     if prefix!=b"\x00asm\x01\x00\x00\x00" or actual["sha256"]!=expected:
         raise ValueError("Remote WASM identity mismatch")
@@ -84,8 +101,41 @@ try:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
         diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
-        for fixture in (*required,*diagnostic):
+        cases=[('direct',fixture) for fixture in (*required,*diagnostic)]+[('controlled',fixture) for fixture in required]
+        for mode,fixture in cases:
             context=browser.new_context(service_workers="block")
+            wasm_responses=[]
+            wasm_overflow=[False]
+            def capture_wasm(response):
+                if response.url==TARGET:
+                    if len(wasm_responses)<4:
+                        wasm_responses.append(response)
+                    else:
+                        wasm_overflow[0]=True
+            context.on('response',capture_wasm)
+            delivered=[]
+            delivery_errors=[]
+            if mode=='controlled':
+                def controlled_route(route):
+                    try:
+                        if len(delivered)+len(delivery_errors)>=4:
+                            raise ValueError('Excessive controlled WASM requests')
+                        delivered.append(verify_and_deliver(route,runtime_identity['upstreamWasmSha256']))
+                    except Exception as error:
+                        delivery_errors.append(str(error)[:300])
+                        try:route.abort()
+                        except Exception:pass
+                context.route(TARGET,controlled_route)
+            def controlled_identity():
+                if mode!='controlled':return None
+                observed=[response.status for response in wasm_responses]
+                ok=not delivery_errors and not wasm_overflow[0] and 1<=len(delivered)<=4 and observed==[200]*len(delivered)
+                return {'status':'verified' if ok else 'failed','delivered':delivered,'observedStatuses':observed,'errors':delivery_errors,'scope':'CI route verified and fulfilled decoded bytes; not passive response or instance attestation'}
+            def browser_identity():
+                try:
+                    return verify_browser_wasm(wasm_responses,runtime_identity['upstreamWasmSha256'],wasm_overflow[0])
+                except Exception as error:
+                    return {'status':'failed','reason':str(error)[:300],'observedResponses':len(wasm_responses),'overflow':wasm_overflow[0]}
             page=context.new_page()
             events=[]
             def capture(kind,value):
@@ -128,6 +178,9 @@ try:
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
+                r["mode"]=mode
+                r["browserWasmIdentity"]=browser_identity() if mode=="direct" else None
+                r["controlledWasmIdentity"]=controlled_identity()
                 if native_control:
                     r["nativeControl"]=native_control
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"
@@ -157,16 +210,19 @@ try:
                     state=page.evaluate("typeof window.rhmathDirectSdkState==='function'?window.rhmathDirectSdkState():null")
                 except Exception as state_error:
                     capture("state-unavailable",state_error)
-                out.append({"id":fixture,"success":False,"probeError":str(e)[:2000],"lastState":state,"browserEvents":events})
+                out.append({"id":fixture,"mode":mode,"success":False,"probeError":str(e)[:2000],"lastState":state,"browserEvents":events,"browserWasmIdentity":browser_identity() if mode=="direct" else None,"controlledWasmIdentity":controlled_identity()})
                 print(json.dumps(out[-1],ensure_ascii=False),flush=True)
             finally:
                 context.close()
         browser.close()
 finally:
     server.shutdown()
-report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
+report={"schema":"rhmath-sdk-differential-v3","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Unmodified direct SDK fixtures plus separate controlled fixed-byte delivery fixtures. Passive cache evidence remains diagnostic; controlled delivery is not instance attestation."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
-assert runtime_identity["remoteReadback"]["status"]!="failed", "Independent runtime identity readback failed; see report"
-assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
+assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback not verified; see report"
+assert len(out)==len(cases) and {(r["mode"],r["id"]) for r in out}==set(cases), "Missing diagnostic fixtures"
+# Passive response bodies can be evicted by Chromium. Keep their evidence separately;
+# require verified active delivery in the additional controlled fixtures instead.
+assert all((r.get("controlledWasmIdentity") or {}).get("status")=="verified" for r in out if r["mode"]=="controlled"), "Controlled WASM delivery not verified; see report"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"

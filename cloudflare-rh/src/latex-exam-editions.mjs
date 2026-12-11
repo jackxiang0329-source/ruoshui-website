@@ -1,3 +1,4 @@
+import {logExcerpt} from './latex-log.js';
 // Explicit, local-only exam publishing inputs. No extraction from an existing
 // project and no attempt to redact arbitrary TeX, PDF metadata or attachments.
 const MAX_FRAGMENT=512*1024;
@@ -49,12 +50,15 @@ export async function compileExamEdition(input,edition,{run,signal,isCurrent,val
  const result=await run({source,engine:'xelatex',mainFile:'main.tex',additionalFiles,arphic:false});
  current();
  const log=String(result?.log||'');
- const quality=assessLog(log,result?.error);
+ const trace=String(result?.engineTrace||'');
+ const quality=assessLog(log,result?.error,trace);
+ // Keep the real engine callback distinct from the TeX log; bound display independently.
+ const evidence=log.slice(-16000)+(trace?'\n\n[引擎回调（独立节选）]\n'+logExcerpt(trace,56000).text:'');
  if(!result?.success||!(result.pdf instanceof Uint8Array)||!validPdf(result.pdf)){
-  return {edition,outcome:'failed',error:String(result?.error||'引擎未返回有效 PDF').slice(0,2000),log:log.slice(-16000),warnings:quality.warnings};
+  return {edition,outcome:'failed',error:String(result?.error||'引擎未返回有效 PDF').slice(0,2000),log:evidence,warnings:quality.warnings};
  }
  if(result.pdf.byteLength>30*1024*1024)throw Error('试卷 PDF 超过 30 MiB 下载上限。');
- return {edition,outcome:quality.warnings.length?'review':'compiled',pdf:new Uint8Array(result.pdf),log:log.slice(-16000),warnings:quality.warnings};
+ return {edition,outcome:quality.warnings.length?'review':'compiled',pdf:new Uint8Array(result.pdf),log:evidence,warnings:quality.warnings};
 }
 
 // Two independent, page-local result slots. Title/questions changes invalidate

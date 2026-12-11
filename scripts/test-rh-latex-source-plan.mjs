@@ -12,6 +12,8 @@ assert.equal(plan('\\documentclass{article}\\usepackage{fontspec}\\begin{documen
 assert.equal(plan('% !TeX program = pdflatex\n'+full).engine,'pdflatex');
 assert.ok(plan('% !TeX program = pdflatex\n'+full,'xelatex').warnings.some(x=>x.includes('不一致')));
 const lua='% !TeX program = lualatex\n'+full;
+assert.throws(()=>plan(full,'lualatex'),/LuaLaTeX/);
+assert.equal(plan(full,'lualatex','tex',true).engine,'lualatex');
 assert.throws(()=>plan(lua),/LuaLaTeX/);assert.equal(plan(lua,'auto','tex',true).doc,lua);assert.equal(plan(lua,'auto','tex',true).engine,'lualatex');
 assert.throws(()=>plan('\\documentclass{article}\\usepackage{luatexja}\\begin{document}x\\end{document}'),/LuaLaTeX/);
 assert.equal(documentInfo('% \\documentclass{book}\n x').full,false);

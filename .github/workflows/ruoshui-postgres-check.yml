@@ -6,13 +6,13 @@ on:
     paths:
       - 'cloudflare-rh/catalog-migrations/postgres/**'
       - 'cloudflare-rh/src/catalog-*.mjs'
-      - 'scripts/test-ruoshui-catalog-postgres*'
+      - 'scripts/test-ruoshui-catalog-*'
       - '.github/workflows/ruoshui-postgres-check.yml'
   pull_request:
     paths:
       - 'cloudflare-rh/catalog-migrations/postgres/**'
       - 'cloudflare-rh/src/catalog-*.mjs'
-      - 'scripts/test-ruoshui-catalog-postgres*'
+      - 'scripts/test-ruoshui-catalog-*'
       - '.github/workflows/ruoshui-postgres-check.yml'
 permissions:
   contents: read
@@ -49,4 +49,58 @@ jobs:
           PGOPTIONS: '-c statement_timeout=5000'
         run: |
           command -v psql
-          psql -X -v ON_ERROR_STOP=1 -f scripts/test-ruoshui-catalog-postgres.sql
+          expect_refusal() {
+            local output status
+            if output=$(psql -X -v ON_ERROR_STOP=1 "$@" -f scripts/test-ruoshui-catalog-postgres.sql 2>&1); then
+              echo 'ERROR: fixture ran without valid opt-in' >&2
+              return 1
+            else
+              status=$?
+              printf '%s\n' "$output"
+              [[ "$status" == 3 && "$output" == *'Refusing fixture:'* ]]
+            fi
+          }
+          expect_refusal
+          expect_refusal -v ruoshui_fixture=incorrect
+          psql -X -v ON_ERROR_STOP=1 -v ruoshui_fixture=disposable-ci-only -f scripts/test-ruoshui-catalog-postgres.sql
+          # A second run must succeed too: the first must leave no fixture table or role.
+          psql -X -v ON_ERROR_STOP=1 -v ruoshui_fixture=disposable-ci-only -f scripts/test-ruoshui-catalog-postgres.sql
+  driver-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: rs_catalog
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rs_catalog"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install isolated fixture driver
+        run: npm install --prefix "$RUNNER_TEMP/ruoshui-pg-driver" --no-package-lock --no-save --ignore-scripts --no-audit --no-fund pg@8.16.3
+      - name: Real PostgreSQL driver acceptance and cleanup verification
+        env:
+          RUOSHUI_PG_FIXTURE: disposable-ci-only
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGDATABASE: rs_catalog
+          PGPASSWORD: fixture-only
+        run: |
+          export RUOSHUI_PG_MODULE="$RUNNER_TEMP/ruoshui-pg-driver/node_modules/pg"
+          node --unhandled-rejections=strict scripts/test-ruoshui-catalog-pg-driver.mjs
+          # The second run checks that the previous run left no fixture table or role.
+          node --unhandled-rejections=strict scripts/test-ruoshui-catalog-pg-driver.mjs

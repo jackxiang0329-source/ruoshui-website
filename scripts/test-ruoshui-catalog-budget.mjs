@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {createCatalogQueryBudget} from '../cloudflare-rh/src/catalog-query-budget.mjs';
+let n=0;
+const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const bad=async(p,re)=>{await assert.rejects(p,re);n++};
+const pause=()=>new Promise(r=>setImmediate(r));
+for(const options of [{timeoutMs:0},{timeoutMs:10001},{timeoutMs:1.5},{maxInFlight:0},{maxInFlight:65},{maxInFlight:'2'}]){assert.throws(()=>createCatalogQueryBudget(options),/Invalid query budget/);n++}
+const run=createCatalogQueryBudget({timeoutMs:40,maxInFlight:2});
+eq(await run(()=>42),42);
+await bad(run(()=>{throw Error('sync')}),/sync/);
+await bad(run(()=>Promise.reject(Error('async'))),/async/);
+let resolveA,rejectB,calls=0;
+const a=run(()=>{calls++;return new Promise(r=>{resolveA=r})});
+const b=run(()=>{calls++;return new Promise((_,r)=>{rejectB=r})});
+const aCheck=bad(a,/deadline/),bCheck=bad(b,/deadline/);
+await bad(run(()=>{calls++;return 0}),/exhausted/);
+await Promise.all([aCheck,bCheck]);eq(calls,2);
+await bad(run(()=>{calls++;return 0}),/exhausted/);eq(calls,2);
+resolveA('late');await pause();eq(await run(()=>7),7);
+rejectB(Error('late secret'));await pause();eq(await run(()=>8),8);
+const other=createCatalogQueryBudget({timeoutMs:40,maxInFlight:1});
+let finish;const blocked=other(()=>new Promise(r=>{finish=r}));const checked=bad(blocked,/deadline/);
+eq(await run(()=>9),9);await checked;await bad(other(()=>0),/exhausted/);
+finish();await pause();eq(await other(()=>10),10);
+console.log('Catalog budget: '+n+' assertions passed');
