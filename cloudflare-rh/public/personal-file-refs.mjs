@@ -15,12 +15,14 @@ export function initPersonalFileRefs(){
   $('planRunFiles').disabled=busy||!project||!proposal;
   $('planCancel').disabled=!controller;
   $('planResultExport').disabled=busy||!resultBundle;
+  $('planResultDiscard').disabled=busy||!resultBundle;
+  $('planResultInfo').textContent=resultBundle?'内存历史结果：项目 '+resultBundle.projectId+' · v'+resultBundle.revision+' · '+resultBundle.records.length+' 项；请下载保存。':'当前页面无待保存结果包。';
   $('planResumeFile').disabled=busy||!project;
   $('planResume').disabled=busy||!project;
  }
- function clearPlan(keepResult=false){proposal=null;if(!keepResult)resultBundle=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
- function clearSelections(keepResult=false){
-  clearPlan(keepResult);
+ function clearPlan(){proposal=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
+ function clearSelections(){
+  clearPlan();
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
  }
  function render(){
@@ -38,14 +40,14 @@ export function initPersonalFileRefs(){
   try{await fn()}catch{status('本机操作未完成。请重新加载项目；检查权限、文件大小及项目版本。');project=null;clearSelections();render()}
   finally{busy=false;lock()}
  }
- async function refresh(preferred,keepResult=false){
+ async function refresh(preferred){
   const rows=await listProjects(db),select=$('fileRefProject');
   select.replaceChildren(node('option','请选择项目'));
   select.options[0].value='';
   for(const p of rows){const opt=node('option',p.title+' · v'+p.revision);opt.value=p.id;select.append(opt)}
   select.value=rows.some(p=>p.id===preferred)?preferred:'';
   project=select.value?await getProject(db,select.value):null;
-  loaded=true;clearSelections(keepResult);render();
+  loaded=true;clearSelections();render();
  }
  $('fileRefLoad').addEventListener('click',()=>run(async()=>{
   if(!db)db=await openProjects();
@@ -53,7 +55,12 @@ export function initPersonalFileRefs(){
   status('本机项目列表已读取。未读取原件正文或上传资料。');
  }));
  $('fileRefProject').addEventListener('change',()=>run(async()=>{
-  project=$('fileRefProject').value?await getProject(db,$('fileRefProject').value):null;
+  const nextId=$('fileRefProject').value;
+  if(resultBundle&&nextId!==project?.id){
+   if(!confirm('切换项目将清除当前页面的历史结果包。请先下载保存，是否继续？')){$('fileRefProject').value=project?.id||'';return}
+   resultBundle=null;
+  }
+  project=nextId?await getProject(db,nextId):null;
   clearSelections();render();status(project?'已读取所选项目的文件引用。':'尚未选择项目。');
  }));
  $('fileRefSearch').addEventListener('input',render);
@@ -133,7 +140,7 @@ export function initPersonalFileRefs(){
     onProgress:p=>runStatus('正在执行 '+(p.completed+1)+'/'+p.total+' 项：'+p.title)
    });
    resultBundle=result.records.length?result:null;
-   try{await refresh(snapshot.id,true)}catch{project=null;clearSelections(true);render();runStatus('计算已返回 '+result.records.length+'/'+result.planned.length+' 项，但项目刷新失败。'+(resultBundle?'请先下载结果包，再重新加载项目。':'未生成结果包。'));return}
+   try{await refresh(snapshot.id)}catch{project=null;clearSelections();render();runStatus('计算已返回 '+result.records.length+'/'+result.planned.length+' 项，但项目刷新失败。'+(resultBundle?'请先下载结果包，再重新加载项目。':'未生成结果包。'));return}
    runStatus('已提交 '+result.records.length+'/'+result.planned.length+' 项。'+(result.failure?'停止：'+result.failure.reason:'所选任务均已返回。')+(resultBundle?' 请明确下载结果包（可能含原始数据）。':' 未生成结果包。'));
   }catch{
    await refresh(snapshot.id);runStatus('执行未完成：请核对原件、格式、项目版本或取消状态；未获得结果包。');
@@ -147,6 +154,11 @@ export function initPersonalFileRefs(){
   try{const a=node('a');a.href=url;a.download='rhmath-batch-result.json';a.click()}
   finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
   runStatus('已请求下载结果包；不代表已保存到磁盘。');
+ });
+ $('planResultDiscard').addEventListener('click',()=>{
+  if(busy||!resultBundle)return;
+  if(!confirm('清除当前页面内存中的结果包？已提交的项目回执不会删除。'))return;
+  resultBundle=null;runStatus('已清除内存结果包；本机项目回执未修改。');lock();
  });
  $('planResume').addEventListener('click',()=>run(async()=>{
   const snapshot=await freshProject(),file=$('planResumeFile').files[0];
