@@ -1,3 +1,4 @@
+import {ownSlug,batchTargets,csv} from '../cloudflare-rh/public/toolbox/short-links-core.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -35,3 +36,15 @@ assert.equal((await call('/s/expire','GET',undefined,false)).status,404);
 assert.equal((await create({target,slug:'expire'})).status,409);
 const random=await (await create({target})).json();assert.match(random.slug,/^[A-Za-z0-9_-]{9}$/);
 console.log('弱水短链接：网址边界、授权、生命周期、计数与随机后缀回归通过');
+
+const inspection=await call('/api/short-links/resolve','POST',{slug:'math'});assert.equal(inspection.status,200);const info=await inspection.json();assert.equal(info.item.target,target);assert.equal(info.item.visits,1);assert.equal(info.active,false);
+assert.equal((await call('/api/short-links/resolve','POST',{slug:'math'},false)).status,401);
+assert.equal((await call('/api/short-links/resolve','POST',{slug:'missing'})).status,404);
+assert.equal((await call('/api/short-links/resolve','POST',{slug:'../math'})).status,400);
+assert.equal(ownSlug('math',origin),'math');
+assert.equal(ownSlug(origin+'/s/math',origin),'math');
+for(const bad of ['https://evil.example/s/math',origin+'/s/math?x=1',origin+'/s/math#x',origin+'/s/math/'])assert.throws(()=>ownSlug(bad,origin));
+assert.deepEqual(batchTargets(' https://example.com/a\r\n\nhttps://example.com/b '),['https://example.com/a','https://example.com/b']);
+assert.throws(()=>batchTargets(''));assert.throws(()=>batchTargets(Array(21).fill(target).join('\n')));
+assert.equal(csv([['a,b','a"b','=1+1',' -2']]),'\uFEFF"a,b","a""b","\'=1+1","\' -2"\r\n');
+console.log('弱水短链接：授权还原与 CSV 安全回归通过');
