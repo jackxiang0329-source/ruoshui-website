@@ -167,6 +167,7 @@ class App:
 
     def render(self,mode,root,result):
         if mode=="review":
+            self.message.set("只读安全复核完成；没有修改或删除任何文件。")
             self.details.set(("需人工复核：" if result["status"]=="manual_review" else "禁止作为清理候选：")+result["reason"])
             return
         self.review_rows.clear()
