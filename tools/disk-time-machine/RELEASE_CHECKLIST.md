@@ -43,7 +43,7 @@ MFT 完整容量快照、USN 增量快照写入、实际隔离和恢复、自动
 
 - 首次开发分支专用 push 仅运行 verify，未创建 Release 草稿。实际校验运行 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 已通过，draft-release 正确跳过。
 - 已从 RC13 原始构建 48786691999 下载真实 EXE 与两个验收报告，通过来源、提交号、七组任务及摘要核验，生成独立 ZIP 13038272 字节，并成功上传 [verified-preview-release](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。
-- 该产物仍是14天临时 Actions 下载，不是永久公开 Release。显式 RC13 草稿请求已触发 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，须核验最终结果；真实用户设备验收仍未执行。
+- 该产物仍是14天临时 Actions 下载，不是永久公开 Release。显式 RC13 草稿请求已触发 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，verify 与 draft-release 均已成功；发布 ZIP SHA256 校验通过，真实 Release 草稿已创建：[草稿入口](https://github.com/jackxiang0329-source/ruoshui-website/releases/tag/untagged-9a3b6a99cacd90c0a4c3)。未公开，真实用户设备验收仍未执行。
 
 ## 下载与校验
 
