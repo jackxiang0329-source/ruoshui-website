@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {join,extname} from 'node:path';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {MEDIA_PREFIX,mediaAssetResponse} from '../cloudflare-rh/src/media-asset-route.mjs';
+import {fileMediaFixture} from './rhmath-media-test-assets.mjs';
+const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA_ENGINE_DIR;if(!deps||!assets)throw Error('需要独立测试依赖及引擎资源');
+const {chromium}=createRequire(join(deps,'package.json'))('playwright');
+const operations=['wav','mp4','webm','mp3','mute','compress','trim','frame','subtitle'];
+const selected=process.env.RHMATH_MEDIA_TEST_OPERATION;
+if(selected!==undefined&&!operations.includes(selected))throw Error('invalid operation');
+const wanted=selected?[selected]:operations;
+const {env,counts}=await fileMediaFixture(assets),served=new Set();
+const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
+const server=createServer(async(req,res)=>{try{
+ const path=new URL(req.url,'http://localhost').pathname;
+ if(path.startsWith(MEDIA_PREFIX)){
+  const response=await mediaAssetResponse(new Request(new URL(req.url,'http://localhost'),{method:req.method,headers:req.headers}),env);
+  if(response.status===200&&req.method==='GET')served.add(path);
+  res.writeHead(response.status,Object.fromEntries(response.headers));
+  if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
+  return;
+ }
+ if(!allowed.has(path)){res.writeHead(404);res.end();return}
+ const f=new URL('../cloudflare-rh/public'+path,import.meta.url);
+ const mime={'.html':'text/html','.js':'text/javascript','.json':'application/json','.wasm':'application/wasm'}[extname(path)]||'application/octet-stream';
+ res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
+ }catch{res.destroy()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;const tmp=await mkdtemp(join(tmpdir(),'rhmath-media-fixture-'));
+try{
+ browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
+ const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
+ page.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))external.push(r.url());if(r.method()==='POST')posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
+ async function terminal(op,started){
+  try{
+   await page.waitForFunction(()=>/处理完成|处理失败|处理超时/.test(document.getElementById('status').textContent),null,{timeout:185000});
+   const status=await page.locator('#status').innerText();
+   console.log('WASM TERMINAL:',op,Date.now()-started,'ms',status);
+   assert.match(status,/^处理完成/,op);
+  }catch(error){
+   console.error('WASM FAILED:',op,Date.now()-started,'ms',await page.locator('#status').innerText({timeout:5000}),JSON.stringify(counts),[...served]);
+   throw error;
+  }
+ }
+ // 生成一秒原创 440 Hz PCM 样本，无第三方媒体。
+ const rate=8000,samples=rate,wav=Buffer.alloc(44+samples*2);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(samples*2,40);for(let i=0;i<samples;i++)wav.writeInt16LE(Math.round(8000*Math.sin(2*Math.PI*440*i/rate)),44+2*i);
+ if(wanted.includes('wav')){
+ await page.locator('#file').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:wav});
+ await page.locator('#operation').selectOption('wav');const wavStarted=Date.now();console.log('WASM START: wav');await page.locator('#run').click();
+ await terminal('wav',wavStarted);
+ const downloadPromise=page.waitForEvent('download');await page.locator('#save').click();const download=await downloadPromise;const data=await readFile(await download.path());
+ assert.equal(data.toString('ascii',0,4),'RIFF');assert.equal(data.toString('ascii',8,12),'WAVE');assert.ok(data.length>170000);assert.equal(data.readUInt32LE(24),44100);assert.equal(data.readUInt16LE(22),2);
+ console.log('WASM DOWNLOAD: wav',data.length,'bytes');
+ }
+ // FFmpeg 原生工具只生成原创测试夹具、独立核验输出；被测媒体处理仍是浏览器 WASM。
+ const sub=join(tmp,'sample.srt'),video=join(tmp,'sample.mkv');
+ await writeFile(sub,'1\n00:00:00,100 --> 00:00:01,600\nRHMath synthetic subtitle\n');
+ execFileSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=12:duration=2','-f','lavfi','-i','sine=frequency=440:sample_rate=44100:duration=2','-i',sub,'-map','0:v','-map','1:a','-map','2:s','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-c:s','srt','-t','2',video],{timeout:30000});
+ const fixture=await readFile(video);
+ async function convert(op){
+  await page.locator('#file').setInputFiles({name:'sample.mkv',mimeType:'video/x-matroska',buffer:fixture});
+  await page.locator('#operation').selectOption(op);
+  if(op==='trim'||op==='frame')await page.locator('#start').fill('0.25');
+  if(op==='trim')await page.locator('#duration').fill('0.75');
+  if(op==='compress')await page.locator('#quality').selectOption('small');
+  const started=Date.now();console.log('WASM START:',op);await page.locator('#run').click();
+  await terminal(op,started);
+  const event=page.waitForEvent('download');await page.locator('#save').click();const download=await event;
+  const path=join(tmp,download.suggestedFilename());await download.saveAs(path);
+  const data=await readFile(path);console.log('WASM DOWNLOAD:',op,data.length,'bytes');return {path,data};
+ }
+ for(const op of wanted.filter(op=>op!=='wav')){
+  const output=await convert(op);assert.ok(output.data.length>0,op);
+  if(op==='subtitle'){assert.match(output.data.toString('utf8'),/RHMath synthetic subtitle/);assert.match(output.data.toString('utf8'),/00:00:00,1\d\d --> 00:00:01,6\d\d/);continue}
+  if(op==='frame'){assert.deepEqual([...output.data.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(output.data.readUInt32BE(16),160);assert.equal(output.data.readUInt32BE(20),120);continue}
+  const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output.path],{encoding:'utf8',timeout:30000}));
+  const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
+  if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
+  else {assert.equal(v?.codec_name,op==='webm'?'vp9':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
+  if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
+ }
+ console.log('真实 WASM 已核验操作：'+wanted.join(','));
+ assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
+ assert.ok(counts.head>=9);assert.ok(counts.get>0);for(const name of ['manifest.json','wrapper/index.js','wrapper/worker.js','core/ffmpeg-core.js','core/ffmpeg-core.wasm'])assert.ok(served.has(MEDIA_PREFIX+name),'资源未经过正式路由：'+name);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.locator('#clear').click();assert.ok(await page.locator('#save').isHidden());
+ console.log('真实 FFmpeg.wasm Chromium：所选操作、真实下载字节、本地隐私及移动视口验收通过：'+wanted.join(','));
+}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(tmp,{recursive:true,force:true})}
