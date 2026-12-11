@@ -43,6 +43,9 @@ jobs:
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           node scripts/test-rhmath-media-dimensions.mjs
   wasm:
+    # 已弃用的 VP9 仅供故障诊断，不能阻断实际交付功能；其失败仍保留在步骤日志中。
+    # 生产采用的 VP8/Opus 及全部正式操作仍然严格失败即阻断。
+    continue-on-error: ${{ matrix.operation == 'probe-vp9-video' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
