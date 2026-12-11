@@ -71,3 +71,10 @@
 - 0007_challenge_replay.sql 顺序应用于 SHORT_LINK_DB。成功 Siteverify 后在 D1 以令牌 SHA-256 摘要为主键原子占用，重复令牌返回 403，数据库异常返回 503；摘要保留十分钟，成功验证时最多清理 100 条过期记录。不记录原始令牌。该保护补充而不替代供应商验证；新增真实 SQLite 并发防重放回归，真实 D1 多实例仍待测试。
 - 尚未选定或接入第三方实时信誉供应商。任何外部网址查询应先核实服务条款、成本、网址隐私（完整 URL 可能含个人信息或授权参数）及拒绝服务时的失败策略；不得自动把私有链接提交给未经配置的第三方。人工封禁与举报继续有效。
 - RC1 只是候选版本，不是上线证明。保持普通用户与 Turnstile 生产开关关闭，待完整 CI、真实浏览器/扫码、独立 D1 迁移和 Cloudflare 预览配置验收。
+
+## V1.0 RC2 信誉查询与入口检索
+- RC1 巡检 run 48802444451 的 publication-core、publication-engine、desktop、security-core、syntax、research 已通过；此前三项科研出版阻塞已修复。site 中防重放测试使用不一致模拟时间（未来创建后倒退举报时间，导致过期摘要清理），已统一到同一模拟时钟，保留 403 重放断言；尚待 RC2 CI。
+- 0008_reputation_budget.sql 依序应用至 SHORT_LINK_DB。可选 Google Cloud Web Risk Lookup API：RUOSHUI_SHORT_LINK_REPUTATION=1、SHORT_LINK_WEB_RISK_KEY（Worker Secret）、SHORT_LINK_REPUTATION_DAILY_LIMIT（1–1000，默认500）。默认关闭，启用后成员与管理员每次创建均需显式 reputationConsent=true；全局 UTC 日原子预算计入失败查询，不自动重试，不在跳转时调用。
+- 查询固定 HTTPS webrisk.googleapis.com/v1/uris:search，检查 MALWARE、SOCIAL_ENGINEERING、UNWANTED_SOFTWARE；完整路径与查询参数会发送给 Google，片段不发送。界面明示隐私边界；每次单条或每批次同意清除。勿提交私人授权网址、密钥或隐私信息。密钥只留服务端，不记录请求 URL；供应商错误、未预期响应、配置失效返回 503，威胁匹配 403，无同意 400，预算耗尽 429。未命中不等于安全，也不保证未来状态；人工封禁继续生效。
+- 参考 https://docs.cloud.google.com/web-risk/docs/lookup-api 与 https://cloud.google.com/web-risk/pricing 。官方计费目前 Lookup 每月每账户前100000次免费，之后计费；跨项目共享额度及费率变化需站长独立核实。本站默认每天500次，最大1000次，不代替供应商账户配额控制。隐私保留能力更强的 Update API 尚未实现。
+- 首页和科研中心统一搜索索引增加短链与举报入口，科研中心生成器及静态页面同步。新增模拟供应商响应、同意拒绝、片段隔离、全局预算并发回归。真实浏览器、D1、第三方密钥及 Cloudflare 部署均未验收，维持生产功能开关关闭。
