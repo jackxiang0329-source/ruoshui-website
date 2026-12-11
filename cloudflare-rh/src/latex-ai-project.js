@@ -1,5 +1,6 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
 import {createChatStream} from './latex-ai-stream.js';
+import {guardPilotCredential} from './rhmath-hosted-profile.mjs';
 import {publicationLayoutGuide} from './latex-ai-layout.js';
 import {portableProjectPath,reservePath} from '../latex-workbench/quick/project-import.mjs';
 const encoder=new TextEncoder();
@@ -26,10 +27,11 @@ function inlineImage(part){
 export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai'}){
  if(!key.trim()||!model.trim())throw Error('请填写 API Key 与模型 ID。');
  const url=aiEndpoint(endpoint,protocol,model),headers={'Content-Type':'application/json'};
+ const hosted=guardPilotCredential({url,key:key.trim(),model:model.trim(),protocol});
  const system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n\n'),turns=messages.filter(m=>m.role!=='system');
  let body;
  if(protocol==='openai'){
-  headers.Authorization='Bearer '+key.trim();body={model:model.trim(),messages,stream:false};
+  headers.Authorization='Bearer '+key.trim();body={model:model.trim(),messages,stream:false,...(hosted?{max_tokens:model.trim()==='rhmath-deep'?8192:2048}:{})};
  }else if(protocol==='responses'){
   headers.Authorization='Bearer '+key.trim();
   body={model:model.trim(),instructions:system,store:false,input:turns.map(m=>({role:m.role,content:m.role==='assistant'?m.content:contentParts(m.content).map(p=>p.type==='text'?{type:'input_text',text:p.text}:{type:'input_image',image_url:p.image_url.url,detail:'auto'})}))};
@@ -178,6 +180,7 @@ export function aiPdfSummary({totalPages,checkedPages,textlessPages,replacementP
 
 export async function requestAiChatStream({endpoint,key,model,messages,signal,fetcher=fetch,onText=()=>{},onMetadata=null}){
  const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol:'openai'});
+ if(guardPilotCredential({url,key:key.trim(),model:model.trim(),protocol:'openai'}))throw Error('内置模型工作台试运行仅使用非流式请求；请关闭流式输出。');
  const res=await fetchWithCancellation(fetcher,url,{method:'POST',headers:{...headers,Accept:'text/event-stream'},body:JSON.stringify({...body,stream:true}),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
  if(!res.ok){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('流式接口请求失败（HTTP '+res.status+'）。')}
  if(!/text\/event-stream/i.test(res.headers.get('content-type')||'')){await res.body?.cancel().catch(()=>{});throw Error('接口未返回 SSE；请关闭流式输出后手动重试，不会自动重复计费。')}
