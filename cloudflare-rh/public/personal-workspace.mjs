@@ -36,3 +36,5 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.
 window.addEventListener('storage',e=>{if(e.key==='ruoshui.personal.v1'||e.key===null){state=loadPersonal(storage,rows);render()}});
 window.addEventListener('pageshow',e=>{if(e.persisted){state=loadPersonal(storage,rows);render()}});
 render();
+
+import('./personal-file-refs.mjs').then(m=>m.initPersonalFileRefs()).catch(()=>{$('fileRefStatus').textContent='文件引用模块暂不可用，请进入科研项目中心。';$('fileRefLoad').disabled=true});
