@@ -73,3 +73,20 @@ test('original workbench image labels are merged into one bounded text part',asy
 test('legacy/unmarked server secret cannot activate the pilot',async()=>{
  const f=fixture();f.env.RHMATH_AI_PILOT_TOKEN='a'.repeat(40);assert.equal((await hostedAi(req(body,'a'.repeat(40)),f.env)).status,503);assert.equal(f.calls.length,0);
 });
+
+test('budget binding must not alias existing application databases',async()=>{
+ for(const name of ['DB','ACCOUNT_DB','CATALOG_DB','STUDY_DB']){
+  const f=fixture();
+  f.env[name]=f.env.AI_PILOT_BUDGET;
+  const status=await hostedAi(new Request('https://example.test/api/ai/v1/status'),f.env);
+  assert.equal((await status.json()).configured,false,name);
+  assert.equal((await hostedAi(req(),f.env)).status,503,name);
+  assert.equal(f.calls.length,0);
+  assert.equal(f.reservations.length,0);
+  assert.equal(f.limits.length,0);
+ }
+ const f=fixture();
+ f.env.DB={prepare(){throw Error('unrelated database must never be called')}};
+ assert.equal((await hostedAi(req(),f.env)).status,200);
+ assert.equal(f.reservations.length,1);
+});
