@@ -8,7 +8,7 @@ DATA=0x1|0x2|0x4
 CLOSE=0x80000000
 FORBIDDEN=0x10|0x400|0x1000|0x40000|0x400000
 
-def shadow(db,root,baseline,current,before,window,reader=metadata_by_id,path_reader=metadata,max_events=1000):
+def shadow(db,root,baseline,current,before,window,reader=metadata_by_id,path_reader=metadata,max_events=1000,root_reader=metadata):
     if not 1<=max_events<=10000:
         raise ValueError("事件上限无效")
     def blocked(reason):
@@ -29,6 +29,16 @@ def shadow(db,root,baseline,current,before,window,reader=metadata_by_id,path_rea
         return blocked("not_windows_local_root")
     candidates={}
     try:
+        # 根目录与事件路径均采用句柄规范化路径；短文件名等别名不能直接作为边界。
+        anchor=root_reader(str(rootpath),include_path=True)
+        canonical=PureWindowsPath(anchor["path"])
+        if (not canonical.is_absolute() or canonical.drive.upper()!=rootpath.drive.upper()
+                or ".." in canonical.parts or not anchor["directory"] or anchor["delete_pending"]
+                or anchor["attributes"]&(FORBIDDEN&~0x10) or anchor["serial"]!=before["volume_serial"]):
+            return blocked("root_identity")
+        confirmed=root_reader(str(canonical))
+        if (confirmed["file_id"],confirmed["serial"])!=(anchor["file_id"],anchor["serial"]) or not confirmed["directory"] or confirmed["delete_pending"] or confirmed["attributes"]&(FORBIDDEN&~0x10):
+            return blocked("root_identity")
         for event in window["records"]:
             reason=event["reason"]
             if type(reason) is not int or not reason&DATA or reason&~(DATA|CLOSE) or event["attributes"]&FORBIDDEN:
@@ -40,10 +50,11 @@ def shadow(db,root,baseline,current,before,window,reader=metadata_by_id,path_rea
             if m["serial"]!=before["volume_serial"] or m["file_id"]!=fid or m["directory"] or m["delete_pending"] or m["attributes"]&FORBIDDEN or m["links"]!=1:
                 return blocked("identity_or_link")
             p=PureWindowsPath(m["path"])
-            if not p.is_relative_to(rootpath) or p==rootpath:
+            if ".." in p.parts or not p.is_relative_to(canonical) or p==canonical:
                 return blocked("outside_root")
-            rel=str(p.relative_to(rootpath))
-            v=path_reader(str(p))
+            rel=str(p.relative_to(canonical))
+            # 通过用户原始扫描根重新打开同一相对路径，避免规范路径别名越界。
+            v=path_reader(str(rootpath/rel))
             if any(m[k]!=v[k] for k in ("serial","file_id","logical_bytes","attributes","links","directory","delete_pending")):
                 return blocked("metadata_changed")
             old=db.execute("SELECT size FROM files WHERE snapshot=? AND path=?",(baseline,rel)).fetchone()
@@ -51,6 +62,9 @@ def shadow(db,root,baseline,current,before,window,reader=metadata_by_id,path_rea
             if old is None or new is None or new[0]!=m["logical_bytes"]:
                 return blocked("missing_or_changed_snapshot_record")
             candidates[fid]=(rel,old[0],new[0])
+        last=root_reader(str(rootpath))
+        if (last["file_id"],last["serial"])!=(anchor["file_id"],anchor["serial"]) or not last["directory"] or last["delete_pending"] or last["attributes"]&(FORBIDDEN&~0x10):
+            return blocked("root_identity")
     except (OSError,ValueError,KeyError,TypeError):
         return blocked("unavailable_metadata")
     paths={p:(a,b) for p,a,b in candidates.values() if a!=b}
