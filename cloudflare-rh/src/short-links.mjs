@@ -88,11 +88,13 @@ export async function shortLinks(request,env,now=Date.now()){
   if(request.headers.has('Authorization')){
    if(!await authorized(request,env))return fail(401,'管理员令牌无效');
   }else{
+   const credential=accountSessionAuthorization(request);
+   if(!credential)return fail(401,'请先登录弱水百宝箱');
    if(env.RUOSHUI_SHORT_LINK_MEMBERS!=='1')return fail(403,'普通用户短链接尚未开放');
    if(env.RUOSHUI_ACCOUNT_SESSION_API!=='1'||!env.ACCOUNT_DB?.prepare||typeof env.RUOSHUI_SENSITIVE_LIMITER?.limit!=='function')return fail(503,'统一账户服务不可用');
    if(request.method==='POST'&&origin!==u.origin)return fail(403,'需要同源账户请求');
    if(u.search)return fail(400,'不接受查询参数');
-   const identity=await authenticateAccount(env.ACCOUNT_DB,accountSessionAuthorization(request),now);
+   const identity=await authenticateAccount(env.ACCOUNT_DB,credential,now);
    if(!identity)return fail(401,'请先登录弱水百宝箱');
    owner=identity.id;
   }
