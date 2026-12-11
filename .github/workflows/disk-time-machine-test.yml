@@ -51,6 +51,18 @@ jobs:
           $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList "--smoke-test" -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "EXE startup timeout" }
           if ($p.ExitCode -ne 0) { throw "EXE startup failed: $($p.ExitCode)" }
+      - name: Smoke test packaged scheduled scan
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "disk-time-machine-scheduled"
+          $sample = Join-Path $env:RUNNER_TEMP "disk-time-machine-sample"
+          New-Item -ItemType Directory -Path $sample -Force | Out-Null
+          Set-Content -Path (Join-Path $sample "example.txt") -Value "test"
+          $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList @("--scheduled-scan", ('"{0}"' -f $sample)) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "Scheduled scan timeout" }
+          if ($p.ExitCode -ne 0) { throw "Scheduled scan failed: $($p.ExitCode)" }
+          $report = Get-Content (Join-Path $env:LOCALAPPDATA "Ruoshui\DiskTimeMachine\last-scheduled-run.json") -Raw | ConvertFrom-Json
+          if ($report.status -ne "scanned" -or $report.files -ne 1) { throw "Invalid scheduled report" }
       - name: Generate checksum
         shell: pwsh
         run: |
