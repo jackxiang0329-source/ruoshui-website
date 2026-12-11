@@ -206,7 +206,7 @@ py -3 -m unittest -v
 
 ## RC13 显式草稿请求及下载入口
 
-本轮通过专用提交触发固定 RC13 草稿请求（版本1.0.0-rc.13、来源构建48786691999、提交52fa885e3067d8459b23480602fcfaeba36259f2）。工作流再次核验真实构建并检查请求 JSON，创建时禁止覆盖已有版本、仅允许未公开草稿。普通提交不创建草稿，保留手动入口；不得视为自动公开发布。实际任务 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，须核验结果。下载页补充已复核临时软件包及双层 ZIP 校验说明，不混用不同构建的摘要。
+本轮通过专用提交触发固定 RC13 草稿请求（版本1.0.0-rc.13、来源构建48786691999、提交52fa885e3067d8459b23480602fcfaeba36259f2）。工作流再次核验真实构建并检查请求 JSON，创建时禁止覆盖已有版本、仅允许未公开草稿。普通提交不创建草稿，保留手动入口；不得视为自动公开发布。实际任务 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，verify 与 draft-release 均已通过，实际创建 [RC13 Release 草稿](https://github.com/jackxiang0329-source/ruoshui-website/releases/tag/untagged-9a3b6a99cacd90c0a4c3)，未公开发布。[当前复核产物](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909/artifacts/16525095519)。下载页补充已复核临时软件包及双层 ZIP 校验说明，不混用不同构建的摘要。
 
 ## 后续工作
 优先真实 Windows 10/11 用户设备验收、公开版本签名策略、生产百宝箱集成及预览草稿实际发布流程验证。完整 MFT/USN 容量快照及实际隔离恢复仍为独立实验功能，未纳入首发。
