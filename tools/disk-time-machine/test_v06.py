@@ -1,4 +1,6 @@
 import os
+import sqlite3
+from history_backup import backup
 import tempfile
 import time
 import unittest
@@ -81,6 +83,24 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(explain(r"C:\Users\u\AppData\Local\NVIDIA\DXCache\a.bin")["risk"],"review_regenerable")
         self.assertEqual(explain(r"D:\Dropbox\cache\a.bin")["risk"],"protected")
         self.assertEqual(explain(r"C:\Users\u\.m2\repository\a.jar")["risk"],"review_required")
+
+class BackupTests(unittest.TestCase):
+    def test_backup_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp)/"source.sqlite3"
+            dst=Path(tmp)/"backup.sqlite3"
+            db=open_db(src)
+            try:
+                self.assertEqual(backup(src,dst)["status"],"ok")
+                with self.assertRaises(FileExistsError):
+                    backup(src,dst)
+                copy=sqlite3.connect(dst)
+                try:
+                    self.assertEqual(copy.execute("PRAGMA quick_check").fetchone(),("ok",))
+                finally:
+                    copy.close()
+            finally:
+                db.close()
 
 if __name__=="__main__":
     unittest.main()
