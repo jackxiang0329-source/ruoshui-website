@@ -52,5 +52,15 @@ class MftTests(unittest.TestCase):
         self.assertEqual(candidate_paths(r,"C:",5),{"5":"C:\\"})
         self.assertEqual(candidate_paths(r,"C:",999),{})
 
+class ExpandedCatalogTests(unittest.TestCase):
+    def test_rule_count_and_priority(self):
+        from risk_catalog import RULES,explain
+        self.assertEqual(len(RULES),102)
+        self.assertEqual(len({r[0] for r in RULES}),102)
+        self.assertEqual(explain(r"C:\Users\u\AppData\Local\uv\cache\foo")["risk"],"review_regenerable")
+        self.assertEqual(explain(r"C:\Users\u\Documents\AppData\Local\uv\cache\foo")["risk"],"protected")
+        self.assertEqual(explain(r"C:\Users\u\AppData\Roaming\Anki2\data")["risk"],"protected")
+        self.assertEqual(explain(r"D:\Research\Zotero\file")["risk"],"protected")
+
 if __name__=="__main__":
     unittest.main()
