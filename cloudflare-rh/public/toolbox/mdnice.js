@@ -266,10 +266,17 @@ $('projectRegister').onclick=()=>{
  withProjects(async(store,db)=>{
   const core=await import('../research-project-core.mjs'),project=await store.getProject(db,target);
   if(!project)throw Error('项目不存在，请刷新');
-  const prepared=await core.prepareProjectSourceRegistration(project,[file]);
-  if(prepared.command)await store.commitProject(db,project.id,prepared.revision,prepared.command);
-  projectSnapshot={body,name};$('projectSnapshot').disabled=false;
-  projectStatus((prepared.added?'已登记快照摘要':'相同快照已登记，无需重复添加')+'；请下载并保管对应原件。'+(source.value!==body||library.active!==docId?' 当前编辑内容已变化，登记的是点击时快照。':''));
+  // This integration baseline supports the single-file CAS command.
+  const reference=await core.fileReference(file);
+  const existing=project.files.find(item=>item.sha256===reference.sha256);
+  if(existing&&existing.bytes!==reference.bytes)throw Error('同摘要的字节数冲突');
+  if(!existing){
+   const command={type:'add-file',file:reference};
+   core.changeProject(project,project.revision,command);
+   await store.commitProject(db,project.id,project.revision,command);
+  }
+  projectSnapshot={body,name:existing?.name||name};$('projectSnapshot').disabled=false;
+  projectStatus((!existing?'已登记快照摘要':'相同快照已登记，无需重复添加')+'；请下载并保管对应原件。'+(source.value!==body||library.active!==docId?' 当前编辑内容已变化，登记的是点击时快照。':''));
  });
 };
 $('projectSnapshot').onclick=()=>{if(projectSnapshot)save(projectSnapshot.body,projectSnapshot.name,'text/markdown;charset=utf-8')};
