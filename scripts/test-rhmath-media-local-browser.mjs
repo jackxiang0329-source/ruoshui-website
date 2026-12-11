@@ -216,6 +216,16 @@ try{
   const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
   if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
   else {assert.equal(v?.codec_name,op==='webm'?'vp8':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
+  if(op==='webm'){
+   assert.equal(info.streams.length,2,'WebM must contain exactly one video and one audio stream');
+   assert.equal(v.pix_fmt,'yuv420p');
+   assert.equal(v.width,160);assert.equal(v.height,120);
+   assert.match(info.format.format_name,/(^|,)webm(,|$)/);
+   const duration=Number(info.format.duration);
+   assert.ok(duration>=1.8&&duration<=2.3,'WebM duration '+duration);
+   execFileSync('ffmpeg',['-v','error','-xerror','-i',output.path,'-map','0','-f','null','-'],{timeout:30000});
+   console.log('MEDIA WEBM VERIFIED: complete downloaded audio/video decoded successfully');
+  }
   if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
  }
  // 最后一项必须确实生成了下载，随后变更参数必须撤销其对象 URL。
