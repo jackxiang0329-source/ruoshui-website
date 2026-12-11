@@ -71,6 +71,11 @@ class BrowserEvidenceTests(unittest.TestCase):
         self.assertFalse(self.summarize(article, repetitions=1, fixture="book")["complete"])
         self.assertFalse(self.summarize(book + article, repetitions=1, fixture="book")["complete"])
 
+    def test_longbook_requires_distinct_evidence(self):
+        rows = ["START: lua/longbook/cold-1", "COLD-PROCESS: lua/longbook/cold-1", "TRIAL-RESULT: lua/longbook/cold-1 pass"]
+        self.assertTrue(self.summarize(rows, repetitions=1, fixture="longbook")["complete"])
+        self.assertFalse(self.summarize(rows, repetitions=1, fixture="book")["complete"])
+
     def test_capacity_failure_distinguished(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
                                'CAPACITY: lua/article/cold-1 {"requestedBytes":604975104,"limitBytes":603979776}',

@@ -16,10 +16,13 @@ capacity=parser.add_mutually_exclusive_group()
 capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
 capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
 parser.add_argument("--capacity-book-trials",action="store_true",help="use the existing Chinese book fixture in independent capacity trials")
+parser.add_argument("--capacity-longbook-trials",action="store_true",help="use a deterministic 100-page appendix stress fixture")
 args=parser.parse_args()
 capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
 if capacity_trial and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
     parser.error("Capacity trials require chinese-fonts, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
+if args.capacity_longbook_trials and (not capacity_trial or args.capacity_book_trials):
+    parser.error("--capacity-longbook-trials requires a matched capacity trial and excludes --capacity-book-trials")
 if args.capacity_book_trials and not capacity_trial:
     parser.error("--capacity-book-trials requires a matched capacity trial")
 if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
@@ -166,7 +169,7 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
-def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=()):
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=(),minimum_pages=0):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
     if page.locator("#collection").input_value()!=collection:
@@ -191,6 +194,11 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
         plain=re.sub(r"\s+","",plain)
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
+    if minimum_pages:
+        info=subprocess.check_output(["pdfinfo",str(d.value.path())],text=True,env={**os.environ,"LC_ALL":"C"})
+        match=re.search(r"^Pages:\s+(\d+)\s*$",info,re.M)
+        assert match and int(match.group(1))>=minimum_pages, "PDF page count below stress target"
+        print("PASS: actual PDF page count",int(match.group(1)),flush=True)
     if expected_fonts:
         font_table=subprocess.run(["pdffonts",str(d.value.path())],check=True,capture_output=True,encoding="utf-8").stdout
         embedded=set()
@@ -220,10 +228,15 @@ def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
     expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
     print("PASS:",engine,"completed remote GET; server snapshot SHA256",name,hashlib.sha256(expected).hexdigest(),flush=True)
 
-def compile_combined_book(page,engine,remote=False):
+def compile_combined_book(page,engine,remote=False,longbook=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
     originals={name:(root/"combined"/name).read_bytes() for name in ("main.tex","sections/proof.tex","references.bib")}
+    if longbook:
+        from capacity_longbook import expand_book
+        originals["main.tex"], stress_tokens=expand_book(originals["main.tex"])
+    else:
+        stress_tokens=()
     profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":{"xe":"xelatex","lua":"lualatex"}[engine],"template":"book","advanced":{"collection":"extra","biber":True,"bibtex":False,"index":True,"scope":"project"}}
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
         for name,content in originals.items():
@@ -288,7 +301,7 @@ def compile_combined_book(page,engine,remote=False):
         verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
     elif args.require_chinese_overlay:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
-        compile_overlay_pdf(page,engine,tokens)
+        compile_overlay_pdf(page,engine,tokens+stress_tokens,minimum_pages=100 if longbook else 0)
         print("PASS:",engine,"actual overlay JS/data responses completed, no observed resource backend request",flush=True)
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
@@ -303,7 +316,7 @@ def compile_combined_book(page,engine,remote=False):
         assert target.read_bytes()==Path(exported.value.path()).read_bytes()
         print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
 
-def compile_overlay_pdf(page,engine,tokens,expected_fonts=()):
+def compile_overlay_pdf(page,engine,tokens,expected_fonts=(),minimum_pages=0):
     # Observe attempted requests as well as successful completions; never confuse
     # a failed backend request with proof of standalone operation.
     attempted=set()
@@ -319,7 +332,7 @@ def compile_overlay_pdf(page,engine,tokens,expected_fonts=()):
     try:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
         expect(page.locator("#remotePackages")).not_to_be_checked()
-        compile_pdf(page,engine,"extra",tokens,allow_review=True,expected_fonts=expected_fonts)
+        compile_pdf(page,engine,"extra",tokens,allow_review=True,expected_fonts=expected_fonts,minimum_pages=minimum_pages)
         for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
             assert base+"/texlyre/core/busytex/"+name in finished, "No successful overlay request: "+name
         expect(page.locator("#remotePackages")).not_to_be_checked()
@@ -361,7 +374,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
-    fixtures=(("book" if args.capacity_book_trials else "article"),)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
+    fixtures=(("longbook" if args.capacity_longbook_trials else "book" if args.capacity_book_trials else "article"),)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
     for engine in engines:
         for trial,fixture in enumerate(fixtures,1):
             label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
@@ -390,7 +403,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                 if fixture=="article":
                     compile_chinese_article(page,engine)
                 else:
-                    compile_combined_book(page,engine,remote=remote)
+                    compile_combined_book(page,engine,remote=remote,longbook=fixture=="longbook")
                 if trial_network is not None:
                     trial_network.verify()
                     print("PASS: no external HTTP or WebSocket attempts in this cold process",flush=True)
