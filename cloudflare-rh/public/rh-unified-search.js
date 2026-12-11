@@ -31,7 +31,7 @@ if(typeof document!=='undefined'){
    const raw=a.getAttribute('href');
    // 仅索引本站入口及现有显式本机实验室入口，不引入外站任意网址。
    if(!isSearchableHref(raw,location.origin))continue;
-   const context=[a.closest('section')?.querySelector('h2')?.textContent,a.closest('details')?.querySelector('summary')?.textContent,a.closest('article')?.querySelector('h3')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
+   const context=[a.closest('section')?.querySelector('h2')?.textContent,a.closest('details')?.querySelector('summary')?.textContent,a.closest('article')?.querySelector('h3')?.textContent,a.closest('article')?.querySelector('p')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
    entries.push({href:raw,name:a.textContent.trim(),context});
   }
   function render(){

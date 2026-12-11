@@ -22,6 +22,11 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/src/short-links*.mjs'
+      - 'cloudflare-rh/short-links-migrations/**'
+      - 'cloudflare-rh/public/short-link-challenge*'
+      - 'scripts/browser-ruoshui-short-links.mjs'
+      - '.github/workflows/ruoshui-short-links-browser.yml'
       - 'cloudflare-rh/public/personal-*'
       - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
       - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
@@ -88,6 +93,11 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/src/short-links*.mjs'
+      - 'cloudflare-rh/short-links-migrations/**'
+      - 'cloudflare-rh/public/short-link-challenge*'
+      - 'scripts/browser-ruoshui-short-links.mjs'
+      - '.github/workflows/ruoshui-short-links-browser.yml'
       - 'cloudflare-rh/public/personal-*'
       - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
       - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
@@ -138,6 +148,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  short-link-browser:
+    uses: ./.github/workflows/ruoshui-short-links-browser.yml
   personal-workspace-browser:
     uses: ./.github/workflows/ruoshui-personal-workspace-browser.yml
   preflight:

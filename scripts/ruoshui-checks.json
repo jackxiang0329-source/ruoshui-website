@@ -389,6 +389,10 @@
       ],
       [
         "scripts/test-rhmath-exam-service.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-short-links.mjs"
       ]
     ],
     "research": [

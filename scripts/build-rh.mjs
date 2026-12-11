@@ -62,6 +62,7 @@ runNode(['--experimental-sqlite','scripts/test-ruoshui-file-recovery.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-backup-crypto.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-session-retention.mjs']);
 runNode(['scripts/test-ruoshui-api-security-gate.mjs']);
+runNode(['--experimental-sqlite','scripts/test-ruoshui-short-links.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-google-callback-boundary.mjs']);
 runNode(['scripts/test-ruoshui-exam-request.mjs']);
 runNode(['scripts/test-rhmath-network-core.mjs']);
@@ -131,7 +132,7 @@ await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/w
 const revision=process.env.GITHUB_SHA||'development';
 if(!/^(?:[a-f0-9]{40}|development)$/.test(revision))throw Error('Invalid release revision');
 await writeFile('dist-rh/open-math-release.json',JSON.stringify({revision,openMathSchema:'0006',homepage:'ruoshui-toolbox',rhCollection:'retired',builtAt:new Date().toISOString()}));
-await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*','/static/media-engine/*'],exclude:[]}));
+await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/s/*','/texlyre/core/busytex/*','/static/media-engine/*'],exclude:[]}));
 const p=JSON.parse(await readFile('dist-rh/problems.json','utf8'));
 if(p.problems.length!==8||p.community.group!=='1098718508'||p.community.title!=='数学爱好者交流群'||p.problems.some(x=>!x.progress?.length))throw Error('Catalog invalid');
 console.log('Pages build ready: dist-rh');

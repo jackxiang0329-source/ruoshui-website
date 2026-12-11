@@ -22,6 +22,8 @@ const routes=[
  ['gameanything','GameAnything 游戏创作','创作','/gameanything.html','游戏 教育 创作 任务书','mixed'],
  ['disk-time-machine','磁盘时光机（Windows 预览版）','通用','/disk-time-machine/','磁盘 容量 历史 扫描','desktop'],
  ['public-catalog','公开学科目录','教育','/public-catalog.html','数学 物理 化学 已发布目录','browser'],
+ ['short-links','弱水短链接','通用','/toolbox/short-links.html','长链 短链 网址还原 二维码 CSV 访问统计 密码保护','service'],
+ ['short-links-review','短链接安全审核','通用','/toolbox/short-links-review.html','举报 封禁 审核 域名','service'],
  ['account','用户中心','个人空间','/account-center.html','会话 登录 账户','service']
 ];
 const modeLabels={browser:'浏览器工具入口',mixed:'部分功能需额外配置',desktop:'需本机程序',service:'需站点服务或授权'};

@@ -31,8 +31,11 @@ const {resolveToolDirectoryEntry}=await import('../cloudflare-rh/public/toolbox/
 const {searchEntries}=await import('../cloudflare-rh/public/rh-unified-search.js');
 const {STORAGE_KEY,normalizePersonal,loadPersonal,savePersonal,toggleFavorite,recordLaunch,setRemember,searchRegistry}=await import('../cloudflare-rh/public/ruoshui-personal-core.mjs');
 const rows=registryEntries(),byId=new Map(rows.map(r=>[r.id,r]));
-assert.equal(rows.length,ALL_TOOLS.length+21);
+assert.equal(rows.length,ALL_TOOLS.length+23);
 assert.equal(byId.size,rows.length);
+assert.equal(byId.get('short-links')?.href,'/toolbox/short-links.html');
+assert.equal(byId.get('short-links-review')?.href,'/toolbox/short-links-review.html');
+assert.ok(searchRegistry(rows,'短链 二维码').some(r=>r.id==='short-links'));
 for(const [id,href] of [['gameanything','/gameanything.html'],['disk-time-machine','/disk-time-machine/'],['public-catalog','/public-catalog.html']])assert.equal(byId.get(id)?.href,href);
 assert.equal(new Set(rows.map(r=>r.href)).size,rows.length);
 for(const row of rows){

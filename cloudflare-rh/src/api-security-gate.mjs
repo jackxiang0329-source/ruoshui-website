@@ -9,7 +9,7 @@ function clientIp(v){
 }
 export function apiClass(path,method){
  if(path!=='/api'&&!path.startsWith('/api/'))return null;
- if(/^\/api\/(?:admin|account|auth)(?:\/|$)/.test(path)||path.startsWith('/api/open-math/local/admin/')||/^\/api\/network-lab\/(?:download|upload|intel|rdap)$/.test(path))return 'sensitive';
+ if(/^\/api\/(?:admin|account|auth)(?:\/|$)/.test(path)||path.startsWith('/api/short-links/mod/')||path.startsWith('/api/open-math/local/admin/')||/^\/api\/network-lab\/(?:download|upload|intel|rdap)$/.test(path))return 'sensitive';
  return method==='GET'||method==='HEAD'?'read':'write';
 }
 function deny(status,error){return new Response(JSON.stringify({ok:false,error}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(status===429?{'Retry-After':'60'}:{})}})}

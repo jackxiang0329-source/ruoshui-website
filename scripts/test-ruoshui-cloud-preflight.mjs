@@ -1,6 +1,6 @@
 import {RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,verifyShortLinkCloudConfig} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -51,3 +51,29 @@ eq(configured.ok,true);
 eq(/runtime-prod|media-prod|media-preview|fixture-token/.test(JSON.stringify(configured)),false);
 eq(result.unifiedMetadata,{production:status('disabled','unified-not-configured'),preview:status('disabled','unified-not-configured')});
 console.log('生产云端配置只读预检：'+n+' 项模拟 API 断言通过（未访问生产）');
+
+const prodShort='22345678-1234-1234-1234-123456789abc',prevShort='32345678-1234-1234-1234-123456789abc';
+const shortInput={account,token,productionDatabase:prodShort,previewDatabase:prevShort};
+const flag={type:'plain_text',value:'1'},secret={type:'secret_text',value:'never-output'};
+const shortProject={...project,deployment_configs:{
+ production:{d1_databases:{DB:{id:database},SHORT_LINK_DB:{id:prodShort}},env_vars:{}},
+ preview:{d1_databases:{ACCOUNT_DB:{id:database},SHORT_LINK_DB:{id:prevShort}},env_vars:{
+ RUOSHUI_SHORT_LINKS:flag,RUOSHUI_API_GATE:flag,RUOSHUI_SHORT_LINK_MEMBERS:flag,RUOSHUI_ACCOUNT_SESSION_API:flag,RUOSHUI_SHORT_LINK_MODERATION:flag,RUOSHUI_SHORT_LINK_TURNSTILE:flag,RUOSHUI_SHORT_LINK_REPUTATION:flag,SHORT_LINK_ADMIN_TOKEN:secret,SHORT_LINK_MODERATOR_TOKEN:secret,SHORT_LINK_TURNSTILE_SECRET:secret,SHORT_LINK_TURNSTILE_SITE_KEY:{type:'plain_text',value:'test-site-key'},SHORT_LINK_WEB_RISK_KEY:secret
+ }}
+}};
+const shortCalls=[];
+const shortMock=(p=shortProject,badMetadata=false)=>async(url,opts)=>{shortCalls.push({url,opts});return {ok:true,json:async()=>({success:true,result:url.endsWith('/pages/projects/rhmath')?p:{uuid:badMetadata?database:url.split('/').at(-1)}})}};
+const shortResult=await verifyShortLinkCloudConfig(shortInput,shortMock());
+eq(shortResult.isolatedDatabases,true);eq(shortResult.production.enabled,false);eq(shortResult.preview.members,true);
+eq(shortCalls.length,3);eq(shortCalls.every(x=>x.opts.method==='GET'&&x.opts.redirect==='error'),true);
+eq(/never-output|fixture-token|12345678|test-site-key/.test(JSON.stringify(shortResult)),false);
+await rejects(()=>verifyShortLinkCloudConfig({...shortInput,previewDatabase:prodShort},()=>{throw Error('must not call')}),/独立生产及预览/);
+const edit=fn=>{const p=structuredClone(shortProject);fn(p);return p};
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.d1_databases.SHORT_LINK_DB.id=prodShort))),/绑定不符/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.production.d1_databases.ACCOUNT_DB={id:prevShort}))),/其他业务绑定重用/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_ADMIN_TOKEN))),/管理安全配置缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_TURNSTILE))),/成员开放门禁/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_TURNSTILE_SECRET))),/Turnstile 配置缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_WEB_RISK_KEY))),/Web Risk 密钥缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(shortProject,true)),/D1 元数据身份不符/);
+console.log('短链 Cloudflare 只读预检：生产预览隔离、成员开放门禁、密钥不输出及数据库身份模拟断言通过');
