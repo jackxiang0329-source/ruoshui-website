@@ -4,7 +4,10 @@ let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){const busy=!!active;run.disabled=!enabled||busy;cancel.disabled=!busy;$('file').disabled=busy;$('operation').disabled=busy;form.setAttribute('aria-busy',String(busy));fields()}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
 function fields(){const op=$('operation').value,hasStart=['trim','frame'].includes(op),hasDuration=op==='trim',hasQuality=op==='compress';$('trimFields').hidden=!hasStart;$('durationField').hidden=!hasDuration;$('qualityFields').hidden=!hasQuality;$('start').disabled=!!active||!hasStart;$('duration').disabled=!!active||!hasDuration;$('quality').disabled=!!active||!hasQuality}
-$('operation').addEventListener('change',fields);
+// 文件或有效参数变化后，旧下载结果不再对应当前任务，立即撤销旧 URL。
+function invalidateResult(){if(active)return;if(outputURL){release();status.textContent='处理参数已改变，请重新处理。'}}
+$('operation').addEventListener('change',()=>{invalidateResult();fields()});
+for(const id of ['file','start','duration','quality'])$(id).addEventListener('change',()=>{if(!$(id).disabled)invalidateResult()});
 function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
 $('clear').addEventListener('click',()=>{stop('');release();form.reset();fields()});
@@ -12,7 +15,7 @@ addEventListener('pagehide',()=>{stop('');release()});
 async function check(){try{const r=await fetch(MEDIA_RUNTIME+'manifest.json',{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});const m=await r.json();enabled=r.ok&&validMediaManifest(m)}catch{}$('engineStatus').textContent=enabled?'引擎资源已登记；实际可用性以处理结果为准。':'本地 FFmpeg 引擎尚未启用或资源核验失败；不会上传文件或尝试远程转码。';controls()}
 form.addEventListener('submit',async e=>{
  e.preventDefault();if(!enabled||active)return;
- const file=$('file').files[0];let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation:$('operation').value,start:Number($('start').value),duration:$('duration').disabled?10:Number($('duration').value),quality:$('quality').disabled?'balanced':$('quality').value})}catch(e){status.textContent=e.message;return}
+ const file=$('file').files[0];let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation:$('operation').value,start:Number($('start').value),duration:$('duration').disabled?10:Number($('duration').value),quality:$('quality').disabled?'balanced':$('quality').value})}catch(e){release();status.textContent=e.message;return}
  release();const id=++epoch;let ffmpeg=null;let timedOut=false;
  // 在动态导入阶段也锁定操作；终止后不允许迟到任务更新界面。
  active={terminate:()=>ffmpeg?.terminate()};controls();status.textContent='正在加载本地引擎…';progress.hidden=false;progress.removeAttribute('value');
