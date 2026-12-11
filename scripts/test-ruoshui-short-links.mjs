@@ -9,6 +9,7 @@ sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0002_pass
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0003_daily_visits.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0004_owners.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0005_moderation.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0006_owner_policy.sql',import.meta.url),'utf8'));
 const db={prepare(q){const s=sql.prepare(q);return {bind(...a){return {async first(){return s.get(...a)||null},async all(){return {results:s.all(...a)}},async run(){return {meta:{changes:Number(s.run(...a).changes)}}}}}}}};
 const origin='https://rhmath.example',token='x'.repeat(48),now=1800000000000;
 const env={RUOSHUI_SHORT_LINKS:'1',SHORT_LINK_DB:db,SHORT_LINK_ADMIN_TOKEN:token,RUOSHUI_API_GATE:'1',SHORT_LINK_PASSWORD_LIMITER:{limit:async()=>({success:true})}};
@@ -148,7 +149,6 @@ assert.equal((await member(bSession,'create',{target,slug:'total-over'},now+8640
 assert.equal((await member(aSession,'list',undefined,now+604800000)).status,401);
 assert.equal(await revokeAccountSession(accountDb,'Bearer '+bSession.token,now+1),true);
 assert.equal((await member(bSession,'list',undefined,now+1)).status,401);
-accountSql.close();
 console.log('弱水短链接：真实账户会话、跨用户隔离、日统计与原子配额回归通过');
 
 const modToken='m'.repeat(48),modEnv={...env,RUOSHUI_SHORT_LINK_MODERATION:'1',SHORT_LINK_MODERATOR_TOKEN:modToken,SHORT_LINK_REPORT_LIMITER:{limit:async()=>({success:true})}};
@@ -188,3 +188,32 @@ assert.equal((await submitReport('account-b','phishing')).status,202);
 assert.equal((await (await moderate('reports')).json()).items[0].count,3);
 const audit=await (await moderate('audit')).json();assert.equal(audit.items.length,5);assert.ok(audit.items.some(x=>x.action==='link-block'));assert.ok(audit.items.some(x=>x.action==='domain-unblock'));assert.ok(audit.items.some(x=>x.action==='report-review'));
 console.log('弱水短链接：独立审核权限、举报限流、域名与链接封禁、审计回归通过');
+
+const policy=(action,extra={},slug='quota-tomorrow')=>moderate('owner-policy',{slug,action,...extra});
+assert.equal((await policy('read',{},'math')).status,404);
+assert.equal((await moderate('owner-policy',{slug:'quota-tomorrow',action:'read'},modEnv,token)).status,401);
+const defaultPolicy=await (await policy('read')).json();
+assert.deepEqual(defaultPolicy.policy,{blocked:false,dailyLimit:20,totalLimit:1000});
+assert.equal((await policy('update',{blocked:false,dailyLimit:201,totalLimit:1000})).status,400);
+assert.equal((await policy('update',{blocked:false,dailyLimit:10,totalLimit:5})).status,400);
+assert.equal((await policy('update',{blocked:false,dailyLimit:3,totalLimit:100,owner_id:b.id})).status,400);
+assert.equal((await policy('update',{blocked:false,dailyLimit:3,totalLimit:100})).status,200);
+const tomorrow=now+86400000;
+const quotaPolicyStats=await (await member(aSession,'stats',undefined,tomorrow)).json();
+assert.deepEqual(quotaPolicyStats.quota,{blocked:false,dailyLimit:3,totalLimit:100,dailyUsed:1,totalUsed:21});
+const policyBurst=await Promise.all(Array.from({length:4},(_,i)=>member(aSession,'create',{target,slug:'policy-'+i},tomorrow)));
+assert.equal(policyBurst.filter(r=>r.status===201).length,2);assert.equal(policyBurst.filter(r=>r.status===429).length,2);
+assert.equal((await policy('update',{blocked:true,dailyLimit:3,totalLimit:100})).status,200);
+assert.equal((await member(aSession,'create',{target,slug:'policy-blocked'},tomorrow)).status,403);
+assert.equal((await call('/s/quota-tomorrow','HEAD',undefined,false,modEnv,tomorrow)).status,404);
+assert.equal((await call('/s/quota-tomorrow','GET',undefined,false,modEnv,tomorrow)).status,404);
+assert.equal((await call('/s/account-b','HEAD',undefined,false,modEnv,tomorrow)).status,302);
+const policyList=await (await member(aSession,'list',undefined,tomorrow)).json();assert.ok(policyList.items.every(r=>r.owner_blocked===1));
+const policySummary=await (await member(aSession,'stats',undefined,tomorrow)).json();assert.equal(policySummary.summary.active,0);assert.equal(policySummary.quota.blocked,true);
+assert.equal((await member(aSession,'revoke',{slug:'quota-tomorrow'},tomorrow)).status,200);
+assert.equal((await policy('update',{blocked:false,dailyLimit:3,totalLimit:100})).status,200);
+assert.equal((await call('/s/quota-tomorrow','HEAD',undefined,false,modEnv,tomorrow)).status,404);
+const activeQuota=policyList.items.find(r=>r.slug.startsWith('quota-')&&r.slug!=='quota-tomorrow'&&r.revoked_at===null);assert.ok(activeQuota);assert.equal((await call('/s/'+activeQuota.slug,'HEAD',undefined,false,modEnv,tomorrow)).status,302);
+const policyAudit=await (await moderate('audit')).json();assert.equal(policyAudit.items.filter(x=>x.action==='owner-policy').length,3);
+accountSql.close();
+console.log('弱水短链接：账户封禁、动态额度、隔离与策略审计回归通过');
