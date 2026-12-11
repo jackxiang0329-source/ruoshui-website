@@ -70,3 +70,12 @@ const vision=createVisionProbe('ABC123',()=>canvas);assert.equal(canvas.width,32
 const tested=await runCapabilityChallenge(config,{kind:'vision',vision,request:async request=>{assert.equal(request.probeBudget,256);assert.equal(request.messages[1].content[1].image_url.url,vision.image);assert.ok(!JSON.stringify(request.messages).includes('ABC123'));request.onMetadata({model:'m'});return 'ABC123'}});
 assert.equal(tested.challengePassed,true);assert.equal(tested.identity,'match');
 console.log('出版与组卷复用模型挑战，四协议固定输出请求上限、标识不一致、无重试、取消及合成图片合同通过');
+
+for(const [protocol,endpoint,field,reply] of fixtures){
+ const r=await original.requestAiProject({protocol,endpoint,model:'m',key:'fixture',messages:[{role:'user',content:'plan'}],probeBudget:1024,fetcher:async(url,opts)=>{
+  const b=JSON.parse(opts.body);assert.equal(field==='generationConfig'?b[field].maxOutputTokens:b[field],1024);return new Response(JSON.stringify(reply('{"taskIds":[]}')));
+ }});
+ assert.equal(r,'{"taskIds":[]}');
+ assert.throws(()=>original.aiProtocolRequest({protocol,endpoint,model:'m',key:'fixture',messages:[{role:'user',content:'plan'}],probeBudget:1025}));
+}
+console.log('四协议规划请求1024输出Token上限合同通过');

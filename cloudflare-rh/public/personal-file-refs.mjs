@@ -9,7 +9,7 @@ export function initPersonalFileRefs(){
  function lock(){
   $('fileRefLoad').disabled=busy;
   for(const id of ['fileRefProject','fileRefSearch'])$(id).disabled=busy||!loaded;
-  for(const id of ['fileRefInput','fileRefRegister','fileRefOriginals','fileRefVerify','planGoal','planReply','planPrepare','planValidate'])$(id).disabled=busy||!project;
+  for(const id of ['fileRefInput','fileRefRegister','fileRefOriginals','fileRefVerify','planGoal','planReply','planPrepare','planValidate','planImportFile','planImport'])$(id).disabled=busy||!project;
   $('planExport').disabled=busy||!project||!proposal;
   $('planRun').disabled=busy||!project||!proposal;
   $('planRunFiles').disabled=busy||!project||!proposal;
@@ -20,7 +20,7 @@ export function initPersonalFileRefs(){
   $('planResumeFile').disabled=busy||!project;
   $('planResume').disabled=busy||!project;
  }
- function clearPlan(){proposal=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
+ function clearPlan(){proposal=null;$('planImportFile').value='';$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
  function clearSelections(){
   clearPlan();
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
@@ -112,6 +112,22 @@ export function initPersonalFileRefs(){
   proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
   $('planStatus').textContent='内容已修改，请重新核验。';lock();
  });
+ $('planImport').addEventListener('click',()=>run(async()=>{
+  const p=await freshProject(),file=$('planImportFile').files[0];
+  proposal=null;$('planPreview').textContent='';$('planRunFiles').value='';$('planReply').value='';
+  try{
+   if(!file||file.size<1||file.size>16000)throw Error('invalid plan file');
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+   const candidate=JSON.parse(raw);
+   const latest=await freshProject();
+   const ordered=validateProjectBatchProposal(latest,candidate);
+   proposal={schema:'rhmath-project-batch-plan/1',projectId:p.id,revision:p.revision,taskIds:ordered.map(t=>t.id)};
+   $('planReply').value=JSON.stringify({taskIds:proposal.taskIds});
+   $('planPreview').textContent=ordered.map((t,i)=>(i+1)+'. '+t.title).join('\n');
+   $('planStatus').textContent='已导入并核验同版本候选计划；未执行任何任务。请重新选择登记原件并明确确认。';
+  }catch{proposal=null;$('planStatus').textContent='计划导入失败：请检查格式、依赖和当前项目版本。'}
+  finally{$('planImportFile').value=''}
+ }));
  $('planExport').addEventListener('click',()=>run(async()=>{
   if(!proposal)return;
   const p=await freshProject();validateProjectBatchProposal(p,proposal);

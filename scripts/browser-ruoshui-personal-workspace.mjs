@@ -156,6 +156,21 @@ try{
  const planFile=await planDownload;
  assert.deepEqual(JSON.parse(await readFile(await planFile.path(),'utf8')),{schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks});
  await page.locator('#planGoal').fill('修改目标');assert.equal(await page.locator('#planExport').isDisabled(),true);
+ const importPlan=async candidate=>{
+  await page.locator('#planImportFile').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
+  await page.locator('#planImport').click();
+ };
+ const candidate={schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks};
+ for(const bad of [{...candidate,revision:3},{...candidate,projectId:'9'.repeat(32)},{...candidate,taskIds:[tasks[1]]},{...candidate,extra:'do not execute'}]){
+  await importPlan(bad);await waitText(page,'planStatus','计划导入失败');assert.equal(await page.locator('#planRun').isDisabled(),true);
+ }
+ await importPlan({...candidate,taskIds:[...tasks].reverse()});await waitText(page,'planStatus','已导入并核验同版本候选计划');
+ assert.equal(await page.locator('#planRun').isEnabled(),true);assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ assert.equal(await page.locator('#planReply').inputValue(),JSON.stringify({taskIds:tasks}));
+ await waitText(page,'fileRefSummary','版本 4');
+ await page.locator('#planGoal').fill('清除导入计划');assert.equal(await page.locator('#planRun').isDisabled(),true);
+ console.log('个人工作台候选计划导入：严格项目/版本/依赖/字段拒绝，正确计划只核验不执行');
+
  // Shared profile writes the exact existing key and never handles credentials or performs requests.
  await page.locator('#modelEndpoint').fill('https://api.example.com/v1/chat/completions?key=fixture-secret');
  await page.locator('#modelId').fill('test-model');
