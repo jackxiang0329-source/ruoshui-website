@@ -44,7 +44,7 @@ export async function shortLinks(request,env,now=Date.now()){
   if((origin&&origin!==u.origin)||(site&&!['same-origin','none'].includes(site)))return fail(403,'禁止跨站管理请求');
   if(!await authorized(request,env))return fail(401,'需要短链接专用管理员令牌');
   if(p==='/api/short-links/list'&&request.method==='GET'){
-   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links ORDER BY created_at DESC,slug LIMIT 200').all();
+   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at FROM short_links ORDER BY created_at DESC,slug LIMIT 200').bind().all();
    return json(200,{ok:true,items:rows.results||[],limit:200});
   }
   if(p==='/api/short-links/resolve'&&request.method==='POST'){
