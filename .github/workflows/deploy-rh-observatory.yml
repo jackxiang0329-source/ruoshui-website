@@ -12,6 +12,8 @@ on:
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/ruoshui-cloud-preflight.mjs'
+      - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
@@ -113,6 +115,13 @@ jobs:
             *) echo "::error::Cloudflare project lookup HTTP $code"; exit 1 ;;
           esac
           node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){console.error("Expected rhmath with production branch main; verify settings");process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev"){console.error("Exact requested hostname not assigned");process.exit(1)}'
+      - name: Verify short link activation and isolated bindings before production writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          SHORT_LINK_PRODUCTION_DATABASE_ID: ${{ vars.SHORT_LINK_PRODUCTION_DATABASE_ID }}
+          SHORT_LINK_PREVIEW_DATABASE_ID: ${{ vars.SHORT_LINK_PREVIEW_DATABASE_ID }}
+        run: node scripts/preflight-ruoshui-short-links-deploy.mjs
       - name: Verify and migrate explicitly bound production database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -148,6 +157,13 @@ jobs:
           cmp /tmp/ruoshui-brand.json dist-rh/ruoshui-brand.json
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/api/health -o /tmp/rhmath-health.json
           node -e 'const d=require("/tmp/rhmath-health.json");if(d.ok!==true||d.release!=="3.3.0")process.exit(1)'
+      - name: Verify deployed workspace and short link assets
+        run: |
+          set -euo pipefail
+          for file in personal-workspace.html personal-workspace.css personal-workspace.mjs personal-file-refs.mjs personal-model-profile.mjs ruoshui-tool-registry.mjs ruoshui-personal-core.mjs ruoshui-model-profile.mjs ruoshui-ai-endpoint.mjs toolbox/short-links.html toolbox/short-links-review.html short-link-challenge.html short-link-challenge.mjs; do
+            curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 45 "https://rhmath.pages.dev/$file" -o "$RUNNER_TEMP/ruoshui-asset-readback"
+            cmp "$RUNNER_TEMP/ruoshui-asset-readback" "dist-rh/$file"
+          done
       - name: Verify open math release and independent service
         env:
           ENABLE_OPEN_MATH_D1_MIGRATIONS: ${{ vars.ENABLE_OPEN_MATH_D1_MIGRATIONS }}

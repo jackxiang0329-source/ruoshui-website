@@ -1,6 +1,6 @@
 import {RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata,verifyShortLinkCloudConfig} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -77,3 +77,18 @@ await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete
 await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_WEB_RISK_KEY))),/Web Risk 密钥缺失/);
 await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(shortProject,true)),/D1 元数据身份不符/);
 console.log('短链 Cloudflare 只读预检：生产预览隔离、成员开放门禁、密钥不输出及数据库身份模拟断言通过');
+
+const disabledProject=edit(p=>{p.deployment_configs.preview.env_vars={};delete p.deployment_configs.preview.d1_databases.SHORT_LINK_DB;delete p.deployment_configs.production.d1_databases.SHORT_LINK_DB});
+const untouched=await verifyShortLinkDeploymentGate(disabledProject,{},()=>{throw Error('must not call')});
+eq(untouched.status,'disabled');eq(untouched.production,false);eq(untouched.preview,false);
+const activated=await verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock());
+eq(activated.status,'metadata-verified');eq(activated.preview,true);eq(activated.isolatedDatabases,true);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,{},shortMock()),/独立生产及预览/);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(disabledProject)),/元数据请求失败/);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(edit(p=>p.deployment_configs.preview.fail_open=true))),/故障放行/);
+for(const v of [{type:'secret_text',value:'1'},{type:'plain_text',value:'true'},null]){
+ assert.throws(()=>shortLinkActivation(edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINKS=v)),/开关无法核验/);
+}
+assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview)),/元数据不完整/);
+assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINKS)),/主开关未启用/);
+console.log('短链发布前开关与独立数据库门禁模拟通过；未访问远程配置');

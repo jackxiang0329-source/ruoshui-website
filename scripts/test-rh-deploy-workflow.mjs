@@ -46,6 +46,9 @@ export function verifyDeploymentWorkflow(source) {
   assert.match(auth, /d\.result\?\.subdomain!=="rhmath\.pages\.dev"/,
     '必须核对正式站点域名');
 
+  const shortGate=source.indexOf('- name: Verify short link activation and isolated bindings before production writes');
+  assert.ok(shortGate>authStart&&shortGate<migrationStart,'短链只读检查必须在生产写入之前');
+  assert.match(source.slice(shortGate,migrationStart),/run: node scripts\/preflight-ruoshui-short-links-deploy\.mjs/);
   const migration = source.slice(migrationStart, publishStart);
   assert.match(migration, /ENABLE_OPEN_MATH_D1_MIGRATIONS/,
     'D1 迁移必须显式启用');
@@ -92,6 +95,7 @@ function deploymentMutations(source){
   change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
   change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
   change('迁移顺序或重复项错误','cloudflare-rh/migrations/0003_open_math_verification.sql','cloudflare-rh/migrations/0002_open_math.sql'),
+  change('删除短链预检','run: node scripts/preflight-ruoshui-short-links-deploy.mjs','run: echo skipped'),
   change('发布前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n          npx --yes wrangler@4 pages deploy','echo stale\n          npx --yes wrangler@4 pages deploy')
  ];
 }
@@ -136,6 +140,8 @@ jobs:
             *) exit 1 ;;
           esac
           node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev")process.exit(1}'
+      - name: Verify short link activation and isolated bindings before production writes
+        run: node scripts/preflight-ruoshui-short-links-deploy.mjs
       - name: Verify and migrate explicitly bound production database
         run: |
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
@@ -164,12 +170,15 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('test -n "$CLOUDFLARE_API_TOKEN" || exit 1', 'echo token-check-removed')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;', '404) echo "::error::Missing project" ;;')));
   for(const [name,changed] of deploymentMutations(fixture))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
-  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 14 identity/order/gate negative cases');
+  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 15 identity/order/gate negative cases');
 } else {
   const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
   const source = await readFile(path, 'utf8');
   const result = verifyDeploymentWorkflow(source);
   for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
+  assert.match(source,/Verify deployed workspace and short link assets/);
+  for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html'])assert.ok(source.includes(file),file);
+  assert.ok(source.includes('cmp "$RUNNER_TEMP/ruoshui-asset-readback" "dist-rh/$file"'));
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  short-link-browser:\s*\n\s+uses: \.\/\.github\/workflows\/ruoshui-short-links-browser\.yml$/m);
@@ -212,5 +221,5 @@ jobs:
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
   for(const name of ['Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Restore actual independent publication ZIPs in main site','Verify original Elegant publication fixtures in browser'])assert.ok(staged.includes('- name: '+name),name);
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
-  console.log('RHMath deployment workflow contract passed on actual file; 14 identity/order/gate mutations rejected.');
+  console.log('RHMath deployment workflow contract passed on actual file; 15 identity/order/gate mutations rejected.');
 }

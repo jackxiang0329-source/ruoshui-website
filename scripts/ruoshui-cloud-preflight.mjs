@@ -110,6 +110,7 @@ export async function verifyShortLinkCloudConfig({account,token,productionDataba
   const secret=key=>vars[key]?.type==='secret_text';
   const flag=key=>vars[key]?.type==='plain_text'&&vars[key].value==='1';
   const enabled=flag('RUOSHUI_SHORT_LINKS'),members=flag('RUOSHUI_SHORT_LINK_MEMBERS'),moderation=flag('RUOSHUI_SHORT_LINK_MODERATION'),challenge=flag('RUOSHUI_SHORT_LINK_TURNSTILE'),reputation=flag('RUOSHUI_SHORT_LINK_REPUTATION');
+  if(enabled&&conf.fail_open===true)throw Error(name+' 短链禁止故障放行');
   if(enabled&&(!flag('RUOSHUI_API_GATE')||!secret('SHORT_LINK_ADMIN_TOKEN')))throw Error(name+' 短链管理安全配置缺失');
   if(members&&(!enabled||!moderation||!challenge||!reputation||!flag('RUOSHUI_ACCOUNT_SESSION_API')||!bindings.ACCOUNT_DB?.id))throw Error(name+' 成员开放门禁未满足');
   if(moderation&&!secret('SHORT_LINK_MODERATOR_TOKEN'))throw Error(name+' 审核密钥缺失');
@@ -122,4 +123,45 @@ export async function verifyShortLinkCloudConfig({account,token,productionDataba
   if(metadata.uuid?.toLowerCase()!==id.toLowerCase())throw Error('短链 D1 元数据身份不符');
  }
  return {ok:true,projectVerified:true,isolatedDatabases:true,...summaries,scope:'仅配置元数据；未执行迁移，未验证密钥有效性、真实限流、数据库内容或运行时服务'};
+}
+
+// The deployment may ship dormant routes without enabling the service.
+// Inspect both environments, not only production; reject unknown switch values.
+export function shortLinkActivation(project){
+ if(project?.name!=='rhmath'||project?.production_branch!=='main'||project?.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ const flags=['RUOSHUI_SHORT_LINKS','RUOSHUI_SHORT_LINK_MEMBERS','RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION'];
+ const active={};
+ for(const name of ['production','preview']){
+  const conf=project.deployment_configs?.[name];
+  if(!object(conf)||!map(conf.env_vars))throw Error(name+' 配置元数据不完整');
+  const vars=conf.env_vars||{};
+  const enabled=flags.map(key=>{
+   const v=vars[key];
+   if(v===undefined)return false;
+   if(v?.type!=='plain_text'||!['0','1'].includes(v.value))throw Error(name+' 短链开关无法核验');
+   return v.value==='1';
+  });
+  if(enabled.slice(1).some(Boolean)&&!enabled[0])throw Error(name+' 短链主开关未启用');
+  active[name]=enabled.some(Boolean);
+ }
+ return active;
+}
+export async function verifyShortLinkDeploymentGate(project,input,fetcher=fetch){
+ const initial=shortLinkActivation(project);
+ if(!initial.production&&!initial.preview)return {status:'disabled',...initial,scope:'仅配置元数据；未启用短链，不执行迁移'};
+ // Verify a fresh project read and explicit database IDs via the existing GET-only contract.
+ let checked=false;
+ const result=await verifyShortLinkCloudConfig(input,async(url,opts)=>{
+  const response=await fetcher(url,opts);
+  if(url.endsWith('/pages/projects/rhmath')&&response.ok){
+   const data=await response.json();
+   const current=shortLinkActivation(data.result);
+   if(current.production!==initial.production||current.preview!==initial.preview)throw Error('短链开关在预检期间发生变化');
+   checked=true;
+   return {ok:true,json:async()=>data};
+  }
+  return response;
+ });
+ if(!checked)throw Error('未重新核验短链配置');
+ return {status:'metadata-verified',...initial,isolatedDatabases:result.isolatedDatabases,scope:result.scope};
 }
