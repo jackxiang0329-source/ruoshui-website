@@ -35,6 +35,15 @@ class AnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             directory_view(self.db,self.root,"../other")
 
+    def test_prefix_boundary_and_literal_wildcards(self):
+        for name,n in (("alpha",2),("alpha2",7),("100%_资料",3),("100ab资料",9)):
+            d=self.root/name
+            d.mkdir()
+            (d/"x").write_bytes(b"x"*n)
+        scan(self.db,self.root,self.path)
+        self.assertEqual(directory_view(self.db,self.root,"alpha")["logical_bytes"],2)
+        self.assertEqual(directory_view(self.db,self.root,"100%_资料")["logical_bytes"],3)
+
     def test_retention_preview_only(self):
         a=scan(self.db,self.root,self.path)
         with self.db:
