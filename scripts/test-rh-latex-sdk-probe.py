@@ -1,8 +1,7 @@
-import re
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
-import hashlib, json, os, pathlib, subprocess, tempfile, threading
+import hashlib, json, os, pathlib, re, subprocess, tempfile, threading
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -99,7 +98,7 @@ try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
-        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
+        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-local-absolute","xe-primitive-ttf-local-absolute")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             # Controlled CI transport, not passive observation: verify the exact
@@ -174,8 +173,9 @@ try:
                                  "match" if values[0]==expected else "mismatch")
                         result[key]={"status":state,"observed":values,"expected":expected}
                     return result
-                if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local"):
-                    is_ttf=fixture.endswith("ttf-local")
+                if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-local-absolute","xe-primitive-ttf-local-absolute"):
+                    absolute=fixture.endswith("-absolute")
+                    is_ttf="ttf-local" in fixture
                     name="rhmath-probe-native.ttf" if is_ttf else "rhmath-probe-native.otf"
                     marker="RHMathPrimitiveTTF" if is_ttf else "RHMathPrimitiveOTF"
                     font_path="/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf" if is_ttf else subprocess.check_output(["kpsewhich","lmroman10-regular.otf"],text=True,timeout=15).strip()
@@ -188,7 +188,12 @@ try:
                     with tempfile.TemporaryDirectory() as tmp:
                         work=pathlib.Path(tmp)
                         (work/name).write_bytes(raw)
-                        (work/"main.tex").write_text(source,encoding="utf-8")
+                        native_source=source
+                        if absolute:
+                            # Same bytes and path mode, different host root. Do not create /font on the runner.
+                            native_source=source.replace("/"+name,(work/name).as_posix())
+                            assert native_source!=source
+                        (work/"main.tex").write_text(native_source,encoding="utf-8")
                         subprocess.run(["xelatex","-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],cwd=work,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
                         native_pdf=(work/"main.pdf").read_bytes()
                         assert native_pdf.startswith(b"%PDF-") and native_pdf.rstrip().endswith(b"%%EOF")
@@ -208,6 +213,9 @@ try:
                 if native_control:
                     r["nativeControl"]=native_control
                     r["nativeControl"]["texReadback"]=native_readback
+                    r["nativeControl"]["pathMode"]="absolute-native-temp-root" if absolute else "relative-identical-source"
+                    r["browserFontPath"]="/"+name if absolute else "./"+name
+                    r["browserFileVisibility"]={stage:bool(re.search(r"(?m)^RHMATH-PROBE:"+stage+r"\s*$",r.get("log",""))) for stage in ("before-file-open","file-open-missing","file-open-visible","after-file-open")}
                     r["browserTexReadback"]=font_readback(r.get("log",""),native_control["fontBytes"],fixture_md5)
                     r["texReadbackScope"]="Fixed local font read by ordinary XeTeX file primitives before native font load; not font-library byte or SHA256 attestation."
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"

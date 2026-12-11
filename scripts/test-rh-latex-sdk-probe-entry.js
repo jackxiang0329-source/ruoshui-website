@@ -18,14 +18,20 @@ cases['xe-primitive-otf-eager']={...otf,lazy:false};
 cases['xe-primitive-otf-absolute']={...otf,source:otf.source.replace('lmroman10-regular.otf','/texlive/texmf-dist/fonts/opentype/public/lm/lmroman10-regular.otf')};
 cases['xe-primitive-otf-local']={...otf,source:otf.source.replace('lmroman10-regular.otf','./rhmath-probe-native.otf'),localFont:'rhmath-probe-native.otf',lazy:false};
 cases['xe-primitive-ttf-local']={...cases['xe-primitive-ttf-local'],localFont:'rhmath-probe-native.ttf',lazy:false};
+// Test a second addressing mode with the exact same fixture bytes. /main.tex
+// is the SDK's reported main path; root visibility is tested, never assumed.
+for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local']){
+ const c=cases[id],path='/'+c.localFont;
+ cases[id+'-absolute']={...c,source:c.source.replace('./'+c.localFont,path),localPath:path};
+}
 // Diagnostic only: ordinary TeX input visibility is independent of the native
 // font loader. Opening a file does not establish its full bytes or explain
 // failures inside FreeType, fontconfig, HarfBuzz or the WASM filesystem.
-for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local']){
- const c=cases[id];
+for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local','xe-primitive-otf-local-absolute','xe-primitive-ttf-local-absolute']){
+ const c=cases[id],path=c.localPath||'./'+c.localFont;
  const prefix=[
   '\\immediate\\write16{RHMATH-PROBE:before-file-open}',
-  '\\openin1=./'+c.localFont,
+  '\\openin1='+path,
   '\\ifeof1',
   '\\immediate\\write16{RHMATH-PROBE:file-open-missing}',
   '\\else',
@@ -34,12 +40,12 @@ for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local']){
   '\\closein1',
   '\\immediate\\write16{RHMATH-PROBE:after-file-open}',
   '\\ifdefined\\filesize',
-  '\\immediate\\write16{RHMATH-PROBE:file-size=\\filesize{./'+c.localFont+'}}',
+  '\\immediate\\write16{RHMATH-PROBE:file-size=\\filesize{'+path+'}}',
   '\\else',
   '\\immediate\\write16{RHMATH-PROBE:file-size=unsupported}',
   '\\fi',
   '\\ifdefined\\mdfivesum',
-  '\\immediate\\write16{RHMATH-PROBE:file-md5=\\mdfivesum file {./'+c.localFont+'}}',
+  '\\immediate\\write16{RHMATH-PROBE:file-md5=\\mdfivesum file {'+path+'}}',
   '\\else',
   '\\immediate\\write16{RHMATH-PROBE:file-md5=unsupported}',
   '\\fi'
