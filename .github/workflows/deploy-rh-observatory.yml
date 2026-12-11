@@ -160,8 +160,9 @@ jobs:
       - name: Verify deployed workspace and short link assets
         run: |
           set -euo pipefail
-          for file in personal-workspace.html personal-workspace.css personal-workspace.mjs personal-file-refs.mjs personal-model-profile.mjs ruoshui-tool-registry.mjs ruoshui-personal-core.mjs ruoshui-model-profile.mjs ruoshui-ai-endpoint.mjs toolbox/short-links.html toolbox/short-links-review.html short-link-challenge.html short-link-challenge.mjs; do
-            curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 45 "https://rhmath.pages.dev/$file" -o "$RUNNER_TEMP/ruoshui-asset-readback"
+          for file in personal-workspace.html personal-workspace.css personal-workspace.mjs personal-file-refs.mjs personal-model-profile.mjs ruoshui-tool-registry.mjs ruoshui-personal-core.mjs ruoshui-model-profile.mjs ruoshui-ai-endpoint.mjs toolbox/short-links.html toolbox/short-links.js toolbox/short-links-core.mjs toolbox/short-links-qr.mjs toolbox/short-links-challenge.mjs toolbox/vendor/qrcode-generator.mjs toolbox/short-links-review.html toolbox/short-links-review.mjs short-link-challenge.html short-link-challenge.mjs; do
+            final=$(curl --fail --silent --show-error --location --max-redirs 2 --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors --max-time 45 -w '%{url_effective}' "https://rhmath.pages.dev/$file" -o "$RUNNER_TEMP/ruoshui-asset-readback")
+            test "$final" = "https://rhmath.pages.dev/$file" || { [[ "$file" == *.html ]] && test "$final" = "https://rhmath.pages.dev/${file%.html}"; }
             cmp "$RUNNER_TEMP/ruoshui-asset-readback" "dist-rh/$file"
           done
       - name: Verify open math release and independent service
