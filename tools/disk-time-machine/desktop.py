@@ -9,6 +9,7 @@ from disk_time_machine import open_db, scan, recent, compare, classify, PERIODS,
 from storage_metrics import add_protected
 from risk_catalog import explain
 from analysis_views import directory_view, growth_alert, retention_preview
+from treemap import rectangles
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
@@ -39,6 +40,7 @@ class App:
         self.view_folder="."
         self.view_root=None
         self.directory_rows={}
+        self.map_entries=[]
         self.detailed=tk.BooleanVar(value=False)
         frame=ttk.Frame(window,padding=16)
         frame.pack(fill="both",expand=True)
@@ -64,6 +66,7 @@ class App:
         secondary.pack(fill="x",pady=(0,8))
         for title,callback in (("目录分析",lambda:self.run("directory")),
                                ("返回上级",self.parent_directory),
+                               ("容量矩形图",self.show_treemap),
                                ("空间增长提醒",lambda:self.run("alert")),
                                ("历史保留预览",lambda:self.run("retention"))):
             b=ttk.Button(secondary,text=title,command=callback)
@@ -160,6 +163,7 @@ class App:
         self.table.delete(*self.table.get_children())
         self.row_details.clear()
         self.directory_rows.clear()
+        self.map_entries=[]
         self.view_root=None
         self.details.set("选择一行查看风险解释。")
         status=STATUS.get(result.get("status"),result.get("status","完成"))
@@ -167,6 +171,9 @@ class App:
             self.view_root=root
             self.view_folder=result.get("folder",".")
             self.message.set(status+"。 "+self.view_folder+"： "+format_bytes(result.get("logical_bytes"))+"；双击目录继续查看。")
+            self.map_entries=list(result.get("entries",[]))
+            if result.get("other_bytes"):
+                self.map_entries.append(dict(name="其他条目",logical_bytes=result["other_bytes"],kind="other"))
             for e in result.get("entries",[]):
                 key=self.table.insert("","end",values=(e["name"],format_bytes(e["logical_bytes"]),"目录" if e["kind"]=="directory" else "文件",f"{e['files']} 个文件"))
                 self.directory_rows[key]=e
@@ -228,6 +235,30 @@ class App:
     def parent_directory(self):
         if self.view_root==self.root.get().strip():
             self.run("directory",str(Path(self.view_folder).parent))
+
+    def show_treemap(self):
+        if self.busy or self.view_root!=self.root.get().strip() or not self.map_entries:
+            self.message.set("请先打开目录分析，再查看矩形图。")
+            return
+        entries=list(self.map_entries)
+        popup=tk.Toplevel(self.window)
+        popup.title("目录容量矩形图 · 逻辑长度")
+        popup.geometry("840x540")
+        info=tk.StringVar(value="面积表示逻辑长度，不代表可清理空间；点击矩形查看明细。")
+        ttk.Label(popup,textvariable=info,wraplength=800).pack(fill="x",padx=8,pady=8)
+        canvas=tk.Canvas(popup,bg="#ffffff",highlightthickness=0)
+        canvas.pack(fill="both",expand=True)
+        def draw(event=None):
+            canvas.delete("all")
+            for e in rectangles(entries,canvas.winfo_width(),canvas.winfo_height()):
+                x,y,w,h=(e[k] for k in ("x","y","w","h"))
+                color={"directory":"#5084c1","file":"#468e78","other":"#888888"}.get(e["kind"],"#888888")
+                tag="r"+str(len(canvas.find_all()))
+                canvas.create_rectangle(x,y,x+w,y+h,fill=color,outline="white",tags=(tag,))
+                if w>90 and h>42:
+                    canvas.create_text(x+6,y+6,anchor="nw",text=e["name"][:24]+"\n"+format_bytes(e["logical_bytes"]),fill="white",width=max(1,w-12),tags=(tag,))
+                canvas.tag_bind(tag,"<Button-1>",lambda event,item=e:info.set(item["name"]+" · "+format_bytes(item["logical_bytes"])))
+        canvas.bind("<Configure>",draw)
 
     def show_trend(self,points):
         if not points:
