@@ -22,6 +22,13 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/personal-workspace*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -72,6 +79,13 @@ on:
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/personal-workspace*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -110,6 +124,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  personal-workspace-browser:
+    uses: ./.github/workflows/ruoshui-personal-workspace-browser.yml
   preflight:
     name: preflight / ${{ matrix.check }}
     runs-on: ubuntu-24.04
