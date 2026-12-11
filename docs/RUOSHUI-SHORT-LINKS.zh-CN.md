@@ -26,3 +26,12 @@
 - CSV 本地读取，UTF-8、64 KiB 上限、最多 20 条、32 列，支持引号与逗号；多列须含 URL/target/原始网址/原始链接/长链接之一。导入只填充文本列表，不自动请求服务器。批次内使用 URL 规范化去重，不声称跨批次或全库去重。
 - 已失效短链的 POST 返回 404；仍有效无密码短链的 POST 返回 405，回归覆盖两种行为。
 - 新增原子日聚合、跨日访问、CSV 格式和去重测试。部署前需确认数据库迁移及真实 Cloudflare D1 触发器、浏览器验证与限流。二维码生成、账号隔离、举报及信誉检测仍待开发。
+
+## V0.5 本地二维码
+- 本地复用 Kazuhiko Arase 的 MIT qrcode-generator（上游 JS package 2.0.4；源码 Git blob `444522524987df3a4e37c2a5150dc5c8a052bd44`，许可证 blob `150770c0fc2994865ccdbef6662735cc083e780d`），原样保留许可。上游 https://github.com/kazuhikoarase/qrcode-generator 。不依赖第三方 CDN 或二维码服务。
+- 仅编码当前 HTTPS 站点短链或其后缀，不请求目标、不检查是否存在，不编码访问密码。支持 M/Q/H、黑色/深绿/深蓝、4/8/12/16 像素倍率，固定四模块白色静区，不支持可能破坏识别的任意颜色、遮盖或 Logo。
+- PNG 使用 Canvas 整像素绘制，SVG 使用固定矩阵路径，均可本地下载。专项回归覆盖定位图案、静区、地址校验与模拟 Canvas；真实浏览器、独立二维码解码与手机扫码须另验。
+- V0.4 GitHub Actions 短链专项、site、security-core、syntax、desktop、research 已通过；全站 publication-core 仍失败。V0.5 必须等待对应提交的 CI 结果，未发布生产。
+
+## 后续账户隔离门禁
+现有账户服务使用 __Host-ruoshui-session 的 HttpOnly/Secure/SameSite=Strict 会话及 ACCOUNT_DB 的 authenticateAccount 验证。下一阶段应建立明确的短链 owner 字段、默认关闭成员创建、同源授权和独立成员限额；禁止从客户端提交 owner 或角色，旧管理员短链保持隔离，列表、还原、停用、统计、导出均须按所有者授权。跨账户访问、退出、过期会话、并发配额、旧数据迁移及真实 D1 均须回归验证后方可开放。此处仅为后续实施边界，尚未接通成员账户。
