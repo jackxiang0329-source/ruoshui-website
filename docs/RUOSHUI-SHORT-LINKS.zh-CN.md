@@ -56,3 +56,11 @@
 - 封禁账户同时拒绝新建短链与其已有短链跳转；该用户仍可登录、读取个人历史、还原及停用自己的短链。解封不会解除独立链接封禁、域名封禁、停用、过期及次数耗尽。额度和封禁检查在 INSERT 单语句内再次执行；跳转计数语句同样复查账户封禁。
 - 账户统计接口返回个人当前实际额度及用量，前端展示对应值；审核页先读取策略后方可保存。新增并发动态额度、封禁、恢复、个人数据隔离及策略审计测试。
 - Turnstile、外部信誉查询及真实 D1/浏览器验证未完成，不将人工域名规则称为实时信誉检测。当前成员模式仍默认关闭；生产上线受全站 CI 门禁及环境绑定阻塞。
+
+## V0.9 Turnstile 人机验证
+- `RUOSHUI_SHORT_LINK_TURNSTILE=1` 时，成员创建与公开举报必须提交对应用途的一次性验证令牌；默认关闭。需分别配置生产和预览的 `SHORT_LINK_TURNSTILE_SITE_KEY`（公开站点密钥）及 `SHORT_LINK_TURNSTILE_SECRET`（Worker Secret）。配置异常返回 503，不自动跳过验证。旧管理员创建、账户读取、审核与公开跳转仍沿用原安全边界。
+- 服务端仅向 Cloudflare 固定 Siteverify HTTPS 地址发送密钥及验证令牌，检查 success、准确 hostname、short_create/short_report action，禁止 HTTP 重定向并设置 5 秒超时。不发送目标 URL、账户标识或密码。供应商令牌重复/过期拒绝由 Siteverify 执行，尚无额外全局重放数据库。
+- 独立 /short-link-challenge.html 页面使用局部 CSP 允许 challenges.cloudflare.com 脚本与框架；不放宽整个工具箱。验证窗口使用 noopener/noreferrer 和随机 128 位同源 BroadcastChannel，避免 opener DOM 访问；令牌仅驻留内存、客户端最多保留 4 分钟、提交一次后清除。无浏览器通信能力、弹窗被阻止或验证失败时不得创建受保护请求。
+- 启用验证时普通用户批量生成暂需逐条验证；管理员批量不变。浏览器真实弹窗、移动端兼容性及生产验证密钥尚待验收。专项测试通过模拟 Siteverify 覆盖配置、用途、域名、失败与创建/举报接入，不声称真实 Cloudflare 请求已通过。
+- V0.8 站点专项、短链账户策略和举报审核回归已通过。PR 已恢复 mergeable=true，但 publication-core 三项失败仍阻塞全站发布。V0.9 CI、真实 D1、浏览器、第三方实时恶意网址信誉检测均待完成；成员功能和人机验证开关未在生产开启。
+- Cloudflare 官方参考：https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ 与 https://developers.cloudflare.com/turnstile/reference/content-security-policy/ 。
