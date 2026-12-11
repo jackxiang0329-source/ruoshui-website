@@ -48,6 +48,22 @@ try{
  const personal=origin+'/personal-workspace.html';
  const waitText=(p,id,t)=>p.waitForFunction(([id,t])=>document.getElementById(id)?.textContent.includes(t),[id,t]);
  const readState=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
+ // Wait for the specific asynchronous dialog and its handler to finish.
+ // A click alone does not await the IndexedDB lookup preceding confirm().
+ async function confirmClick(p,selector,accept,expected){
+  let listener,timer;
+  const handled=new Promise((resolve,reject)=>{
+   listener=async dialog=>{
+    try{assert.equal(dialog.type(),'confirm');assert.ok(dialog.message().includes(expected),dialog.message());await (accept?dialog.accept():dialog.dismiss());resolve()}
+    catch(e){try{await dialog.dismiss()}catch{}reject(e)}
+   };
+   p.once('dialog',listener);
+   timer=setTimeout(()=>reject(Error('Expected confirm did not appear: '+expected)),10000);
+  });
+  try{await Promise.all([handled,p.locator(selector).click()]);await p.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled)}
+  finally{clearTimeout(timer);p.off('dialog',listener)}
+ }
+
  await page.goto(origin+'/');
  await page.locator('#rhUnifiedQuery').fill('ＰＤＦ 合并');
  await page.locator('#rhUnifiedResults a[href="/toolbox/?tool=pdf-merge"]').waitFor();
@@ -184,15 +200,17 @@ try{
  const originals=inputs.map((input,i)=>({name:names[i],mimeType:'application/json',buffer:Buffer.from(JSON.stringify(input))}));
  // Missing original must reject the whole preflight, without starting a task.
  await page.locator('#planRunFiles').setInputFiles(originals.slice(0,2));
- page.once('dialog',d=>d.accept());await page.locator('#planRun').click();await waitText(page,'planRunStatus','执行未完成');
+ await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','执行未完成');
  await waitText(page,'fileRefSummary','版本 6');
  assert.equal(await page.locator('#planResultExport').isDisabled(),true);
  await prepareExecution();
  await page.locator('#planRunFiles').setInputFiles(originals);
- page.once('dialog',d=>d.dismiss());await page.locator('#planRun').click();await waitText(page,'fileRefSummary','版本 6');
- page.once('dialog',d=>d.accept());await page.locator('#planRun').click();await waitText(page,'planRunStatus','已提交 3/3 项');
+ await confirmClick(page,'#planRun',false,'明确执行 3 项');await waitText(page,'fileRefSummary','版本 6');
+ assert.equal(await page.locator('#planRun').isEnabled(),true);
+ assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','已提交 3/3 项');
  await waitText(page,'fileRefSummary','版本 9');
- const resultDownload=page.waitForEvent('download');page.once('dialog',d=>d.accept());await page.locator('#planResultExport').click();
+ const resultDownload=page.waitForEvent('download');await confirmClick(page,'#planResultExport',true,'下载本机结果包');
  const bundle=JSON.parse(await readFile(await (await resultDownload).path(),'utf8'));
  assert.equal(bundle.schema,'rhmath-project-batch-result/1');assert.equal(bundle.failure,null);assert.equal(bundle.revision,9);
  assert.deepEqual(bundle.records.map(x=>x.id),executionTasks);
