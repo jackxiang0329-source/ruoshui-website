@@ -5,6 +5,7 @@ import struct
 from pathlib import PureWindowsPath
 from ntfs_journal import volume, normalize_drive, parse_records
 from windows_metadata import metadata, verify_candidates, verify_ids
+from mft_recovery import recover_paths
 
 ENUM=0x000900b3
 REQUEST=struct.Struct("<Qqq")
@@ -92,7 +93,7 @@ def candidate_paths(records,drive,root_id,verified_root=False):
             paths[fid]=str(p)
     return paths
 
-def probe(drive,max_batches=64,verify_limit=0,id_verify_limit=0):
+def probe(drive,max_batches=64,verify_limit=0,id_verify_limit=0,recover_limit=0):
     try:
         drive=normalize_drive(drive)
         with volume(drive) as (ioctl,serial):
@@ -104,6 +105,9 @@ def probe(drive,max_batches=64,verify_limit=0,id_verify_limit=0):
             return {"status":"volume_changed","note":"卷根身份验证失败；不进行路径核验。"}
         root_id=root_meta["file_id"]
         paths=candidate_paths(records,drive,root_id,verified_root=True)
+        recovery=recover_paths(records,paths,drive,serial,limit=recover_limit) if recover_limit else None
+        if recovery:
+            paths.update(recovery.pop("paths"))
         files={r["file_id"] for r in records if not r["attributes"]&DIRECTORY}
         sample=verify_candidates({k:v for k,v in paths.items() if k in files},serial,limit=verify_limit) if verify_limit else None
         id_sample=verify_ids(records,drive,serial,limit=id_verify_limit) if id_verify_limit else None
@@ -114,7 +118,7 @@ def probe(drive,max_batches=64,verify_limit=0,id_verify_limit=0):
                          candidate_file_count=sum(k in files for k in paths))
         return dict(result,volume_serial=serial,record_count=len(records),verified_sample=sample,
                     candidate_count=len(paths),unmapped_count=len(ids)-len(paths),mapping_diagnostics=diagnostics,
-                    verified_id_sample=id_sample,
+                    verified_id_sample=id_sample,recovery=recovery,
                     note="仅枚举记录和候选路径，不提供文件大小，不保证完整硬链接路径；没有写入快照。")
     except (OSError,ValueError) as exc:
         return {"status":"unavailable","error":str(exc),"note":"不自动提权；普通扫描仍可使用。"}
@@ -125,5 +129,6 @@ if __name__=="__main__":
     p.add_argument("--max-batches",type=int,default=64)
     p.add_argument("--verify-limit",type=int,default=0)
     p.add_argument("--id-verify-limit",type=int,default=0)
+    p.add_argument("--recover-limit",type=int,default=0)
     a=p.parse_args()
-    print(json.dumps(probe(a.drive,a.max_batches,a.verify_limit,a.id_verify_limit),ensure_ascii=False,indent=2))
+    print(json.dumps(probe(a.drive,a.max_batches,a.verify_limit,a.id_verify_limit,a.recover_limit),ensure_ascii=False,indent=2))
