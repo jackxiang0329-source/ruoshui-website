@@ -52,6 +52,22 @@ class MftTests(unittest.TestCase):
         self.assertEqual(candidate_paths(r,"C:",5),{"5":"C:\\"})
         self.assertEqual(candidate_paths(r,"C:",999),{})
 
+class VerifiedRootTests(unittest.TestCase):
+    def test_missing_root_only_with_verified_anchor(self):
+        records=[record(6,5,"project",16),record(7,6,"paper.tex"),record(8,5,"root.bin"),record(9,99,"orphan")]
+        self.assertEqual(candidate_paths(records,"C:",5),{})
+        self.assertEqual(candidate_paths(records,"C:",5,verified_root=True),{"6":r"C:\project","7":r"C:\project\paper.tex","8":r"C:\root.bin"})
+
+    def test_conflicting_root_rejected(self):
+        for attrs in (32,0x410):
+            records=[record(5,5,".",attrs),record(6,5,"file")]
+            self.assertEqual(candidate_paths(records,"C:",5,verified_root=True),{})
+
+    def test_full_identity_required(self):
+        root=(1<<48)+5
+        records=[record(6,5,"wrong"),record(7,root,"right")]
+        self.assertEqual(candidate_paths(records,"C:",root,verified_root=True),{"7":r"C:\right"})
+
 class ExpandedCatalogTests(unittest.TestCase):
     def test_rule_count_and_priority(self):
         from risk_catalog import RULES,explain
