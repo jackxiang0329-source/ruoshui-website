@@ -182,7 +182,7 @@ class App:
             elif mode in ("mft","usn"):
                 from ntfs_journal import normalize_drive
                 drive=normalize_drive(root)
-                result=probe(drive,verify_limit=1000 if detailed else 0) if mode=="mft" else poll(db,drive)
+                result=probe(drive,verify_limit=256 if detailed else 0,id_verify_limit=256 if detailed else 0,recover_limit=64 if detailed else 0) if mode=="mft" else poll(db,drive)
             elif mode=="daily":
                 result=daily(db,root,self.db_path.resolve())
             elif mode=="scheduled-report":
@@ -280,7 +280,19 @@ class App:
                 s=result.get("scan",{})
                 self.message.set("按日快照："+status+"；文件数 "+str(s.get("files","—"))+"；"+result.get("note",""))
             sample=result.get("verified_sample")
-            self.details.set(("核验文件："+str(sample["verified"])+"；分配长度样本："+format_bytes(sample["allocation_bytes"])+"；"+sample["note"]) if sample else result.get("error") or result.get("note",""))
+            by_id=result.get("verified_id_sample")
+            recovery=result.get("recovery")
+            details=[]
+            if sample:
+                details.append(f"路径核验 {sample['verified']}/{sample['attempted']}，分配长度样本 "+format_bytes(sample["allocation_bytes"]))
+            if by_id:
+                details.append(f"引用核验 {by_id['verified']}/{by_id['attempted']}，分配长度样本 "+format_bytes(by_id["allocation_bytes"]))
+            if recovery:
+                details.append(f"缺失路径恢复 {recovery['recovered']}/{recovery['attempted']}")
+            if details:
+                self.details.set("；".join(details)+"。两类样本可能重叠，不可相加，不代表整盘或可释放容量。")
+            else:
+                self.details.set(result.get("error") or result.get("note",""))
             return
         if mode=="review":
             self.message.set("只读安全复核完成；没有修改或删除任何文件。")
