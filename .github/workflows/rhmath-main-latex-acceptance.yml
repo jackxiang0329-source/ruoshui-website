@@ -78,6 +78,7 @@ on:
       - 'ruoshui/integration-disk-latex-recovery-20261211'
       - 'ruoshui/integration-workspace-short-links-20261211'
       - 'ruoshui/integration-capacity-evidence-20261211'
+      - 'ruoshui/integration-native-publication-isolation-20261211'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
@@ -302,22 +303,59 @@ jobs:
       - name: Independent engine and lifecycle probes (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
-      - name: Independent direct SDK font and engine differential (no production credentials)
+      - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
+  sdk-font-differential:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Stage only the main-site LaTeX compiler
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: node scripts/build-rh-latex.mjs dist-rh-latex
+      - name: Install independent SDK and native font differential dependencies
+        id: sdk_dependencies
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-dejavu-core poppler-utils
+          xelatex --version
+          test -s "$(kpsewhich lmroman10-regular.otf)"
+          test -s /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf
+          python3 -m venv /tmp/rhmath-latex-e2e
+          /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
+          /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Independent direct SDK font and engine differential (no production credentials)
+        if: ${{ !cancelled() && steps.sdk_dependencies.outcome == 'success' }}
         run: |
           node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
           /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-sdk-probe.py
       - name: Preserve direct SDK diagnostic evidence
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk_dependencies.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: rhmath-sdk-font-differential
           path: ${{ runner.temp }}/rhmath-sdk-probe.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
-      - name: Real browser PDF and project acceptance (no production credentials)
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
   native-publication:
     # Even if the browser's unrelated engine probes fail, verify its actual exported
     # fixtures in independent runners. Missing artifacts must fail, never skip.

@@ -183,7 +183,7 @@ jobs:
   assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
   // Native client jobs are isolated from browser engine errors and use the exact browser fixture.
   const native=acceptance.slice(acceptance.indexOf('  native-publication:\n'),acceptance.indexOf('  full-site:\n'));
-  const browser=acceptance.slice(acceptance.indexOf('  browser:\n'),acceptance.indexOf('  native-publication:\n'));
+  const browser=acceptance.slice(acceptance.indexOf('  browser:\n'),acceptance.indexOf('  sdk-font-differential:\n'));
   assert.match(browser,/id: shared_project/);
   assert.match(browser,/steps\.shared_project\.outcome == 'success'/);
   assert.match(browser,/uses: actions\/upload-artifact@v4[\s\S]*?name: rhmath-project-publication-fixture[\s\S]*?if-no-files-found: error/);
@@ -198,6 +198,15 @@ jobs:
   assert.match(native,/DPkg::Lock::Timeout=180/);
   assert.match(native,/if: matrix\.target == 'office'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-office-native\.py/);
   assert.match(native,/if: matrix\.target == 'xelatex'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-tex-native\.py/);
+  const sdk=acceptance.slice(acceptance.indexOf('  sdk-font-differential:\n'),acceptance.indexOf('  native-publication:\n'));
+  assert.match(sdk,/needs: preflight/);
+  assert.match(sdk,/id: sdk_dependencies/);
+  assert.match(sdk,/texlive-xetex/);
+  assert.match(sdk,/kpsewhich lmroman10-regular\.otf/);
+  assert.match(sdk,/test-rh-latex-sdk-probe\.py/);
+  assert.match(sdk,/if-no-files-found: error/);
+  assert.doesNotMatch(browser,/test-rh-latex-sdk-probe\.py/);
+  assert.doesNotMatch(sdk,/continue-on-error:|secrets:|CLOUDFLARE_API_TOKEN/);
   const staged=await readFile(resolve('.github/workflows/rhmath-latex-staged-acceptance.yml'),'utf8');
   assert.ok(staged.includes('workflow_call:\n    inputs:\n      release_gate:\n        type: boolean\n        required: true'));
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
