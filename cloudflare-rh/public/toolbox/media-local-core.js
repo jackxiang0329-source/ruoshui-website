@@ -14,7 +14,7 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
  const input='input.'+ext,common=['-nostdin','-hide_banner','-protocol_whitelist','file,pipe','-i',input],video=['-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart'];
  const choices={
   mp4:{args:[...video,'-crf','23','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
-  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','6','-crf','33','-b:v','0','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
+  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-threads','1','-row-mt','0','-deadline','realtime','-cpu-used','6','-pix_fmt','yuv420p','-crf','33','-b:v','0','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
   mp3:{args:['-map','0:a:0','-vn','-c:a','libmp3lame','-b:a','128k'],ext:'mp3',mime:'audio/mpeg'},
   wav:{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','44100','-ac','2'],ext:'wav',mime:'audio/wav'},
   mute:{args:['-map','0:v:0','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
