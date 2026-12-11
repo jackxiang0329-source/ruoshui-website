@@ -158,18 +158,29 @@ jobs:
             docker cp "$RUNNER_TEMP/overlay-output/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
           done
           test -z "$(docker compose ps -q texlive)"
-      - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
+      - name: Install real browser and PDF text verification tools
+        id: browser_ready
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y poppler-utils
+      - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
+        run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
+      # Preserve the book failure as a hard gate, but independently collect
+      # main-site recovery evidence when verified resources and tools are ready.
       - uses: actions/setup-node@v4
+        id: recovery_node
+        if: ${{ !cancelled() && steps.browser_ready.outcome == 'success' }}
         with:
           node-version: '22'
       - uses: pnpm/action-setup@v4
+        id: recovery_pnpm
+        if: ${{ !cancelled() && steps.recovery_node.outcome == 'success' }}
         with:
           version: 10
       - name: Build actual main-site static editor
+        id: recovery_build
+        if: ${{ !cancelled() && steps.recovery_pnpm.outcome == 'success' }}
         working-directory: .
         run: |
           pnpm install --frozen-lockfile
@@ -183,6 +194,7 @@ jobs:
           test -f dist-rh-latex/texlyre/rhmath-bridge/installation.json
           test -f dist-rh-latex/texlyre/rhmath-bridge/bridge.html
       - name: Mount main site and the exact same BusyTeX resources on one origin
+        if: ${{ !cancelled() && steps.recovery_build.outcome == 'success' }}
         run: |
           cid="$(docker compose ps -q latex)"
           docker cp ../../dist-rh-latex/. "$cid:/usr/share/nginx/html/"
