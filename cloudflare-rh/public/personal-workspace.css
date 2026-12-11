@@ -4,3 +4,5 @@ button,select{font:inherit;color:var(--text);background:var(--panel);border:1px 
 #modelProtocol,#modelEndpoint,#modelId{display:block;width:100%;min-width:0;max-width:100%;margin:6px 0 10px;font:inherit}#modelEndpoint,#modelId{border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--panel);color:var(--text)}
 
 #planGoal,#planMessages,#planReply{display:block;width:100%;max-width:100%;min-width:0;margin:6px 0 10px;padding:10px;font:inherit;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);resize:vertical}
+
+#planRunFiles,#planResumeFile{display:block;width:100%;max-width:100%;min-width:0;margin:6px 0 10px;font:inherit}#planRunStatus{overflow-wrap:anywhere;min-height:1.5em}
