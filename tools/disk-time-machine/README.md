@@ -120,5 +120,12 @@ py -3 -m unittest -v
 - 网站静态目录新增 [下载页源码](../../public/disk-time-machine/index.html) 与响应式 CSS；现有 Rspack 构建复制 public，预期独立路径 /disk-time-machine/（聊天子路径构建时位于 /chat/disk-time-machine/）。页面仅链接已验证的 RC2 临时构建，可能过期并要求登录；尚未部署、未接入主页导航、无永久 Release 下载及自动更新。
 - RC3 候选版本需重新验证全部测试与打包。完整 MFT 容量扫描、USN 增量快照、真实用户设备验收、隔离恢复及稳定版发布均未完成。
 
+## v1.0.0-rc.4：USN 边界复核与长期历史精简副本
+
+- RC3 七组 CI 任务全部通过。Windows 十万真实临时文件扫描5.007秒、每秒19971文件，重扫及七日比较5.080秒；两份快照数据库11198464字节。合成 MFT 映射0.973秒。真实 NTFS 有界探测返回2697条记录、0条候选路径、0个已核验文件，状态 partial，USN 查询状态 ok。仅证实接口探测可运行，不表示完成 MFT 容量或路径映射验证。[测试记录](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48734927994)。
+- USN 固定首次查询的 NextUsn 读取上界，验证记录顺序及区间，未知版本、停滞、换代或截断时拒绝推进；结束后再次查询状态。仅汇总事件，不写入容量增量快照。参考[微软变更日志文档](https://learn.microsoft.com/windows/win32/fileio/using-the-change-journal-identifier)。
+- `py -3 history_archive.py "源数据库路径"` 预览长期精简方案；可选 `--new-copy "新数据库路径"` 创建独立精简副本。默认400天，保留每个扫描根最新快照、当前六档历史比较基线及保留期内每日（UTC）最新和最新无错误无跳过快照。只精简副本，外键检查、VACUUM、quick_check 后返回报告，原库不修改、不替换。精简会减少副本可查询的历史时点；不能保证任意时点历史分析完整。现为命令行入口，非自动维护。
+- 静态下载页更新至已验证 RC3 构建。RC4 尚待当前 CI、真实 MFT 映射、Windows 实机测试及正式发布验收。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
