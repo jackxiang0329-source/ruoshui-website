@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {apiSecurityGate} from '../cloudflare-rh/src/api-security-gate.mjs';
 import {createHash,webcrypto} from 'node:crypto';
 import {mdniceSync,isBoundedJpeg} from '../cloudflare-rh/src/mdnice-sync.mjs';
 import {initialLibrary,encodeLibrary,editDocument,activeDocument} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
@@ -33,23 +34,23 @@ test('default disabled, same-origin, strict methods and auth',async()=>{
 });
 test('conditional snapshot creation, readback, conflict and successful update',async()=>{
  const {env,writes}=setup();
- assert.equal((await mdniceSync(req('library','PUT',raw),env)).status,428);
- assert.equal((await mdniceSync(req('library','PUT',raw,{'If-None-Match':'*','If-Match':'"v1"'}),env)).status,428);
- const created=await mdniceSync(req('library','PUT',raw,{'If-None-Match':'*'}),env);
+ assert.equal((await mdniceSync(req('library','POST',raw),env)).status,428);
+ assert.equal((await mdniceSync(req('library','POST',raw,{'If-None-Match':'*','If-Match':'"v1"'}),env)).status,428);
+ const created=await mdniceSync(req('library','POST',raw,{'If-None-Match':'*'}),env);
  assert.equal(created.status,200);assert.equal(created.headers.get('etag'),'"v1"');
  const read=await mdniceSync(req(),env);assert.equal(read.status,200);assert.equal(read.headers.get('cache-control'),'no-store');assert.equal(await read.text(),raw);
- assert.equal((await mdniceSync(req('library','PUT',raw,{'If-None-Match':'*'}),env)).status,412);
+ assert.equal((await mdniceSync(req('library','POST',raw,{'If-None-Match':'*'}),env)).status,412);
  const library=initialLibrary('a','正文',1),next=encodeLibrary(editDocument(library,{...activeDocument(library),body:'新版'},2));
- assert.equal((await mdniceSync(req('library','PUT',next,{'If-Match':'"wrong"'}),env)).status,412);
+ assert.equal((await mdniceSync(req('library','POST',next,{'If-Match':'"wrong"'}),env)).status,412);
  assert.equal(writes(),1);
- assert.equal((await mdniceSync(req('library','PUT',next,{'If-Match':'"v1"'}),env)).status,200);
+ assert.equal((await mdniceSync(req('library','POST',next,{'If-Match':'"v1"'}),env)).status,200);
  assert.equal(await (await mdniceSync(req(),env)).text(),next);assert.equal(writes(),2);
 });
 test('invalid and oversized backups never write',async()=>{
  const {env,writes}=setup();
- assert.equal((await mdniceSync(req('library','PUT','{}',{'If-None-Match':'*'}),env)).status,400);
- assert.equal((await mdniceSync(req('library','PUT',raw,{'If-None-Match':'*','Content-Type':'text/html'}),env)).status,415);
- assert.equal((await mdniceSync(req('library','PUT','a'.repeat(5*1024*1024+1),{'If-None-Match':'*'}),env)).status,413);
+ assert.equal((await mdniceSync(req('library','POST','{}',{'If-None-Match':'*'}),env)).status,400);
+ assert.equal((await mdniceSync(req('library','POST',raw,{'If-None-Match':'*','Content-Type':'text/html'}),env)).status,415);
+ assert.equal((await mdniceSync(req('library','POST','a'.repeat(4*1024*1024+1),{'If-None-Match':'*'}),env)).status,413);
  assert.equal(writes(),0);
 });
 
@@ -65,7 +66,7 @@ test('public JPEG slots are disabled by default, bounded and never overwritten',
   }
  };
  const jpeg=Uint8Array.from([255,216,255,224,0,2,255,217]);assert.ok(isBoundedJpeg(jpeg));
- const put=(slot,body=jpeg,extra={})=>req('images/'+slot,'PUT',body,{'Content-Type':'image/jpeg','If-None-Match':'*',...extra});
+ const put=(slot,body=jpeg,extra={})=>req('images/'+slot,'POST',body,{'Content-Type':'image/jpeg','If-None-Match':'*',...extra});
  assert.equal((await mdniceSync(req('images/status'),{})).status,200);
  assert.equal((await mdniceSync(put(1),{})).status,503);
  assert.equal((await mdniceSync(put(21),env)).status,404);
@@ -81,4 +82,23 @@ test('public JPEG slots are disabled by default, bounded and never overwritten',
  assert.deepEqual(new Uint8Array(await image.arrayBuffer()),jpeg);
  assert.equal((await mdniceSync(req('images/1/'+'0'.repeat(64)+'.jpg'),env)).status,404);
  assert.equal((await mdniceSync(req('images/1','DELETE'),env)).status,405);
+});
+
+test('conditional POST works through unchanged outer gate; cross-site and PUT denied',async()=>{
+ const {env,writes}=setup();
+ const limiter={limit:async()=>({success:true})};
+ Object.assign(env,{RUOSHUI_API_GATE:'1',RUOSHUI_READ_LIMITER:limiter,RUOSHUI_WRITE_LIMITER:limiter,RUOSHUI_SENSITIVE_LIMITER:limiter});
+ const call=async(method,extra={},body=raw)=>{
+  const request=req('library',method,body,{'CF-Connecting-IP':'192.0.2.1','If-None-Match':'*',...extra});
+  return await apiSecurityGate(request,env)||await mdniceSync(request,env);
+ };
+ assert.equal((await call('PUT')).status,405);
+ assert.equal((await call('POST',{Origin:'https://other.example'})).status,403);
+ assert.equal((await call('POST',{'Sec-Fetch-Site':'cross-site'})).status,403);
+ assert.equal((await call('POST',{'Content-Length':'4194305'})).status,413);
+ assert.equal((await call('POST',{'If-None-Match':'wrong'})).status,428);
+ assert.equal(writes(),0);
+ assert.equal((await call('POST',{Origin:'https://rhmath.example'})).status,200);
+ assert.equal((await call('POST')).status,412);
+ assert.equal(writes(),1);
 });
