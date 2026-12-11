@@ -97,14 +97,46 @@ def smoke_matrix(browser):
                     if engine=="xelatex" and "cannot read font names" in page.locator("#engineTrace").inner_text():
                         button=page.locator("#fontFailureHandoff")
                         expect(button).to_be_enabled()
-                        page.once("dialog",lambda d:d.dismiss())
-                        button.click()
-                        expect(page.locator("#source")).to_have_value(source)
-                        expect(page.locator("#engine")).to_have_value(engine)
-                        expect(page.locator("#pdfActions")).to_be_hidden()
-                        page.once("dialog",lambda d:d.accept())
-                        with page.expect_download(timeout=15000) as exported:
+                        # Export reads attachments asynchronously before presenting its
+                        # confirmation. Wait for I/O to finish before registering
+                        # the next handler, otherwise both once listeners may handle
+                        # the same delayed dialog.
+                        decisions=[]
+                        unexpected_dialogs=[]
+                        downloads=[]
+                        def handle_export_dialog(dialog):
+                            if dialog.type!="confirm" or "确认导出" not in dialog.message or len(decisions)>=2:
+                                unexpected_dialogs.append((dialog.type,dialog.message))
+                                dialog.dismiss()
+                                return
+                            accept=bool(decisions)
+                            decisions.append(accept)
+                            if accept:
+                                dialog.accept()
+                            else:
+                                dialog.dismiss()
+                        def record_export(download):
+                            downloads.append(download)
+                        page.on("dialog",handle_export_dialog)
+                        page.on("download",record_export)
+                        try:
                             button.click()
+                            expect(button).to_be_enabled(timeout=15000)
+                            assert decisions==[False], decisions
+                            assert not unexpected_dialogs, unexpected_dialogs
+                            assert not downloads, "Cancelled export produced a download"
+                            expect(page.locator("#source")).to_have_value(source)
+                            expect(page.locator("#engine")).to_have_value(engine)
+                            expect(page.locator("#pdfActions")).to_be_hidden()
+                            with page.expect_download(timeout=15000) as exported:
+                                button.click()
+                            expect(button).to_be_enabled(timeout=15000)
+                            assert decisions==[False,True], decisions
+                            assert not unexpected_dialogs, unexpected_dialogs
+                            assert len(downloads)==1, len(downloads)
+                        finally:
+                            page.remove_listener("dialog",handle_export_dialog)
+                            page.remove_listener("download",record_export)
                         with zipfile.ZipFile(exported.value.path()) as z:
                             assert z.read("main.tex").decode()==source
                             assert z.read("recovery-fixture.txt")==attachment
