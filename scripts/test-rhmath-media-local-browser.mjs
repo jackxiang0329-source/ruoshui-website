@@ -41,6 +41,29 @@ try{
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
  page.on('request',r=>{const u=new URL(r.url());if(!['http:','blob:'].includes(u.protocol)||u.origin!==origin||u.username||u.password)external.push(r.url());if(!['GET','HEAD'].includes(r.method()))posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
+ // A hidden, previously invalid time field must never block an unrelated operation.
+ await page.locator('#operation').selectOption('trim');
+ await page.locator('#start').fill('0.25');
+ await page.locator('#duration').fill('0.75');
+ assert.equal(await page.locator('#start').evaluate(el=>el.validity.stepMismatch),true);
+ assert.equal(await page.locator('#duration').evaluate(el=>el.validity.stepMismatch),true);
+ await page.locator('#operation').selectOption('frame');
+ assert.equal(await page.locator('#duration').isDisabled(),true);
+ assert.equal(await page.locator('#start').isEnabled(),true);
+ await page.locator('#operation').selectOption('mp4');
+ assert.equal(await page.locator('#start').isDisabled(),true);
+ assert.equal(await page.locator('#duration').isDisabled(),true);
+ assert.equal(await page.locator('#quality').isDisabled(),true);
+ assert.equal(await page.locator('#start').evaluate(el=>el.willValidate),false);
+ assert.equal(await page.locator('#duration').evaluate(el=>el.willValidate),false);
+ await page.locator('#operation').selectOption('compress');
+ assert.equal(await page.locator('#quality').isEnabled(),true);
+ await page.locator('#clear').click();
+ assert.equal(await page.locator('#operation').inputValue(),'mp4');
+ assert.equal(await page.locator('#start').isDisabled(),true);
+ assert.equal(await page.locator('#duration').isDisabled(),true);
+ assert.equal(await page.locator('#quality').isDisabled(),true);
+ console.log('MEDIA FORM STATE: hidden invalid fields disabled; operation switch and reset verified');
  async function terminal(op,started){
   try{
    await page.waitForFunction(()=>/处理完成|处理失败|处理超时/.test(document.getElementById('status').textContent),null,{timeout:185000});
