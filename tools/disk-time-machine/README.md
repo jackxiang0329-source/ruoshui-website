@@ -75,5 +75,14 @@ py -3 -m unittest -v
 - 目前 MFT 不提供历史文件长度，不验证所有硬链接路径或记录与实时文件身份的一致性，不是完整 MFT 极速容量扫描；USN 未接入增量快照更新。尚无自动删除、隔离恢复、后台计划注册、系统通知、正式安装签名或下载页。
 - 官方接口参考：[MFT 枚举](https://learn.microsoft.com/zh-cn/windows/win32/api/winioctl/ni-winioctl-fsctl_enum_usn_data)、[枚举参数](https://learn.microsoft.com/zh-cn/windows/win32/api/winioctl/ns-winioctl-mft_enum_data_v0)、[V2记录](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-usn_record_v2)。
 
+
+## v0.8：真实句柄核验、独立定时调用与隔离预览
+
+- 使用 GetFileInformationByHandle 与 GetFileInformationByHandleEx(FileStandardInfo) 查询同一只读句柄的卷序列号、文件引用、逻辑长度、分配长度、链接数。MFT 探测可指定 `--verify-limit 1000`（桌面勾选深度扫描时开启），仅汇总身份一致、非目录、非重解析及非离线文件的样本。抽样不是整盘容量，不保证枚举覆盖、原子性或速度优势。
+- 独立 EXE 现提供无 GUI 的定时入口：在 Windows 任务计划程序中自行创建每日任务，程序指定 EXE 的完整路径，参数填写 `--scheduled-scan C:\`，使用普通用户权限、不要启动并行实例。源代码版可运行 `py -3 desktop.py --scheduled-scan C:\`。任务达到24小时间隔才扫描；最近报告写入 LOCALAPPDATA/Ruoshui/DiskTimeMachine/last-scheduled-run.json。桌面可查看报告，不主动注册或修改系统计划任务。
+- 隔离预览模块对候选逐一调用安全复核，输出候选及阻断理由，不移动、复制、删除文件，不声称支持恢复。尚未接入批量图形界面。
+- 新增 Windows 临时文件的真实句柄测试，以及打包后 EXE 的定时入口冒烟测试。尚需实际 CI、用户电脑实机验证。仍未实现完整 MFT 快照、USN 增量写入、Windows 通知、可恢复隔离、正式下载页或在线更新。
+- 接口参考：[同句柄身份](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information)、[分配长度](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
