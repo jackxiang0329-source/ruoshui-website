@@ -8,6 +8,8 @@ on:
       - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
       - 'cloudflare-rh/src/latex-ai-shared-profile.js'
       - 'cloudflare-rh/src/latex-ai-project.js'
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'scripts/test-rhmath-platform-project.mjs'
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/rhmath-web-ui-audit.py'
       - 'scripts/test-rhmath-shared-model.mjs'
@@ -36,12 +38,16 @@ jobs:
           node-version: '22'
       - name: Install isolated pinned browser tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0
+          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0 esbuild@0.27.4 fflate@0.8.3
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/personal-browser/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/esbuild" node_modules/esbuild
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/fflate" node_modules/fflate
           "$RUNNER_TEMP/personal-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Existing shared model contract regression
         run: node scripts/test-rhmath-shared-model.mjs
+      - name: Existing project execution contract regression
+        run: node scripts/test-rhmath-platform-project.mjs
       - name: Real local browser acceptance without production credentials
         run: node scripts/browser-ruoshui-personal-workspace.mjs
   lightweight-research-ui:

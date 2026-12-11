@@ -5,6 +5,12 @@ import {readFile,realpath,stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {build} from 'esbuild';
+const workerBundles=new Map();
+for(const name of ['math','research']){
+ const built=await build({entryPoints:[fileURLToPath(new URL('../cloudflare-rh/src/latex-'+name+'-worker.js',import.meta.url))],bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
+ workerBundles.set('/static/latex/'+name+'-worker.js',built.outputFiles[0].contents);
+}
 const root=await realpath(fileURLToPath(new URL('../cloudflare-rh/public/',import.meta.url)));
 const source=await readFile(resolve(root,'_headers'),'utf8');
 const rules=[];
@@ -18,6 +24,7 @@ const server=createServer(async(req,res)=>{
  try{
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405);res.end();return}
   const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+  if(workerBundles.has(pathname)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'none'"});res.end(workerBundles.get(pathname));return}
   const raw=decodeURIComponent(pathname);
   let file=await realpath(resolve(root,'.'+raw));if(!file.startsWith(root+sep)&&file!==root)throw Error('outside fixture');
   if((await stat(file)).isDirectory())file=await realpath(resolve(file,'index.html'));
@@ -41,6 +48,22 @@ try{
  const personal=origin+'/personal-workspace.html';
  const waitText=(p,id,t)=>p.waitForFunction(([id,t])=>document.getElementById(id)?.textContent.includes(t),[id,t]);
  const readState=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
+ // Wait for the specific asynchronous dialog and its handler to finish.
+ // A click alone does not await the IndexedDB lookup preceding confirm().
+ async function confirmClick(p,selector,accept,expected,action=()=>p.locator(selector).click()){
+  let listener,timer;
+  const handled=new Promise((resolve,reject)=>{
+   listener=async dialog=>{
+    try{assert.equal(dialog.type(),'confirm');assert.ok(dialog.message().includes(expected),dialog.message());await (accept?dialog.accept():dialog.dismiss());resolve()}
+    catch(e){try{await dialog.dismiss()}catch{}reject(e)}
+   };
+   p.once('dialog',listener);
+   timer=setTimeout(()=>reject(Error('Expected confirm did not appear: '+expected)),10000);
+  });
+  try{await Promise.all([handled,action()]);await p.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled)}
+  finally{clearTimeout(timer);p.off('dialog',listener)}
+ }
+
  await page.goto(origin+'/');
  await page.locator('#rhUnifiedQuery').fill('ＰＤＦ 合并');
  await page.locator('#rhUnifiedResults a[href="/toolbox/?tool=pdf-merge"]').waitFor();
@@ -150,6 +173,77 @@ try{
  assert.equal(await second.locator('#modelId').inputValue(),'');
  assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath-model-profile-v1')),null);
  console.log('统一模型及任务规划：共享非密钥配置、拒绝含密钥地址、确认与清除、依赖排序、候选清单导出及无自动执行通过');
+
+ // Execute a separate valid three-module project with the real bundled workers.
+ const executionId='abcdef1234567890abcdef1234567890',executionTasks=['33333333333333333333333333333333','44444444444444444444444444444444','55555555555555555555555555555555'];
+ const inputs=[{op:'expand',expression:'(x+1)^3'},{op:'balance_reaction',equation:'H2 + O2 -> H2O'},{variables:[{name:'m',value:2,unit:'kg',u:.1},{name:'v',value:3,unit:'m/s',u:.2}],expression:{op:'mul',left:.5,right:{op:'mul',left:{var:'m'},right:{op:'pow',arg:{var:'v'},power:2}}},outputUnit:'J',correlation:null,coverageFactor:2}];
+ const names=['math.json','research.json','measurement.json'];
+ await page.evaluate(async ({id,ids,inputs,names})=>{
+  const {openProjects,createProject,commitProject}=await import('/research-project-store.mjs');
+  const {newProject,fileReference}=await import('/research-project-core.mjs');
+  const db=await openProjects();try{
+   let p=await createProject(db,newProject(id,'真实跨学科执行验收'));
+   for(let i=0;i<inputs.length;i++){
+    const ref=await fileReference(new File([JSON.stringify(inputs[i])],names[i]));
+    p=await commitProject(db,id,p.revision,{type:'add-file',file:ref});
+    p=await commitProject(db,id,p.revision,{type:'add-task',task:{id:ids[i],module:['math','research','measurement'][i],title:'真实任务 '+(i+1),inputs:[ref.sha256],dependsOn:i?[ids[i-1]]:[]}});
+   }
+  }finally{db.close()}
+ },{id:executionId,ids:executionTasks,inputs,names});
+ await page.locator('#fileRefLoad').click();await waitText(page,'fileRefStatus','本机项目列表已读取');
+ await page.locator('#fileRefProject').selectOption(executionId);await waitText(page,'fileRefSummary','版本 6');
+ const prepareExecution=async()=>{
+  await page.locator('#planReply').fill(JSON.stringify({taskIds:[...executionTasks].reverse()}));
+  await page.locator('#planValidate').click();await waitText(page,'planStatus','未执行任何任务');
+ };
+ await prepareExecution();
+ const originals=inputs.map((input,i)=>({name:names[i],mimeType:'application/json',buffer:Buffer.from(JSON.stringify(input))}));
+ // Missing original must reject the whole preflight, without starting a task.
+ await page.locator('#planRunFiles').setInputFiles(originals.slice(0,2));
+ await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','执行未完成');
+ await waitText(page,'fileRefSummary','版本 6');
+ assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ await prepareExecution();
+ await page.locator('#planRunFiles').setInputFiles(originals);
+ await confirmClick(page,'#planRun',false,'明确执行 3 项');await waitText(page,'fileRefSummary','版本 6');
+ assert.equal(await page.locator('#planRun').isEnabled(),true);
+ assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','已提交 3/3 项');
+ await waitText(page,'fileRefSummary','版本 9');
+ const resultDownload=page.waitForEvent('download');await confirmClick(page,'#planResultExport',true,'下载本机结果包');
+ const bundle=JSON.parse(await readFile(await (await resultDownload).path(),'utf8'));
+ assert.equal(bundle.schema,'rhmath-project-batch-result/1');assert.equal(bundle.failure,null);assert.equal(bundle.revision,9);
+ assert.deepEqual(bundle.records.map(x=>x.id),executionTasks);
+ assert.equal(JSON.parse(bundle.records[2].recordJson).result.value,9);
+ assert.deepEqual(bundle.records.map(x=>x.receipt.kind),['math-local-executed/1','research-local-executed/1','measurement-local-executed/1']);
+ const verified=await page.evaluate(async ({id,bundle})=>{
+  const {openProjects,getProject}=await import('/research-project-store.mjs');
+  const {verifyProjectResultBundle}=await import('/research-project-core.mjs');
+  const db=await openProjects();try{
+   const p=await getProject(db,id);
+   await verifyProjectResultBundle(p,new File([JSON.stringify(bundle)],'result.json'));
+   return p.tasks.every(t=>!!t.receipt);
+  }finally{db.close()}
+ },{id:executionId,bundle});
+ assert.equal(verified,true);
+ // Reloading project metadata cannot silently discard a completed result.
+ await page.locator('#fileRefLoad').click();await waitText(page,'fileRefStatus','本机项目列表已读取');
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
+ await waitText(page,'planResultInfo',executionId+' · v9 · 3 项');
+ // Refuse a cross-project switch: preserve both selection and historical result.
+ await confirmClick(page,'#fileRefProject',false,'切换项目',()=>page.locator('#fileRefProject').selectOption(projectId));
+ assert.equal(await page.locator('#fileRefProject').inputValue(),executionId);
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
+ await confirmClick(page,'#planResultDiscard',false,'清除当前页面内存');
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
+ // A complete result is not a resumable partial result.
+ await page.locator('#planResumeFile').setInputFiles({name:'full.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle))});
+ await page.locator('#planResume').click();await waitText(page,'planRunStatus','未通过');
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ await confirmClick(page,'#planResultDiscard',true,'清除当前页面内存');
+ assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ await waitText(page,'planResultInfo','当前页面无待保存结果包');
+ console.log('个人空间真实跨学科执行：全批原件预检拒绝、确认取消、数学/科研Worker与测量、三项真实回执、结果包重新核验通过');
  await page.locator('#categoryFilter').selectOption('科研');
  assert.equal(await page.locator('#workspaceDirectory article').count()>0,true);
  assert.equal(await page.locator('#workspaceDirectory article small').evaluateAll(nodes=>nodes.every(n=>n.textContent==='科研')),true);
