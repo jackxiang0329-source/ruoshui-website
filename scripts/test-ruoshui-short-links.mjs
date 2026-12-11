@@ -80,3 +80,22 @@ assert.equal((await call('/s/'+random.slug,'GET',undefined,false,env,now+8640000
 const next=await (await call('/api/short-links/stats','GET',undefined,true,env,now+86400000)).json();
 assert.equal(next.trend.at(-1).visits,1);assert.equal(next.trend.at(-2).visits,2);assert.equal(next.summary.visits,3);
 console.log('弱水短链接：CSV 导入、重复检测、UTC 日聚合回归通过');
+
+const {shortQr,qrSvg,paintQr}=await import('../cloudflare-rh/public/toolbox/short-links-qr.mjs');
+const q=shortQr('math',origin);
+assert.equal(q.url,origin+'/s/math');assert.equal(q.quiet,4);assert.equal(q.pixels,(q.size+8)*8);
+assert.equal(q.matrix.length,q.size);assert.ok(q.matrix.every(r=>r.length===q.size&&r.every(v=>typeof v==='boolean')));
+for(const [x,y] of [[0,0],[q.size-7,0],[0,q.size-7]])for(let a=0;a<7;a++)for(let b=0;b<7;b++){
+ const expected=a===0||a===6||b===0||b===6||(a>=2&&a<=4&&b>=2&&b<=4);
+ assert.equal(q.matrix[y+a][x+b],expected);
+}
+const svg=qrSvg(q);assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));assert.ok(svg.includes('shape-rendering="crispEdges"'));assert.ok(!svg.includes(q.url));assert.ok(svg.endsWith('</svg>'));
+const rects=[],ctx={fillRect(...args){rects.push({ink:this.fillStyle,args})}},canvas={getContext(type){assert.equal(type,'2d');return ctx}};
+paintQr(canvas,q);assert.equal(canvas.width,q.pixels);assert.equal(canvas.height,q.pixels);assert.equal(ctx.imageSmoothingEnabled,false);
+assert.deepEqual(rects[0],{ink:'#ffffff',args:[0,0,q.pixels,q.pixels]});
+assert.equal(rects.length,1+q.matrix.flat().filter(Boolean).length);
+for(const {args:[x,y,w,h]} of rects.slice(1)){assert.equal(w,8);assert.equal(h,8);assert.ok(x>=32&&y>=32&&x+w<=q.pixels-32&&y+h<=q.pixels-32)}
+assert.equal(shortQr('math',origin,{level:'H',ink:'blue',scale:16}).ink,'#133c75');
+for(const bad of ['https://evil.example/s/math','https://rhmath.example/s/math?password=x','https://rhmath.example/s/math#x','<script>'])assert.throws(()=>shortQr(bad,origin));
+assert.throws(()=>shortQr('math',origin,{ink:'red'}));assert.throws(()=>shortQr('math','http://rhmath.example'));assert.throws(()=>shortQr('math',origin,{scale:0}));
+console.log('弱水短链接：本地二维码矩阵、定位图案、静区、SVG、Canvas 与地址边界回归通过');
