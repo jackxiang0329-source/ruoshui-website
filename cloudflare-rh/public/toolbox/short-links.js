@@ -1,4 +1,5 @@
 import {ownSlug,batchTargets,csv,importTargets,duplicateKey} from './short-links-core.mjs';
+import {shortQr,qrSvg,paintQr} from './short-links-qr.mjs';
 const $=id=>document.getElementById(id);
 let busy=false,historyRows=[],batchRows=[];
 const status=t=>{$('status').textContent=t};
@@ -27,6 +28,7 @@ function renderHistory(){
   const url=location.origin+'/s/'+item.slug;
   text.textContent=url+' · '+item.target+' · 访问 '+item.visits+(item.max_visits?' / '+item.max_visits:'')+(item.revoked_at!==null?' · 已停用':item.expires_at!==null&&item.expires_at<=Date.now()?' · 已过期':!active(item)?' · 次数已耗尽':'')+(item.protected?' · 密码保护':'');li.append(text);
   const copy=document.createElement('button');copy.type='button';copy.textContent='复制';copy.addEventListener('click',()=>run(async()=>{await navigator.clipboard.writeText(url);status('已复制')}));li.append(copy);
+  const qr=document.createElement('button');qr.type='button';qr.textContent='二维码';qr.addEventListener('click',()=>showQr(url));li.append(qr);
   if(item.revoked_at===null){const stop=document.createElement('button');stop.type='button';stop.textContent='停用';stop.addEventListener('click',()=>{if(confirm('停用此短链？原后缀不会重新分配。'))run(async()=>{await api('revoke',{slug:item.slug});await refresh();status('已停用')})});li.append(stop)}
   list.append(li);
  }
@@ -93,3 +95,25 @@ $('importCsv').addEventListener('change',()=>run(async()=>{
   const urls=importTargets(data);$('batchInput').value=urls.join('\n');status('已导入 '+urls.length+' 条，检查列表后手动批量生成');
  }finally{input.value=''}
 }));
+
+let currentQr=null;
+function resetQr(){
+ currentQr=null;$('qrCanvas').hidden=true;$('qrPng').disabled=true;$('qrSvg').disabled=true;
+}
+function generateQr(){
+ resetQr();try{
+  const q=shortQr($('qrInput').value,location.origin,{level:$('qrLevel').value,ink:$('qrInk').value,scale:Number($('qrScale').value)});
+  paintQr($('qrCanvas'),q);currentQr=q;$('qrCanvas').hidden=false;$('qrPng').disabled=false;$('qrSvg').disabled=false;
+  $('qrStatus').textContent='本地生成完成：'+q.pixels+' × '+q.pixels+' 像素';
+ }catch(e){$('qrStatus').textContent=String(e.message||e)}
+}
+function showQr(url){$('qrInput').value=url;generateQr();$('qrSection').scrollIntoView({block:'start'});}
+function saveQrBlob(blob,name){
+ if(!blob){$('qrStatus').textContent='导出失败，请重试';return}
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('qrFromResult').addEventListener('click',()=>showQr($('short').value));
+$('qrGenerate').addEventListener('click',generateQr);
+for(const id of ['qrInput','qrLevel','qrInk','qrScale'])$(id).addEventListener(id==='qrInput'?'input':'change',()=>{resetQr();$('qrStatus').textContent='参数已更改，请重新生成'});
+$('qrSvg').addEventListener('click',()=>{if(currentQr)saveQrBlob(new Blob([qrSvg(currentQr)],{type:'image/svg+xml'}),'ruoshui-short-link.svg')});
+$('qrPng').addEventListener('click',()=>{if(currentQr)$('qrCanvas').toBlob(b=>saveQrBlob(b,'ruoshui-short-link.png'),'image/png')});
