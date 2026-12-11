@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { RELEASE_ASSETS, ORIGIN, verifyAsset, verifyAssetWithRetry } from './ruoshui-release-readback.mjs';
 
 export function verifyDeploymentWorkflow(source) {
   assert.equal(typeof source, 'string');
@@ -100,6 +101,36 @@ function deploymentMutations(source){
  ];
 }
 
+async function testReleaseReadback(){
+ const file='personal-workspace.html',expected=Buffer.from('fixed fixture'),calls=[];
+ const response=(body=expected,init={})=>new Response(body,init);
+ const redirect=location=>new Response(null,{status:308,headers:{location}});
+ const run=(...responses)=>async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'manual');assert.equal(opts.method,'GET');assert.ok(!opts.headers.Authorization);return responses.shift()};
+ assert.deepEqual(await verifyAsset(file,expected,run(response())),{file,bytes:expected.length});
+ calls.length=0;await verifyAsset(file,expected,run(redirect('/personal-workspace'),response()));
+ assert.deepEqual(calls,[ORIGIN+'/'+file,ORIGIN+'/personal-workspace']);
+ for(const target of ['https://other.example/personal-workspace','http://rhmath.pages.dev/personal-workspace','/personal-workspace?x=1','/personal-workspace#x','/other','/personal-workspace.html']){
+  calls.length=0;await assert.rejects(()=>verifyAsset(file,expected,run(redirect(target))),/redirect/);
+  assert.equal(calls.length,1,'must not follow rejected redirect');
+ }
+ await assert.rejects(()=>verifyAsset(file,expected,run(redirect('/personal-workspace'),redirect('/personal-workspace'))),/response/);
+ await assert.rejects(()=>verifyAsset('personal-workspace.mjs',expected,run(redirect('/personal-workspace'))),/redirect/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{status:206}))),/response/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-range':'bytes 0-1/2'}}))),/response/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-encoding':'gzip'}}))),/encoding/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-length':'2'}}))),/length/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(Buffer.from('old fixture')))),/bytes|length/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(Buffer.concat([expected,expected])))),/bytes/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected.subarray(0,2)))),/length/);
+ calls.length=0;await verifyAssetWithRetry(file,expected,run(response(Buffer.from('old')),response()),async()=>{});
+ assert.equal(calls.length,2);
+ calls.length=0;await assert.rejects(()=>verifyAssetWithRetry(file,expected,run(response(Buffer.from('old')),response(Buffer.from('old')),response(Buffer.from('old'))),async()=>{}),/readback failed/);
+ assert.equal(calls.length,3);
+ assert.equal(RELEASE_ASSETS.length,24);assert.equal(new Set(RELEASE_ASSETS).size,24);
+ console.log('正式资源读回契约：24 项固定资源、同域规范化、越域拒绝、字节错误、截断及重试模拟通过');
+}
+await testReleaseReadback();
+
 if (process.argv.includes('--self-test')) {
   const fixture = `on:
   push:
@@ -177,9 +208,15 @@ jobs:
   const result = verifyDeploymentWorkflow(source);
   for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
   assert.match(source,/Verify deployed workspace and short link assets/);
-  for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html'])assert.ok(source.includes(file),file);
-  assert.ok(source.includes('cmp "$RUNNER_TEMP/ruoshui-asset-readback" "dist-rh/$file"'));
+  assert.match(source,/run: node scripts\/ruoshui-release-readback\.mjs/);
+  for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html','static/latex/math-worker.js','static/latex/research-worker.js'])assert.ok(RELEASE_ASSETS.includes(file),file);
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
+  for(const path of ['scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs','scripts/preflight-ruoshui-short-links-deploy.mjs']){
+   assert.equal(acceptance.split("'"+path+"'").length-1,2,'push and PR trigger '+path);
+   assert.ok(source.includes("'"+path+"'"),'production push trigger '+path);
+  }
+  assert.ok(acceptance.includes("'ruoshui/integration-sdk-font-differential-20261211'"));
+  assert.ok(acceptance.includes("'ruoshui/integration-cloud-release-gates-20261212'"));
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  short-link-browser:\s*\n\s+uses: \.\/\.github\/workflows\/ruoshui-short-links-browser\.yml$/m);
   const shortBrowser=await readFile(resolve('.github/workflows/ruoshui-short-links-browser.yml'),'utf8');
