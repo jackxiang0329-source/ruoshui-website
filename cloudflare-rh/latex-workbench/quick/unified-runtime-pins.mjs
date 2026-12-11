@@ -67,3 +67,18 @@ export const objectKey=name=>RELEASE+'/'+ASSETS[name].sha256+'/'+name;
 export function bridgeReport(){
  return {schema:1,kind:'rhmath-chinese-overlay',resourceRoot:'/texmf/texmf-dist/',runtime:RELEASE,assets:Object.fromEntries(['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].map(name=>[name,ASSETS[name]]))};
 }
+
+// 握手仅认证清单格式和固定标识，不证明实际下载字节或编译成功。
+export function validateBridgeReport(report,assets=ASSETS,release=RELEASE){
+ const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ const keys=(x,names)=>record(x)&&Object.keys(x).length===names.length&&names.every(name=>Object.hasOwn(x,name));
+ const identity=(value,pin)=>keys(value,['bytes','sha256'])&&value.bytes===pin.bytes&&value.sha256===pin.sha256;
+ const names=['texlive-rhmath-zh.js','texlive-rhmath-zh.data'];
+ if(!record(report)||report.schema!==1||report.kind!=='rhmath-chinese-overlay'||report.resourceRoot!=='/texmf/texmf-dist/'||!keys(report.assets,names)||!names.every(name=>identity(report.assets[name],assets[name])))throw Error('统一中文补充包版本不匹配');
+ if(Object.hasOwn(report,'runtime')){
+  if(!keys(report,['schema','kind','resourceRoot','runtime','assets'])||report.runtime!==release)throw Error('统一生产资源清单版本不匹配');
+  return 'fixed-runtime';
+ }
+ if(!keys(report,['schema','kind','status','nativeImage','resourceRoot','baseLoader','packageDatabaseSha256','packages','files','required','assets'])||report.status!=='candidate-not-compiled'||!identity(report.baseLoader,assets['texlive-extra.js']))throw Error('统一候选资源清单或基础加载器版本不匹配');
+ return 'candidate-build';
+}

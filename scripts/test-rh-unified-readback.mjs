@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {verifyResponse,verifyUnifiedReadback} from './verify-rh-unified-readback.mjs';
 import {verifyRemoteUnified} from './verify-rh-unified-remote.mjs';
-import {ASSETS,PREFIX,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {ASSETS,PREFIX,RELEASE,bridgeReport,validateBridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 const body=Buffer.from('fixture bytes'),sha256=createHash('sha256').update(body).digest('hex'),pin={bytes:body.length,sha256},etag='"'+sha256+'"';
 let count=0,requests=0;const eq=(a,b)=>{assert.deepEqual(a,b);count++};
 const server=createServer((req,res)=>{
@@ -62,6 +62,13 @@ try{
    }));count++;
    eq(seen,[host+PREFIX+'rhmath-chinese-overlay.json']);
   }
+ }
+ const fixed=bridgeReport(),{runtime,...base}=fixed;
+ const candidate={...base,status:'candidate-not-compiled',nativeImage:'fixture',baseLoader:ASSETS['texlive-extra.js'],packageDatabaseSha256:'a'.repeat(64),packages:[],files:{},required:[]};
+ eq(validateBridgeReport(fixed),'fixed-runtime');
+ eq(validateBridgeReport(candidate),'candidate-build');
+ for(const bad of [null,[],{...fixed,schema:2},{...fixed,runtime:'wrong'},{...fixed,status:'candidate-not-compiled'},{...fixed,assets:{...fixed.assets,extra:{}}},{...fixed,assets:{...fixed.assets,'texlive-rhmath-zh.js':{...fixed.assets['texlive-rhmath-zh.js'],bytes:1}}},{...candidate,status:'compiled'},{...candidate,baseLoader:{...candidate.baseLoader,sha256:'0'.repeat(64)}},{...candidate,runtime:RELEASE},{...candidate,resourceRoot:'/wrong'},{...candidate,assets:[]}]){
+  assert.throws(()=>validateBridgeReport(bad));count++;
  }
  eq(Object.keys(ASSETS).length,15);
  console.log('Unified runtime readback:',count,'assertions passed (real loopback HTTP; synthetic bytes; no production requests)');
