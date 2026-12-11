@@ -78,6 +78,17 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Scheduled scan failed: $($p.ExitCode)" }
           $report = Get-Content (Join-Path $env:LOCALAPPDATA "Ruoshui\DiskTimeMachine\last-scheduled-run.json") -Raw | ConvertFrom-Json
           if ($report.status -ne "scanned" -or $report.files -ne 1) { throw "Invalid scheduled report" }
+      - name: End-to-end acceptance of packaged application
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "disk-time-machine-acceptance.json"
+          $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList @("--acceptance-report", ('"{0}"' -f $report)) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "Acceptance timeout" }
+          if ($p.ExitCode -ne 0) { throw "Acceptance failed: $($p.ExitCode)" }
+          $data = Get-Content $report -Raw | ConvertFrom-Json
+          if ($data.status -ne "ok" -or $data.count -ne 9) { throw "Invalid acceptance report" }
+          Get-Content $report
+          Copy-Item $report ".\dist\acceptance.json"
       - name: Generate checksum
         shell: pwsh
         run: |
@@ -94,6 +105,7 @@ jobs:
             tools/disk-time-machine/dist/RuoshuiDiskTimeMachine.exe
             tools/disk-time-machine/dist/SHA256SUMS.txt
             tools/disk-time-machine/dist/version.json
+            tools/disk-time-machine/dist/acceptance.json
           if-no-files-found: error
           retention-days: 14
 
