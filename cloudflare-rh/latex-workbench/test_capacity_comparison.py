@@ -58,14 +58,14 @@ class BrowserEvidenceTests(unittest.TestCase):
             return runner.summarize_trial_log(path, repetitions, code)
 
     def test_complete_pass(self):
-        rows = self.summarize(["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
-                               "START: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"])
+        rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
+                               "START: lua/article/cold-2", "COLD-PROCESS: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"])
         self.assertTrue(rows["complete"])
 
     def test_capacity_failure_distinguished(self):
-        rows = self.summarize(["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
+        rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
                                'CAPACITY: lua/article/cold-1 {"requestedBytes":604975104,"limitBytes":603979776}',
-                               "START: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"], 1)
+                               "START: lua/article/cold-2", "COLD-PROCESS: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"], 1)
         self.assertTrue(rows["complete"])
         self.assertEqual(rows["trials"]["lua/article/cold-1"]["capacity"]["limitBytes"], 603979776)
         self.assertNotIn("capacity", rows["trials"]["lua/article/cold-2"])
@@ -73,7 +73,11 @@ class BrowserEvidenceTests(unittest.TestCase):
     def test_partial_log_and_duplicate_cannot_pass(self):
         start = "START: lua/article/cold-1"
         end = "TRIAL-RESULT: lua/article/cold-1 pass"
-        self.assertFalse(self.summarize([start, end])["complete"])
+        cold = "COLD-PROCESS: lua/article/cold-1"
+        self.assertTrue(self.summarize([start, cold, end], repetitions=1)["complete"])
+        self.assertFalse(self.summarize([start, end], repetitions=1)["complete"])
+        self.assertFalse(self.summarize([start, cold, cold, end], repetitions=1)["complete"])
+        self.assertFalse(self.summarize([start, cold, end])["complete"])
         self.assertFalse(self.summarize([start, end, end], repetitions=1)["complete"])
         self.assertFalse(self.summarize([end, start], repetitions=1)["complete"])
         self.assertFalse(self.summarize([start, end], code=1, repetitions=1)["complete"])

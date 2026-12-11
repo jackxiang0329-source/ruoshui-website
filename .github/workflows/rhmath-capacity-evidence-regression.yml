@@ -1,7 +1,7 @@
 name: RHMath capacity evidence regression
 on:
   pull_request:
-    branches: ['ruoshui/bridge-dist-release-gate-20261210']
+    branches: ['ruoshui/bridge-dist-release-gate-20261210', 'ruoshui/capacity-trial-evidence-20261210']
     paths:
       - '.github/workflows/rhmath-capacity-evidence-regression.yml'
       - 'cloudflare-rh/latex-workbench/*capacity*.py'
