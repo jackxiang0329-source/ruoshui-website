@@ -11,6 +11,7 @@ sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0004_owne
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0005_moderation.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0006_owner_policy.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0007_challenge_replay.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0008_reputation_budget.sql',import.meta.url),'utf8'));
 const db={prepare(q){const s=sql.prepare(q);return {bind(...a){return {async first(){return s.get(...a)||null},async all(){return {results:s.all(...a)}},async run(){return {meta:{changes:Number(s.run(...a).changes)}}}}}}}};
 const origin='https://rhmath.example',token='x'.repeat(48),now=1800000000000;
 const env={RUOSHUI_SHORT_LINKS:'1',SHORT_LINK_DB:db,SHORT_LINK_ADMIN_TOKEN:token,RUOSHUI_API_GATE:'1',SHORT_LINK_PASSWORD_LIMITER:{limit:async()=>({success:true})}};
@@ -221,7 +222,7 @@ const {turnstileConfig,verifyShortChallenge,consumeShortChallenge}=await import(
 const challengeEnv={...memberEnv,...modEnv,RUOSHUI_SHORT_LINK_TURNSTILE:'1',SHORT_LINK_TURNSTILE_SITE_KEY:'site_key_for_test',SHORT_LINK_TURNSTILE_SECRET:'secret_for_test_only'};
 assert.deepEqual(turnstileConfig(env),{enabled:false,ready:true});
 const configResult=await (await call('/api/short-links/challenge','GET',undefined,false,challengeEnv)).json();
-assert.deepEqual(configResult,{ok:true,enabled:true,sitekey:'site_key_for_test'});
+assert.deepEqual(configResult,{ok:true,enabled:true,sitekey:'site_key_for_test',reputationEnabled:false});
 assert.ok(!JSON.stringify(configResult).includes(challengeEnv.SHORT_LINK_TURNSTILE_SECRET));
 assert.equal((await call('/api/short-links/challenge','GET',undefined,false,{...challengeEnv,SHORT_LINK_TURNSTILE_SECRET:''})).status,503);
 const challengeRequest=new Request(origin+'/api/short-links/create',{method:'POST'});
@@ -264,3 +265,40 @@ assert.equal(sql.prepare('SELECT count(*) AS n FROM short_link_challenge_replay 
 console.log('弱水短链接：共享 D1 令牌摘要并发防重放与有界清理回归通过（SQLite 模拟）');
 accountSql.close();
 console.log('弱水短链接：账户封禁、动态额度、隔离与策略审计回归通过');
+
+const {reputationConfig,checkReputation}=await import('../cloudflare-rh/src/short-links-reputation.mjs');
+const riskEnv={...env,RUOSHUI_SHORT_LINK_REPUTATION:'1',SHORT_LINK_WEB_RISK_KEY:'mock_key_for_testing_1234567890',SHORT_LINK_REPUTATION_DAILY_LIMIT:'4'};
+assert.deepEqual(reputationConfig(env),{enabled:false,ready:true});
+const riskTime=now+4*86400000;
+let riskCalls=0;
+const riskFetch=async(raw,opts)=>{
+ riskCalls++;const url=new URL(raw);assert.equal(url.origin,'https://webrisk.googleapis.com');assert.equal(url.pathname,'/v1/uris:search');assert.equal(opts.redirect,'error');
+ assert.deepEqual(url.searchParams.getAll('threatTypes'),['MALWARE','SOCIAL_ENGINEERING','UNWANTED_SOFTWARE']);
+ assert.equal(url.searchParams.get('uri'),'https://example.com/a?q=1');return Response.json({});
+};
+assert.deepEqual(await checkReputation(target,false,env,riskTime,riskFetch),{status:200,checked:false});
+assert.equal((await checkReputation(target,false,riskEnv,riskTime,riskFetch)).status,400);
+assert.equal((await checkReputation(target,true,{...riskEnv,SHORT_LINK_WEB_RISK_KEY:''},riskTime,riskFetch)).status,503);
+assert.equal(riskCalls,0);
+assert.deepEqual(await checkReputation(target,true,riskEnv,riskTime,riskFetch),{status:200,checked:true});
+assert.equal((await checkReputation(target,true,riskEnv,riskTime,async()=>Response.json({threat:{threatTypes:['MALWARE']}}))).status,403);
+assert.equal((await checkReputation(target,true,riskEnv,riskTime,async()=>Response.json({unexpected:true}))).status,503);
+assert.equal((await checkReputation(target,true,riskEnv,riskTime,async()=>{throw Error('network')})).status,503);
+assert.equal((await checkReputation(target,true,riskEnv,riskTime,riskFetch)).status,429);
+assert.equal(riskCalls,1);
+const budgetRace=await Promise.all(Array.from({length:8},()=>checkReputation(target,true,riskEnv,riskTime+86400000,riskFetch)));
+assert.equal(budgetRace.filter(r=>r.status===200).length,4);assert.equal(budgetRace.filter(r=>r.status===429).length,4);
+const priorFetch=globalThis.fetch;
+try{
+ globalThis.fetch=riskFetch;
+ const at=riskTime+2*86400000;
+ assert.equal((await call('/api/short-links/create','POST',{target,slug:'risk-no-consent'},true,riskEnv,at)).status,400);
+ const checked=await call('/api/short-links/create','POST',{target,slug:'risk-checked',reputationConsent:true},true,riskEnv,at);
+ assert.equal(checked.status,201);assert.equal((await checked.json()).reputationChecked,true);
+ const cfg=await (await call('/api/short-links/challenge','GET',undefined,false,riskEnv,at)).json();
+ assert.equal(cfg.reputationEnabled,true);assert.ok(!JSON.stringify(cfg).includes(riskEnv.SHORT_LINK_WEB_RISK_KEY));
+ globalThis.fetch=async()=>Response.json({threat:{threatTypes:['SOCIAL_ENGINEERING']}});
+ assert.equal((await call('/api/short-links/create','POST',{target,slug:'risk-rejected',reputationConsent:true},true,riskEnv,at)).status,403);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM short_links WHERE slug IN ('risk-no-consent','risk-rejected')").get().n,0);
+}finally{globalThis.fetch=priorFetch}
+console.log('弱水短链接：Web Risk 显式同意、片段隔离、威胁拒绝及全局原子预算回归通过（模拟查询）');
