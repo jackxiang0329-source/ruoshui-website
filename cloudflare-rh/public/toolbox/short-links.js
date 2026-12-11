@@ -12,7 +12,7 @@ async function api(action,data){
  if(!res.ok||!out.ok)throw Error(out.error||'请求失败');return out;
 }
 async function run(fn){if(busy)return;busy=true;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv'])$(id).disabled=true;try{await fn()}catch(e){status(String(e.message||e))}finally{busy=false;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv'])$(id).disabled=false}}
-const active=(r,now=Date.now())=>r.revoked_at===null&&(r.expires_at===null||r.expires_at>now)&&(r.max_visits===null||r.visits<r.max_visits);
+const active=(r,now=Date.now())=>r.blocked_at===null&&!r.domain_blocked&&r.revoked_at===null&&(r.expires_at===null||r.expires_at>now)&&(r.max_visits===null||r.visits<r.max_visits);
 async function refresh(){
  const out=await api('list');historyRows=out.items;$('historyCsv').disabled=!historyRows.length;
  renderHistory();
@@ -27,7 +27,7 @@ function renderHistory(){
  for(const item of items){
   const li=document.createElement('li'),text=document.createElement('div');
   const url=location.origin+'/s/'+item.slug;
-  text.textContent=url+' · '+item.target+' · 访问 '+item.visits+(item.max_visits?' / '+item.max_visits:'')+(item.revoked_at!==null?' · 已停用':item.expires_at!==null&&item.expires_at<=Date.now()?' · 已过期':!active(item)?' · 次数已耗尽':'')+(item.protected?' · 密码保护':'');li.append(text);
+  text.textContent=url+' · '+item.target+' · 访问 '+item.visits+(item.max_visits?' / '+item.max_visits:'')+(item.blocked_at!==null||item.domain_blocked?' · 审核封禁':item.revoked_at!==null?' · 已停用':item.expires_at!==null&&item.expires_at<=Date.now()?' · 已过期':!active(item)?' · 次数已耗尽':'')+(item.protected?' · 密码保护':'');li.append(text);
   const copy=document.createElement('button');copy.type='button';copy.textContent='复制';copy.addEventListener('click',()=>run(async()=>{await navigator.clipboard.writeText(url);status('已复制')}));li.append(copy);
   const qr=document.createElement('button');qr.type='button';qr.textContent='二维码';qr.addEventListener('click',()=>showQr(url));li.append(qr);
   if(item.revoked_at===null){const stop=document.createElement('button');stop.type='button';stop.textContent='停用';stop.addEventListener('click',()=>{if(confirm('停用此短链？原后缀不会重新分配。'))run(async()=>{await api('revoke',{slug:item.slug});await refresh();status('已停用')})});li.append(stop)}
