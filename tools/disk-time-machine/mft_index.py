@@ -4,7 +4,7 @@ import json
 import struct
 from pathlib import PureWindowsPath
 from ntfs_journal import volume, normalize_drive, parse_records
-from windows_metadata import metadata, verify_candidates
+from windows_metadata import metadata, verify_candidates, verify_ids
 
 ENUM=0x000900b3
 REQUEST=struct.Struct("<Qqq")
@@ -92,7 +92,7 @@ def candidate_paths(records,drive,root_id,verified_root=False):
             paths[fid]=str(p)
     return paths
 
-def probe(drive,max_batches=64,verify_limit=0):
+def probe(drive,max_batches=64,verify_limit=0,id_verify_limit=0):
     try:
         drive=normalize_drive(drive)
         with volume(drive) as (ioctl,serial):
@@ -106,6 +106,7 @@ def probe(drive,max_batches=64,verify_limit=0):
         paths=candidate_paths(records,drive,root_id,verified_root=True)
         files={r["file_id"] for r in records if not r["attributes"]&DIRECTORY}
         sample=verify_candidates({k:v for k,v in paths.items() if k in files},serial,limit=verify_limit) if verify_limit else None
+        id_sample=verify_ids(records,drive,serial,limit=id_verify_limit) if id_verify_limit else None
         ids={r["file_id"] for r in records}
         diagnostics=dict(root_record_present=root_id in ids,
                          direct_root_children=sum(r["parent_id"]==root_id and r["file_id"]!=root_id for r in records),
@@ -113,6 +114,7 @@ def probe(drive,max_batches=64,verify_limit=0):
                          candidate_file_count=sum(k in files for k in paths))
         return dict(result,volume_serial=serial,record_count=len(records),verified_sample=sample,
                     candidate_count=len(paths),unmapped_count=len(ids)-len(paths),mapping_diagnostics=diagnostics,
+                    verified_id_sample=id_sample,
                     note="仅枚举记录和候选路径，不提供文件大小，不保证完整硬链接路径；没有写入快照。")
     except (OSError,ValueError) as exc:
         return {"status":"unavailable","error":str(exc),"note":"不自动提权；普通扫描仍可使用。"}
@@ -122,5 +124,6 @@ if __name__=="__main__":
     p.add_argument("drive")
     p.add_argument("--max-batches",type=int,default=64)
     p.add_argument("--verify-limit",type=int,default=0)
+    p.add_argument("--id-verify-limit",type=int,default=0)
     a=p.parse_args()
-    print(json.dumps(probe(a.drive,a.max_batches,a.verify_limit),ensure_ascii=False,indent=2))
+    print(json.dumps(probe(a.drive,a.max_batches,a.verify_limit,a.id_verify_limit),ensure_ascii=False,indent=2))
