@@ -148,6 +148,9 @@ class App:
         for r in rows:
             path=os.path.join(root,r["path"])
             detail=explain(path,r.get("risk",classify(path)))
+            if mode=="compare" and r.get("after") is None:
+                detail["label"]="旧路径不再出现"
+                detail["advice"]="仅表示此路径未出现在新快照中，可能已移除或改名，不代表可清理文件。"
             key=self.table.insert("","end",values=(r["path"],format_bytes(r.get("delta",r.get("logical_bytes"))),detail["app"],detail["label"]))
             self.row_details[key]=detail["advice"]
 
