@@ -215,5 +215,35 @@ assert.equal((await policy('update',{blocked:false,dailyLimit:3,totalLimit:100})
 assert.equal((await call('/s/quota-tomorrow','HEAD',undefined,false,modEnv,tomorrow)).status,404);
 const activeQuota=policyList.items.find(r=>r.slug.startsWith('quota-')&&r.slug!=='quota-tomorrow'&&r.revoked_at===null);assert.ok(activeQuota);assert.equal((await call('/s/'+activeQuota.slug,'HEAD',undefined,false,modEnv,tomorrow)).status,302);
 const policyAudit=await (await moderate('audit')).json();assert.equal(policyAudit.items.filter(x=>x.action==='owner-policy').length,3);
+
+const {turnstileConfig,verifyShortChallenge}=await import('../cloudflare-rh/src/short-links-turnstile.mjs');
+const challengeEnv={...memberEnv,...modEnv,RUOSHUI_SHORT_LINK_TURNSTILE:'1',SHORT_LINK_TURNSTILE_SITE_KEY:'site_key_for_test',SHORT_LINK_TURNSTILE_SECRET:'secret_for_test_only'};
+assert.deepEqual(turnstileConfig(env),{enabled:false,ready:true});
+const configResult=await (await call('/api/short-links/challenge','GET',undefined,false,challengeEnv)).json();
+assert.deepEqual(configResult,{ok:true,enabled:true,sitekey:'site_key_for_test'});
+assert.ok(!JSON.stringify(configResult).includes(challengeEnv.SHORT_LINK_TURNSTILE_SECRET));
+assert.equal((await call('/api/short-links/challenge','GET',undefined,false,{...challengeEnv,SHORT_LINK_TURNSTILE_SECRET:''})).status,503);
+const challengeRequest=new Request(origin+'/api/short-links/create',{method:'POST'});
+const okChallenge=async(url,opts)=>{assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');assert.equal(opts.redirect,'error');assert.deepEqual(JSON.parse(opts.body),{secret:'secret_for_test_only',response:'test-token'});return Response.json({success:true,hostname:'rhmath.example',action:'short_create'})};
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'test-token','short_create',okChallenge),200);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'test-token','short_report',okChallenge),403);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'test-token','short_create',async()=>Response.json({success:true,hostname:'evil.example',action:'short_create'})),403);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'test-token','short_create',async()=>Response.json({success:false,'error-codes':['timeout-or-duplicate']})),403);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'test-token','short_create',async()=>{throw Error('network')}),503);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'','short_create',()=>{throw Error('must not call')}),400);
+assert.equal(await verifyShortChallenge(challengeRequest,challengeEnv,'x'.repeat(2049),'short_create',()=>{throw Error('must not call')}),400);
+const originalFetch=globalThis.fetch;
+try{
+ let seen=0;globalThis.fetch=async(url,opts)=>{seen++;assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');const data=JSON.parse(opts.body);assert.ok(!('target' in data));return Response.json({success:true,hostname:'rhmath.example',action:data.response==='report-token'?'short_report':'short_create'})};
+ const dayAfter=now+2*86400000;
+ assert.equal((await member(aSession,'create',{target,slug:'no-human'},dayAfter,challengeEnv)).status,400);
+ assert.equal((await member(aSession,'create',{target,slug:'human-ok',challengeToken:'create-token'},dayAfter,challengeEnv)).status,201);
+ assert.equal((await member(aSession,'create',{target,slug:'wrong-action',challengeToken:'report-token'},dayAfter,challengeEnv)).status,403);
+ assert.equal((await submitReport('account-b','spam',challengeEnv)).status,400);
+ assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,202);
+ assert.equal((await call('/api/short-links/create','POST',{target,slug:'trusted-admin'},true,challengeEnv)).status,201);
+ assert.equal(seen,3);
+}finally{globalThis.fetch=originalFetch}
+console.log('弱水短链接：Turnstile 配置、用途域名绑定、失败关闭与创建举报接入回归通过（模拟 Siteverify）');
 accountSql.close();
 console.log('弱水短链接：账户封禁、动态额度、隔离与策略审计回归通过');
