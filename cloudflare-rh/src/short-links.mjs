@@ -74,7 +74,7 @@ export async function shortLinks(request,env,now=Date.now()){
     if(request.method==='POST')return fail(405,'请求方法不允许');
     if(request.method==='HEAD')return new Response(null,{status:302,headers:{...headers,Location:target}});
    }
-   const changed=await db.prepare('UPDATE short_links SET visits=visits+1 WHERE '+condition+' AND password_hash IS ? AND password_salt IS ? AND target=? RETURNING slug').bind(slug,now,row.password_hash,row.password_salt,row.target).first();
+   const changed=await db.prepare('UPDATE short_links SET visits=visits+1,last_visit_day=? WHERE '+condition+' AND password_hash IS ? AND password_salt IS ? AND target=? RETURNING slug').bind(Math.floor(now/86400000),slug,now,row.password_hash,row.password_salt,row.target).first();
    if(!changed)return fail(404,'短链接已不可用');
    return new Response(null,{status:request.method==='POST'?303:302,headers:{...headers,Location:target}});
   }
@@ -85,7 +85,11 @@ export async function shortLinks(request,env,now=Date.now()){
   if(p==='/api/short-links/stats'&&request.method==='GET'){
    const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links').bind(now).first();
    const top=await db.prepare('SELECT slug,visits FROM short_links ORDER BY visits DESC,slug LIMIT 10').bind().all();
-   return json(200,{ok:true,summary:row,top:top.results||[]});
+   const today=Math.floor(now/86400000);
+   const daily=await db.prepare('SELECT day,visits FROM short_link_daily_visits WHERE day BETWEEN ? AND ? ORDER BY day').bind(today-29,today).all();
+   const map=new Map((daily.results||[]).map(x=>[x.day,x.visits]));
+   const trend=Array.from({length:30},(_,i)=>{const day=today-29+i;return {date:new Date(day*86400000).toISOString().slice(0,10),visits:map.get(day)??null}});
+   return json(200,{ok:true,summary:row,top:top.results||[],trend,trendTimezone:'UTC'});
   }
   if(p==='/api/short-links/list'&&request.method==='GET'){
    const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links ORDER BY created_at DESC,slug LIMIT 200').bind().all();
