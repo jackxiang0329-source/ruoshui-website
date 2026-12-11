@@ -68,7 +68,7 @@ class ManifestTests(unittest.TestCase):
             p=Path(tmp)/"sample.exe"
             p.write_bytes(b"test artifact")
             m=manifest(p,"a"*40)
-            self.assertEqual(m["version"],"1.0.0-rc.5")
+            self.assertEqual(m["version"],"1.0.0-rc.6")
             self.assertEqual(m["sha256"],hashlib.sha256(b"test artifact").hexdigest())
             self.assertEqual(m["size_bytes"],13)
             self.assertFalse(m["signed"])
