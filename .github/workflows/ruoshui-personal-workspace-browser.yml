@@ -1,0 +1,37 @@
+name: Ruoshui personal workspace browser acceptance
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/personal-workspace*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/ruoshui-home*'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/toolbox/**'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
+permissions:
+  contents: read
+jobs:
+  personal-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/personal-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real local browser acceptance without production credentials
+        run: node scripts/browser-ruoshui-personal-workspace.mjs
