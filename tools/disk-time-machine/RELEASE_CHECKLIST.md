@@ -9,7 +9,9 @@
 - 证据：[Actions #48732666939](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48732666939)。
 
 - RC10：七组 CI 通过，真实 USN 文件增长影子对照8192字节，与完整扫描一致；仅限已知夹具身份，不代表通用增量写入。见 [RC10 日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749560726)。
-- 百万真实文件专项：[运行记录](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749489307)，须核实最终报告。
+- 百万真实文件专项通过：普通扫描41.031秒，重扫及七日比较41.874秒，两份快照数据库111906816字节。[报告](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48749489307)。不包括文件生成耗时。
+- RC11 七组任务通过，USN 扩容、截断、等长覆盖影子对照均一致，重命名正确回退。[报告](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48750295144)。
+- RC12 新增打包 EXE 九项临时夹具自检及报告，当前尚待实际运行确认。
 - 只读候选版可以单独验收；实验性 MFT/USN 功能不作为稳定功能宣传，实际隔离、自动删除和自动更新不在只读首发范围内。
 
 ## 本候选版待验收
@@ -20,7 +22,9 @@
 - [ ] 文件搜索、风险筛选、分页一致性、容量概览、目录树、趋势图和矩形图人工验收。
 - [ ] 手动导入计划任务并验证实际执行、重复任务与断电恢复。
 - [ ] 数据库一致性备份、恢复演练、长期增长及磁盘占用测试。
-- [ ] 100000及更大真实文件基准、真实 MFT 枚举覆盖与 USN 日志换代实验。
+- [x] 十万与百万真实临时文件基准（上述历史 CI 证据）。
+- [ ] 当前提交 EXE 端到端自检及报告。
+- [ ] 实验性全卷 MFT/通用 USN 增量能力独立验收，不纳入只读首发功能承诺。
 - [ ] 分发来源、发布说明、签名策略、安全审查及回滚流程确认。
 
 ## 明确排除
