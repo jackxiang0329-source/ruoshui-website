@@ -23,6 +23,7 @@ from journal_tracker import poll
 from journal_audit import audited_scan
 from daily_scan import daily
 from scheduled_entry import main as scheduled_main
+from acceptance import main as acceptance_main
 import json
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
@@ -575,6 +576,8 @@ class App:
 
 if __name__=="__main__":
     import sys
+    if len(sys.argv)>1 and sys.argv[1]=="--acceptance-report":
+        raise SystemExit(acceptance_main(sys.argv[2:]))
     if len(sys.argv)>1 and sys.argv[1]=="--scheduled-scan":
         raise SystemExit(scheduled_main(sys.argv[2:]))
     root=tk.Tk()
