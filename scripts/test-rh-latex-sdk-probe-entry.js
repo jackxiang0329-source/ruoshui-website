@@ -18,6 +18,24 @@ cases['xe-primitive-otf-eager']={...otf,lazy:false};
 cases['xe-primitive-otf-absolute']={...otf,source:otf.source.replace('lmroman10-regular.otf','/texlive/texmf-dist/fonts/opentype/public/lm/lmroman10-regular.otf')};
 cases['xe-primitive-otf-local']={...otf,source:otf.source.replace('lmroman10-regular.otf','./rhmath-probe-native.otf'),localFont:'rhmath-probe-native.otf',lazy:false};
 cases['xe-primitive-ttf-local']={...cases['xe-primitive-ttf-local'],localFont:'rhmath-probe-native.ttf',lazy:false};
+// Diagnostic only: ordinary TeX input visibility is independent of the native
+// font loader. Opening a file does not establish its full bytes or explain
+// failures inside FreeType, fontconfig, HarfBuzz or the WASM filesystem.
+for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local']){
+ const c=cases[id];
+ const prefix=[
+  '\\immediate\\write16{RHMATH-PROBE:before-file-open}',
+  '\\openin1=./'+c.localFont,
+  '\\ifeof1',
+  '\\immediate\\write16{RHMATH-PROBE:file-open-missing}',
+  '\\else',
+  '\\immediate\\write16{RHMATH-PROBE:file-open-visible}',
+  '\\fi',
+  '\\closein1',
+  '\\immediate\\write16{RHMATH-PROBE:after-file-open}'
+ ].join('\n')+'\n';
+ cases[id]={...c,source:prefix+c.source};
+}
 // Only fixed fixtures can request a native control; never accept user paths.
 window.rhmathDirectSdkLocalSource=id=>{const c=cases[id];if(!c?.localFont)throw Error('unknown fixed native fixture');return c.source};
 let live=null;
@@ -26,7 +44,7 @@ window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
  if(!Object.hasOwn(cases,id))throw Error('unknown fixed fixture');
  const c=cases[id],logs=[],errors=[],milestones=[];let compiler,phase='init';
  live={id,phase,lazyFS:c.lazy!==false,logs,errors,milestones,outcome:null};
- const onLog=v=>{const line=String(v).slice(0,800);for(const stage of ['before-font','after-font','after-shipout'])if(line.includes('RHMATH-PROBE:'+stage)&&!milestones.includes(stage))milestones.push(stage);logs.push(line);if(logs.length>100)logs.shift();if(/font|icu|ucnv|TeX ERR/i.test(line)){errors.push(line);if(errors.length>60)errors.shift()}};
+ const onLog=v=>{const line=String(v).slice(0,800);for(const stage of ['before-file-open','file-open-missing','file-open-visible','after-file-open','before-font','after-font','after-shipout'])if(line.includes('RHMATH-PROBE:'+stage)&&!milestones.includes(stage))milestones.push(stage);logs.push(line);if(logs.length>100)logs.shift();if(/font|icu|ucnv|TeX ERR/i.test(line)){errors.push(line);if(errors.length>60)errors.shift()}};
  try{
   compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:c.lazy!==false});
   await compiler.init();phase='compile';live.phase=phase;
