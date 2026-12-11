@@ -56,6 +56,19 @@ export async function moderation(request,env,now,{json,fail,body}){
  }
  if(request.method!=='POST')return fail(405,'请求方法不允许');
  let x;try{x=await body(request)}catch{return fail(400,'请求格式错误')}
+ if(p==='/api/short-links/mod/owner-policy'){
+  if(typeof x.slug!=='string'||!SLUG.test(x.slug)||!['read','update'].includes(x.action))return fail(400,'账户策略参数错误');
+  const row=await db.prepare('SELECT owner_id FROM short_links WHERE slug=? AND owner_id IS NOT NULL').bind(x.slug).first();
+  if(!row)return fail(404,'未找到成员短链');
+  if(x.action==='read'){
+   if(Object.keys(x).some(k=>!['slug','action'].includes(k)))return fail(400,'查询参数错误');
+   const policy=await db.prepare('SELECT blocked,daily_limit,total_limit FROM short_link_owner_policy WHERE owner_id=?').bind(row.owner_id).first()||{blocked:0,daily_limit:20,total_limit:1000};
+   return json(200,{ok:true,policy:{blocked:!!policy.blocked,dailyLimit:policy.daily_limit,totalLimit:policy.total_limit}});
+  }
+  if(Object.keys(x).some(k=>!['slug','action','blocked','dailyLimit','totalLimit'].includes(k))||typeof x.blocked!=='boolean'||!Number.isInteger(x.dailyLimit)||x.dailyLimit<1||x.dailyLimit>200||!Number.isInteger(x.totalLimit)||x.totalLimit<x.dailyLimit||x.totalLimit>10000)return fail(400,'额度或账户封禁参数无效');
+  await db.prepare('INSERT INTO short_link_owner_policy(owner_id,blocked,daily_limit,total_limit,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(owner_id) DO UPDATE SET blocked=excluded.blocked,daily_limit=excluded.daily_limit,total_limit=excluded.total_limit,updated_at=excluded.updated_at').bind(row.owner_id,x.blocked?1:0,x.dailyLimit,x.totalLimit,now).run();
+  return json(200,{ok:true,policy:{blocked:x.blocked,dailyLimit:x.dailyLimit,totalLimit:x.totalLimit}});
+ }
  if(p==='/api/short-links/mod/link'){
   if(typeof x.slug!=='string'||!SLUG.test(x.slug)||typeof x.blocked!=='boolean')return fail(400,'短链审核参数错误');
   const row=await db.prepare('UPDATE short_links SET blocked_at=? WHERE slug=? AND (blocked_at IS NULL)=? RETURNING slug').bind(x.blocked?now:null,x.slug,x.blocked?1:0).first();
