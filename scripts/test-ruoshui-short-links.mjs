@@ -132,7 +132,7 @@ assert.equal((await call('/s/account-a','GET',undefined,false,memberEnv,now)).st
 const aStats=await (await member(aSession,'stats')).json(),bStats=await (await member(bSession,'stats')).json();
 assert.equal(aStats.summary.total,1);assert.equal(aStats.summary.visits,1);assert.equal(aStats.trend.at(-1).visits,1);assert.equal(aStats.top[0].slug,'account-a');
 assert.equal(bStats.summary.total,1);assert.equal(bStats.summary.visits,0);assert.equal(bStats.trend.at(-1).visits,null);
-const adminStats=await (await call('/api/short-links/stats')).json();assert.equal(adminStats.summary.visits,2);
+const adminStats=await (await call('/api/short-links/stats')).json();assert.equal(adminStats.summary.visits,3);assert.equal(adminStats.trend.at(-1).visits,2);
 assert.ok(!(await (await call('/api/short-links/list')).json()).items.some(x=>x.slug.startsWith('account-')));
 assert.throws(()=>sql.prepare("UPDATE short_links SET owner_id=? WHERE slug='account-a'").run(b.id),/immutable/);
 const parallel=await Promise.all(Array.from({length:23},(_,i)=>member(aSession,'create',{target,slug:'quota-'+i})));
