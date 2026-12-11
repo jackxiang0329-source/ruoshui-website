@@ -2,6 +2,7 @@ import {routeCatalogBoundary} from './catalog-api.mjs';
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {networkLab} from './network-lab.mjs';
+import {mdniceSync} from './mdnice-sync.mjs';
 import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './site-security.mjs';
 import {adminRateGate,readResearchAudit} from './research-admin-security.mjs';
 import {readExamRequest} from './exam-request.mjs';
@@ -228,6 +229,8 @@ if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(re
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
 if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
+// The existing outer API gate remains authoritative. No production binding is enabled.
+if(p.startsWith('/api/mdnice/'))return mdniceSync(request,env);
 if(p.startsWith("/api/exam/"))return examGateway(request,env,u);
 if(p.startsWith("/api/open-math/local/"))return omLocal(request,env,u);
 if(p.startsWith("/api/open-math/")){

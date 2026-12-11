@@ -335,6 +335,12 @@
         "scripts/test-rhmath-mdnice-library.mjs"
       ],
       [
+        "scripts/test-rhmath-mdnice-renderer.mjs"
+      ],
+      [
+        "scripts/test-rhmath-mdnice-sync.mjs"
+      ],
+      [
         "scripts/test-rhmath-mdnice-core.mjs"
       ],
       [
