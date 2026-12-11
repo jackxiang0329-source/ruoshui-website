@@ -1,9 +1,9 @@
 import {mediaCommand,MEDIA_RUNTIME,validMediaManifest} from './media-local-core.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
-function controls(){run.disabled=!enabled||!!active;cancel.disabled=!active}
+function controls(){const busy=!!active;run.disabled=!enabled||busy;cancel.disabled=!busy;$('file').disabled=busy;$('operation').disabled=busy;form.setAttribute('aria-busy',String(busy));fields()}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
-function fields(){const op=$('operation').value,hasStart=['trim','frame'].includes(op),hasDuration=op==='trim',hasQuality=op==='compress';$('trimFields').hidden=!hasStart;$('durationField').hidden=!hasDuration;$('qualityFields').hidden=!hasQuality;$('start').disabled=!hasStart;$('duration').disabled=!hasDuration;$('quality').disabled=!hasQuality}
+function fields(){const op=$('operation').value,hasStart=['trim','frame'].includes(op),hasDuration=op==='trim',hasQuality=op==='compress';$('trimFields').hidden=!hasStart;$('durationField').hidden=!hasDuration;$('qualityFields').hidden=!hasQuality;$('start').disabled=!!active||!hasStart;$('duration').disabled=!!active||!hasDuration;$('quality').disabled=!!active||!hasQuality}
 $('operation').addEventListener('change',fields);
 function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
