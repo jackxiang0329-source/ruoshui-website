@@ -84,6 +84,7 @@ on:
       - 'ruoshui/integration-native-publication-isolation-20261211'
       - 'ruoshui/integration-sdk-font-differential-20261211'
       - 'ruoshui/integration-cloud-release-gates-20261212'
+      - 'ruoshui/integration-model-capability-20261212'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'

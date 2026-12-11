@@ -335,8 +335,10 @@ try:
         # the separately authorized vision helper. No actual provider is contacted.
         pub=context.new_page()
         pub.on('pageerror',lambda e:errors.append(str(e)))
-        pub.on('dialog',lambda d:d.accept())
+        probe_state={'approve':True,'reported':'fixture-main','wrong':False}
+        pub.on('dialog',lambda d:d.accept() if probe_state['approve'] else d.dismiss())
         pub_calls=[]
+        probe_calls=[]
         helper_url='https://vision-fixture.example/v1/chat/completions'
         invalid_helper=False
         partial_helper=False
@@ -352,6 +354,27 @@ try:
                 route.fulfill(status=204,headers=cors);return
             assert req.method=='POST'
             msgs=req.post_data_json['messages']
+            if req.post_data_json.get('max_tokens')==256:
+                assert req.url==MAIN and req.headers.get('authorization')=='Bearer publication-fixture-secret'
+                assert len(msgs)==2 and msgs[0]['role']=='system' and msgs[1]['role']=='user'
+                serialized=json.dumps(msgs,ensure_ascii=False)
+                assert 'PublicationPrivatePromptMarker' not in serialized
+                assert all(f['name'] not in serialized for f in fixtures)
+                probe_calls.append(msgs)
+                if isinstance(msgs[1]['content'],str):
+                    assert msgs[1]['content']=='RHMath-abcdef123456'
+                    answer=msgs[1]['content']
+                else:
+                    assert len(msgs[1]['content'])==2
+                    urls=image_urls(msgs)
+                    assert len(urls)==1 and urls[0].startswith('data:image/png;base64,') and urls[0] not in images
+                    raw=base64.b64decode(urls[0].split(',',1)[1],validate=True)
+                    assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==320 and int.from_bytes(raw[20:24],'big')==110
+                    assert 'ABCDEF' not in msgs[1]['content'][0]['text']
+                    answer='ABCDEF'
+                result=response('WRONG' if probe_state['wrong'] else answer,probe_state['reported'])
+                route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(result))
+                return
             pub_calls.append((req.url,msgs,req.headers.get('authorization')))
             if req.url==helper_url:
                 assert req.headers.get('authorization')=='Bearer vision-fixture-secret'
@@ -380,6 +403,45 @@ try:
             pub.locator('#'+field).uncheck()
         pub.locator('#aiPrompt').fill('PublicationPrivatePromptMarker')
         original_source=pub.locator('#source').input_value()
+        # Deterministic nonce only for this local browser fixture; real UI renders the PNG.
+        pub.evaluate("window.fixtureOriginalUUID=crypto.randomUUID.bind(crypto); crypto.randomUUID=()=> 'abcdef12-3456-4abc-8abc-123456789abc'")
+        pub.locator('#aiMaterials').set_input_files(fixtures)
+        probe_state['approve']=False
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert not probe_calls
+        probe_state['approve']=True
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('文本挑战通过')
+        expect(pub.locator('#aiConnection')).to_contain_text('返回模型标识一致')
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert len(probe_calls)==1
+        probe_state['wrong']=True
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('文本挑战未通过')
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert len(probe_calls)==2
+        probe_state['wrong']=False
+        probe_state['reported']='fixture-alias'
+        pub.locator('#aiTestVision').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('返回标识不同')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('unknown')
+        expect(pub.locator('#aiTestVision')).to_be_enabled()
+        assert len(probe_calls)==3
+        probe_state['reported']='fixture-main'
+        pub.locator('#aiTestVision').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('合成图片挑战通过')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('yes')
+        expect(pub.locator('#aiTestVision')).to_be_enabled()
+        assert len(probe_calls)==4 and not pub_calls
+        pub.locator('#aiModel').fill('fixture-new')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('unknown')
+        expect(pub.locator('#aiConnection')).to_contain_text('尚未验证')
+        pub.locator('#aiModel').fill('fixture-main')
+        pub.evaluate("crypto.randomUUID=window.fixtureOriginalUUID; delete window.fixtureOriginalUUID")
+        assert pub.locator('#source').input_value()==original_source
+        assert pub.locator('#aiPrompt').input_value()=='PublicationPrivatePromptMarker'
+        print('PASS: bounded text/image capability challenge, consent refusal, model identity mismatch, privacy and invalidation in actual publication browser',flush=True)
         pub.locator('#aiVisionMode').select_option('auto')
         pub.locator('#aiVisionCapability').select_option('no')
         pub.locator('#aiMaterials').set_input_files(fixtures)

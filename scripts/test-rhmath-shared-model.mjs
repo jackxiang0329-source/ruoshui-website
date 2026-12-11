@@ -42,3 +42,31 @@ for(const [protocol,address,model] of [
 }
 shared.clearModelProfile(storage);assert.equal(readModelProfile(storage),null);
 console.log('个人工作台与原出版工作台同一实现、四协议、同一存储键及凭据拒绝回归通过');
+
+const {probeModel,runCapabilityChallenge,createVisionProbe,describeModelProbe}=await import('../cloudflare-rh/src/latex-ai-capability.mjs');
+const fixtures=[
+ ['openai','https://api.example.com/v1/chat/completions','max_tokens',r=>({model:'m',choices:[{finish_reason:'stop',message:{content:r}}]})],
+ ['responses','https://api.example.com/v1/responses','max_output_tokens',r=>({model:'m',status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:r}]}]})],
+ ['anthropic','https://api.example.com/v1/messages','max_tokens',r=>({model:'m',stop_reason:'end_turn',content:[{type:'text',text:r}]})],
+ ['gemini','https://api.example.com/v1beta/models/','generationConfig',r=>({modelVersion:'m',candidates:[{finishReason:'STOP',content:{parts:[{text:r}]}}]})]
+];
+for(const [protocol,endpoint,field,reply] of fixtures){
+ let calls=0;
+ const result=await probeModel({protocol,endpoint,model:'m',key:'fixture-key',challenge:()=> 'abcdef123456',fetcher:async(url,opts)=>{
+  calls++;assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
+  const body=JSON.parse(opts.body);assert.equal(field==='generationConfig'?body[field].maxOutputTokens:body[field],256);
+  assert.ok(opts.body.includes('RHMath-abcdef123456'));assert.ok(!opts.body.includes('fixture-key'));return new Response(JSON.stringify(reply('RHMath-abcdef123456')));
+ }});
+ assert.equal(calls,1);assert.equal(result.challengePassed,true);assert.equal(result.identity,'match');assert.equal(result.outputTokensRequested,256);assert.ok(!JSON.stringify(result).includes('fixture-key'));
+ const wrong=await probeModel({protocol,endpoint,model:'other',key:'fixture-key',challenge:()=> 'abcdef123456',fetcher:async()=>new Response(JSON.stringify(reply('wrong')))});
+ assert.equal(wrong.challengePassed,false);assert.equal(wrong.identity,'different');
+ assert.match(describeModelProbe(wrong),/未通过/);assert.match(describeModelProbe(wrong),/返回标识不同/);
+}
+let count=0;const config={protocol:'openai',endpoint:'https://api.example.com/v1/chat/completions',model:'m',key:'fixture-key'};
+await assert.rejects(()=>probeModel({...config,fetcher:async()=>{count++;return new Response('',{status:429})}}),/HTTP 429/);assert.equal(count,1);
+const aborted=new AbortController();aborted.abort();await assert.rejects(()=>probeModel({...config,signal:aborted.signal,fetcher:async()=>{throw Error('must not call')}}),e=>e.name==='AbortError');
+const canvas={getContext:()=>({fillRect(){},fillText(code){assert.equal(code,'ABC123')}}),toDataURL:()=> 'data:image/png;base64,AAAA'};
+const vision=createVisionProbe('ABC123',()=>canvas);assert.equal(canvas.width,320);assert.equal(canvas.height,110);
+const tested=await runCapabilityChallenge(config,{kind:'vision',vision,request:async request=>{assert.equal(request.probeBudget,256);assert.equal(request.messages[1].content[1].image_url.url,vision.image);assert.ok(!JSON.stringify(request.messages).includes('ABC123'));request.onMetadata({model:'m'});return 'ABC123'}});
+assert.equal(tested.challengePassed,true);assert.equal(tested.identity,'match');
+console.log('出版与组卷复用模型挑战，四协议固定输出请求上限、标识不一致、无重试、取消及合成图片合同通过');

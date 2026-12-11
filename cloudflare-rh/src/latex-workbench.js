@@ -1,6 +1,7 @@
 import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningReply} from '../public/research-project-core.mjs';
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
+import {probeModel,createVisionProbe,describeModelProbe} from './latex-ai-capability.mjs';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,resolveAiAttachment} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
@@ -2457,25 +2458,31 @@ $('aiVisionProvider').onchange=()=>{
 $('aiProvider').onchange=()=>{
  resetAiModelContext();$('aiKey').value='';$('aiVisionCapability').value='unknown';
  const preset=aiProviderPresets[$('aiProvider').value];if(!preset||!['openai','responses','anthropic','gemini'].includes(preset.protocol))return;
- $('aiVisionCapability').value=preset.images===true?'yes':'unknown';$('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
+ $('aiVisionCapability').value='unknown';$('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
  aiNotice('已填入服务地址；请填写实际模型 ID 与 API Key。图像能力须以所选模型为准。');
 };
-$('aiTestConnection').onclick=async()=>{
+async function runModelProbe(kind){
  if(aiAbort||active||ioBusy)return;
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value;
- const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiTestConnection').disabled=true;$('aiCancel').disabled=false;
+ const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiTestConnection').disabled=true;$('aiTestVision').disabled=true;$('aiCancel').disabled=false;
  const current=()=>!abort.signal.aborted&&$('aiEndpoint').value===endpoint&&$('aiKey').value===key&&$('aiModel').value===model&&$('aiProtocol').value===protocol;
- const timer=setTimeout(()=>abort.abort(),45000);
+ let timer;
  try{
   const target=aiEndpoint(endpoint,protocol,model);
   if(!key.trim()||!model.trim())throw Error('请填写模型 ID 与 API Key。');
-  if(!confirm('向 '+new URL(target).origin+' 发送一次最小测试请求？不发送原稿、附件和会话，可能产生少量 API 费用。'))return;
-  $('aiConnection').textContent='正在进行实际 API 请求…';let reported='';
-  await requestAiProject({endpoint,key,model,protocol,messages:[{role:'user',content:'请仅回复 RHMath-OK。'}],signal:abort.signal,onMetadata:m=>reported=m.model});
-  if(current())$('aiConnection').textContent='文本请求成功。请求模型：'+model.trim()+'；服务返回模型：'+(reported||'未提供')+'。这不代表视觉、推理或流式能力已经验证。';
- }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if($('aiEndpoint').value===endpoint&&$('aiModel').value===model&&$('aiProtocol').value===protocol&&$('aiKey').value===key)$('aiConnection').textContent='连接测试已取消或超时。'}
- finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiCancel').disabled=true}
-};
+  if(!confirm('向 '+new URL(target).origin+' 发送一次'+(kind==='vision'?'合成图片':'文本')+'测试？仅发送固定测试资料，不发送原稿、附件和会话；请求256输出Token上限，可能收费，失败不会自动重试。'))return;
+  if(kind==='vision')$('aiVisionCapability').value='unknown';
+  $('aiConnection').textContent='正在进行实际 API 请求…';timer=setTimeout(()=>abort.abort(),45000);
+  const result=await probeModel({endpoint,key,model,protocol,kind,vision:kind==='vision'?createVisionProbe():null,signal:abort.signal});
+  if(current()){
+   $('aiConnection').textContent=describeModelProbe(result);
+   if(kind==='vision'&&result.challengePassed&&result.identity==='match')$('aiVisionCapability').value='yes';
+  }
+ }catch(e){if(current())$('aiConnection').textContent='连接测试未通过：请核对模型、接口、额度或256输出Token预算兼容性；没有自动重试。';else if($('aiEndpoint').value===endpoint&&$('aiModel').value===model&&$('aiProtocol').value===protocol&&$('aiKey').value===key)$('aiConnection').textContent='连接测试已取消或超时。'}
+ finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiTestVision').disabled=false;$('aiCancel').disabled=true}
+}
+$('aiTestConnection').onclick=()=>runModelProbe('text');
+$('aiTestVision').onclick=()=>runModelProbe('vision');
 let aiExperimentRecord=null;
 $('aiExperimentRun').onclick=async()=>{
  if(aiAbort||active||ioBusy)return;
