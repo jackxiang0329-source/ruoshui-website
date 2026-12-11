@@ -35,7 +35,7 @@ def enumerate_records(ioctl,max_batches=64,start=0):
         cursor=nxt
     return dict(status="partial",cursor=str(cursor),records=records,unsupported=unknown,eof=False)
 
-def candidate_paths(records,drive,root_id):
+def candidate_paths(records,drive,root_id,verified_root=False):
     """以完整64位文件引用号关联；拒绝孤儿、循环、歧义及重解析点。
     路径仅为候选，未与当前文件句柄验证，不可用于清理。
     """
@@ -51,7 +51,12 @@ def candidate_paths(records,drive,root_id):
         by_id[key]=r
     cache={}
     base=by_id.get(root_id)
-    if base and base["attributes"]&DIRECTORY and not base["attributes"]&REPARSE and root_id not in ambiguous:
+    # 有界 MFT 枚举可能未包含根记录。仅接受调用方已通过同卷句柄核验的根身份。
+    # 若枚举确实包含根记录但属性冲突，仍拒绝，不以外部锚点掩盖异常。
+    if root_id not in ambiguous and (
+        (base and base["attributes"]&DIRECTORY and not base["attributes"]&REPARSE)
+        or (base is None and verified_root)
+    ):
         cache[root_id]=root
     def resolve(fid):
         chain=[]
@@ -68,8 +73,9 @@ def candidate_paths(records,drive,root_id):
                     or name.endswith((" ","."))):
                 return None
             parent=r["parent_id"]
-            if parent not in by_id or not by_id[parent]["attributes"]&DIRECTORY:
-                return None
+            if parent!=root_id or root_id not in cache:
+                if parent not in by_id or not by_id[parent]["attributes"]&DIRECTORY:
+                    return None
             chain.append((cur,name))
             cur=parent
             if len(chain)>1024:
@@ -97,10 +103,16 @@ def probe(drive,max_batches=64,verify_limit=0):
         if root_meta["serial"]!=serial or not root_meta["directory"] or root_meta["attributes"]&REPARSE:
             return {"status":"volume_changed","note":"卷根身份验证失败；不进行路径核验。"}
         root_id=root_meta["file_id"]
-        paths=candidate_paths(records,drive,root_id)
-        sample=verify_candidates({k:v for k,v in paths.items() if k!=root_id},serial,limit=verify_limit) if verify_limit else None
+        paths=candidate_paths(records,drive,root_id,verified_root=True)
+        files={r["file_id"] for r in records if not r["attributes"]&DIRECTORY}
+        sample=verify_candidates({k:v for k,v in paths.items() if k in files},serial,limit=verify_limit) if verify_limit else None
+        ids={r["file_id"] for r in records}
+        diagnostics=dict(root_record_present=root_id in ids,
+                         direct_root_children=sum(r["parent_id"]==root_id and r["file_id"]!=root_id for r in records),
+                         missing_parent_records=sum(r["parent_id"] not in ids and r["parent_id"]!=root_id for r in records),
+                         candidate_file_count=sum(k in files for k in paths))
         return dict(result,volume_serial=serial,record_count=len(records),verified_sample=sample,
-                    candidate_count=len(paths),unmapped_count=len({r["file_id"] for r in records})-len(paths),
+                    candidate_count=len(paths),unmapped_count=len(ids)-len(paths),mapping_diagnostics=diagnostics,
                     note="仅枚举记录和候选路径，不提供文件大小，不保证完整硬链接路径；没有写入快照。")
     except (OSError,ValueError) as exc:
         return {"status":"unavailable","error":str(exc),"note":"不自动提权；普通扫描仍可使用。"}
