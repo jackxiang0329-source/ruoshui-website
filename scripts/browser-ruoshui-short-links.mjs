@@ -46,6 +46,16 @@ async function serve(req,res){
 }
 const waitText=async(page,id,fragment)=>page.waitForFunction(([id,fragment])=>document.getElementById(id)?.textContent.includes(fragment),[id,fragment]);
 const waitValue=async(page,id,value)=>page.waitForFunction(([id,value])=>document.getElementById(id)?.value===value,[id,value]);
+// Independent decoder, not the generator's own matrix or image header.
+function decodeQr(path,expected){
+ const raw=execFileSync('zbarimg',['--quiet','--raw','--set','*.disable','--set','qrcode.enable',path],{encoding:'utf8',timeout:10000,stdio:['ignore','pipe','pipe']});
+ assert.equal(raw,expected+'\n','decoded QR payload must match exactly');
+}
+async function downloadQr(page,id,path){
+ const pending=page.waitForEvent('download');
+ await page.locator('#'+id).click();
+ const d=await pending;await d.saveAs(path);
+}
 const checkWidth=async page=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'horizontal page overflow');
 try{
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(tmp,'key.pem'),'-out',join(tmp,'cert.pem'),'-days','1','-subj','/CN=localhost'],{stdio:'ignore'});
@@ -71,6 +81,24 @@ try{
  }
  assert.deepEqual([...readFileSync(join(tmp,'qr.png')).subarray(0,8)],[137,80,78,71,13,10,26,10]);
  assert.match(readFileSync(join(tmp,'qr.svg'),'utf8'),/^<svg /);
+ const expectedQr=origin+'/s/browser-alice';
+ decodeQr(join(tmp,'qr.png'),expectedQr);
+ execFileSync('rsvg-convert',['-o',join(tmp,'qr-raster.png'),join(tmp,'qr.svg')],{timeout:10000});
+ decodeQr(join(tmp,'qr-raster.png'),expectedQr);
+ // Every supported combination, including the smallest 4 px/module and high correction.
+ let decoded=0;
+ for(const level of ['M','Q','H'])for(const ink of ['black','green','blue'])for(const scale of ['4','8','12','16']){
+  await page.locator('#qrLevel').selectOption(level);
+  await page.locator('#qrInk').selectOption(ink);
+  await page.locator('#qrScale').selectOption(scale);
+  await page.locator('#qrGenerate').click();
+  const png=join(tmp,'matrix.png'),svg=join(tmp,'matrix.svg'),raster=join(tmp,'matrix-raster.png');
+  await downloadQr(page,'qrPng',png);await downloadQr(page,'qrSvg',svg);
+  decodeQr(png,expectedQr);execFileSync('rsvg-convert',['-o',raster,svg],{timeout:10000});decodeQr(raster,expectedQr);
+  decoded+=2;
+ }
+ assert.equal(decoded,72);
+ console.log('弱水短链接：36 种二维码参数组合，72 份实际 PNG/SVG 独立 ZBar 解码通过。');
  await page.locator('#resolveInput').fill('browser-alice');await page.locator('#resolve').click();await waitText(page,'resolveResult','https://example.com/demo?q=1');
  assert.equal((await ctx.request.get(origin+'/s/browser-alice',{maxRedirects:0})).status(),302);
  await page.locator('#refresh').click();await waitText(page,'stats','累计访问 1');
