@@ -8,6 +8,7 @@ from tkinter import ttk, filedialog
 from disk_time_machine import open_db, scan, recent, compare, classify, PERIODS, trend
 from storage_metrics import add_protected
 from risk_catalog import explain
+from analysis_views import directory_view, growth_alert, retention_preview
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
@@ -35,6 +36,9 @@ class App:
         self.message=tk.StringVar(value="选择目录，建立首个快照。所有操作均为只读。")
         self.results=queue.Queue()
         self.busy=False
+        self.view_folder="."
+        self.view_root=None
+        self.directory_rows={}
         self.detailed=tk.BooleanVar(value=False)
         frame=ttk.Frame(window,padding=16)
         frame.pack(fill="both",expand=True)
@@ -56,6 +60,15 @@ class App:
             b=ttk.Button(buttons,text=title,command=lambda m=mode:self.run(m))
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
+        secondary=ttk.Frame(frame)
+        secondary.pack(fill="x",pady=(0,8))
+        for title,callback in (("目录分析",lambda:self.run("directory")),
+                               ("返回上级",self.parent_directory),
+                               ("空间增长提醒",lambda:self.run("alert")),
+                               ("历史保留预览",lambda:self.run("retention"))):
+            b=ttk.Button(secondary,text=title,command=callback)
+            b.pack(side="left",padx=(0,8))
+            self.buttons.append(b)
         self.detail_toggle=ttk.Checkbutton(frame,text="深度扫描（存储量及硬链接，较慢）",variable=self.detailed)
         self.detail_toggle.pack(anchor="w",pady=(0,8))
         self.progress=ttk.Progressbar(buttons,mode="indeterminate")
@@ -74,6 +87,7 @@ class App:
         self.details=tk.StringVar(value="选择一行查看风险解释。")
         ttk.Label(frame,textvariable=self.details,wraplength=940).pack(anchor="w",pady=10)
         self.table.bind("<<TreeviewSelect>>",self.select)
+        self.table.bind("<Double-1>",self.enter_directory)
         self.row_details={}
         window.protocol("WM_DELETE_WINDOW",self.close)
         window.after(100,self.drain)
@@ -83,7 +97,7 @@ class App:
         if path:
             self.root.set(path)
 
-    def run(self,mode):
+    def run(self,mode,folder="."):
         if self.busy:
             return
         root=self.root.get().strip()
@@ -96,14 +110,20 @@ class App:
         self.progress.start(15)
         for widget in [self.entry,self.pick,self.period_box,self.detail_toggle,*self.buttons]:
             widget.configure(state="disabled")
-        threading.Thread(target=self.worker,args=(mode,root,days,self.detailed.get()),daemon=True).start()
+        threading.Thread(target=self.worker,args=(mode,root,days,self.detailed.get(),folder),daemon=True).start()
 
-    def worker(self,mode,root,days,detailed):
+    def worker(self,mode,root,days,detailed,folder):
         db=None
         try:
             db=open_db(self.db_path.resolve())
             if mode=="scan":
                 result=scan(db,root,self.db_path.resolve(),detailed)
+            elif mode=="directory":
+                result=directory_view(db,root,folder)
+            elif mode=="alert":
+                result=growth_alert(db,root)
+            elif mode=="retention":
+                result=retention_preview(db)
             elif mode=="trend":
                 result=trend(db,root,days)
             elif mode=="protect":
@@ -139,8 +159,33 @@ class App:
     def render(self,mode,root,result):
         self.table.delete(*self.table.get_children())
         self.row_details.clear()
+        self.directory_rows.clear()
+        self.view_root=None
         self.details.set("选择一行查看风险解释。")
         status=STATUS.get(result.get("status"),result.get("status","完成"))
+        if mode=="directory":
+            self.view_root=root
+            self.view_folder=result.get("folder",".")
+            self.message.set(status+"。 "+self.view_folder+"： "+format_bytes(result.get("logical_bytes"))+"；双击目录继续查看。")
+            for e in result.get("entries",[]):
+                key=self.table.insert("","end",values=(e["name"],format_bytes(e["logical_bytes"]),"目录" if e["kind"]=="directory" else "文件",f"{e['files']} 个文件"))
+                self.directory_rows[key]=e
+                self.row_details[key]="逻辑长度统计，不代表可删除空间。"
+            if result.get("other_bytes"):
+                self.table.insert("","end",values=("其余条目",format_bytes(result["other_bytes"]),"未展开",""))
+            return
+        if mode=="retention":
+            self.message.set(f"历史库占用 {format_bytes(result['database_pages_bytes'])}；保留 {result['keep_days']} 天，{result['candidate_count']} 个旧快照候选；本操作不删除。")
+            for e in result["candidates"]:
+                self.table.insert("","end",values=(e["root"],"—",e["time"],f"快照 #{e['id']}"))
+            return
+        if mode=="alert":
+            if "delta_bytes" in result:
+                prefix="达到增长阈值" if result["status"]=="alert" else "未达到增长阈值"
+                self.message.set(prefix+"： "+format_bytes(result["delta_bytes"])+"；阈值 "+format_bytes(result["threshold_bytes"])+"；"+result["note"])
+            else:
+                self.message.set(status)
+            return
         if mode=="protect":
             self.message.set("已保护目录及其子目录："+result["protected"]+"；下次扫描生效。")
             return
@@ -171,6 +216,18 @@ class App:
                 detail["advice"]="仅表示此路径未出现在新快照中，可能已移除或改名，不代表可清理文件。"
             key=self.table.insert("","end",values=(r["path"],format_bytes(r.get("delta",r.get("logical_bytes"))),detail["app"],detail["label"]))
             self.row_details[key]=detail["advice"]
+
+    def enter_directory(self,event=None):
+        selected=self.table.selection()
+        if self.view_root!=self.root.get().strip() or not selected:
+            return
+        e=self.directory_rows.get(selected[0])
+        if e and e["kind"]=="directory":
+            self.run("directory",e["path"])
+
+    def parent_directory(self):
+        if self.view_root==self.root.get().strip():
+            self.run("directory",str(Path(self.view_folder).parent))
 
     def show_trend(self,points):
         if not points:
