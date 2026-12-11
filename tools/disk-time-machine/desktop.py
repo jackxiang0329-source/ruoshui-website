@@ -11,6 +11,9 @@ from risk_catalog import explain
 from analysis_views import directory_view, growth_alert, retention_preview
 from treemap import rectangles
 from safety_review import review
+from mft_index import probe
+from journal_tracker import poll
+from daily_scan import daily
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
@@ -76,6 +79,12 @@ class App:
             b=ttk.Button(secondary,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
+        advanced=ttk.Frame(frame)
+        advanced.pack(fill="x",pady=(0,8))
+        for title,mode in (("NTFS 枚举探测","mft"),("USN 变更检查","usn"),("按日建立快照","daily")):
+            b=ttk.Button(advanced,text=title,command=lambda m=mode:self.run(m))
+            b.pack(side="left",padx=(0,8))
+            self.buttons.append(b)
         self.detail_toggle=ttk.Checkbutton(frame,text="深度扫描（存储量及硬链接，较慢）",variable=self.detailed)
         self.detail_toggle.pack(anchor="w",pady=(0,8))
         self.progress=ttk.Progressbar(buttons,mode="indeterminate")
@@ -125,6 +134,12 @@ class App:
             db=open_db(self.db_path.resolve())
             if mode=="scan":
                 result=scan(db,root,self.db_path.resolve(),detailed)
+            elif mode in ("mft","usn"):
+                from ntfs_journal import normalize_drive
+                drive=normalize_drive(root)
+                result=probe(drive) if mode=="mft" else poll(db,drive)
+            elif mode=="daily":
+                result=daily(db,root,self.db_path.resolve())
             elif mode=="review":
                 result=review(db,root,folder)
             elif mode=="directory":
@@ -166,6 +181,17 @@ class App:
         self.window.after(100,self.drain)
 
     def render(self,mode,root,result):
+        if mode in ("mft","usn","daily"):
+            status=result.get("status","unknown")
+            if mode=="mft":
+                self.message.set(f"NTFS 枚举探测：{status}；记录数 {result.get('record_count','—')}；候选路径 {result.get('candidate_count','—')}。仅探测，不是容量快照。")
+            elif mode=="usn":
+                self.message.set(f"USN 变更检查：{status}；本批事件数 {result.get('record_count','—')}。事件数量不是文件容量。")
+            else:
+                s=result.get("scan",{})
+                self.message.set("按日快照："+status+"；文件数 "+str(s.get("files","—"))+"；"+result.get("note",""))
+            self.details.set(result.get("error") or result.get("note",""))
+            return
         if mode=="review":
             self.message.set("只读安全复核完成；没有修改或删除任何文件。")
             self.details.set(("需人工复核：" if result["status"]=="manual_review" else "禁止作为清理候选：")+result["reason"])
