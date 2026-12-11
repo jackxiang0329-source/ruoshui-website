@@ -9,7 +9,7 @@ FIXTURES=[
     ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
 ]
 
-def compile_fixture(page,engine,source,tokens):
+def compile_fixture(page,engine,source,tokens,forbidden=()):
     page.locator("#source").fill(source)
     page.locator("#engine").select_option(engine)
     page.locator("#compile").click()
@@ -24,6 +24,7 @@ def compile_fixture(page,engine,source,tokens):
     assert raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF")
     text="".join(subprocess.check_output(["pdftotext",str(path),"-"],text=True).split())
     for token in tokens: assert token in text, "Missing PDF text "+token
+    for token in forbidden: assert token not in text, "Stale PDF text "+token
     print("PASS: main-site unified",engine,len(raw),"bytes",flush=True)
 
 with sync_playwright() as p:
@@ -57,6 +58,32 @@ with sync_playwright() as p:
             assert not any(url.endswith("/static/latex/worker.js") for url in requests)
             assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         finally:context.close()
+    # 同页连续切换内核，检查每次真实 PDF 的新标记及旧标记缺失。
+    context=browser.new_context(service_workers="block",accept_downloads=True)
+    requests=[];blocked=[]
+    def switch_route(r):
+        url=r.request.url
+        if not url.startswith(ORIGIN+"/") or "/rhmath-texlive/" in url:
+            blocked.append(url);r.abort()
+        else:r.continue_()
+    context.route("**/*",switch_route)
+    context.on("requestfinished",lambda req:requests.append(req.url))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        cases=[("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFOne\end{document}","RHMathSwitchPDFOne"),
+               ("xelatex",r"\documentclass{article}\begin{document}RHMathSwitchXeNative\end{document}","RHMathSwitchXeNative"),
+               ("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFTwo\end{document}","RHMathSwitchPDFTwo")]
+        for engine,source,marker in cases:
+            expect(page.locator("#unifiedBusytex")).to_be_checked()
+            compile_fixture(page,engine,source,[marker],forbidden=[other for _,_,other in cases if other!=marker])
+            assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+            assert not blocked,blocked
+            assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url for url in requests)
+        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
+            assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
+        print("PASS: same-page unified PDF -> Xe -> PDF; current PDF text and session cleanup verified",flush=True)
+    finally:context.close()
     # 同源资源故障时禁止悄悄转回旧引擎；使用同一真实主站页面。
     context=browser.new_context(service_workers="block",accept_downloads=True)
     attempted=[]

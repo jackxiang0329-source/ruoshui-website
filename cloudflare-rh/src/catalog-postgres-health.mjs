@@ -6,18 +6,21 @@ const CHECK=`SELECT current_database()=$1 AS database_ok, current_user=$2 AS rol
  FROM pg_catalog.pg_roles r WHERE r.rolname=current_user`;
 const SHAPE='SELECT id,subject,title,published_at FROM public.rs_public_catalog WHERE false';
 const label=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,62}$/.test(x);
-function closeQuietly(c){try{return Promise.resolve(c?.close()).catch(()=>{})}catch{return Promise.resolve()}}
 export async function probeCatalogPostgres({connect,expectedDatabase,expectedRole,timeoutMs=4000}={}){
  if(typeof connect!=='function'||!label(expectedDatabase)||!label(expectedRole)||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('Invalid catalog probe configuration');
- let timer,client,ended=false,closed=false;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('deadline')),timeoutMs)});
+ let timer,client,ended=false,closeTask;
+ // Share one release attempt, even if close throws, rejects or outlives the deadline.
+ function release(c){return closeTask??=Promise.resolve().then(()=>c.close());}
+ function releaseQuietly(c){if(c)void release(c).catch(()=>{});}
+ const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('deadline')),timeoutMs)});
  try{
-  client=await Promise.race([Promise.resolve().then(connect).then(c=>{if(ended)closeQuietly(c);return c}),timeout]);
+  client=await Promise.race([Promise.resolve().then(connect).then(c=>{if(ended)releaseQuietly(c);return c}),timeout]);
   if(typeof client?.query!=='function'||typeof client?.close!=='function')throw Error('connection');
   const r=await Promise.race([client.query(CHECK,[expectedDatabase,expectedRole]),timeout]);
   const row=r?.rows?.[0];if(r?.rows?.length!==1||row?.database_ok!==true||row.role_ok!==true||row.role_restricted!==true||row.can_read!==true||row.can_write!==false)throw Error('privilege');
   const shape=await Promise.race([client.query(SHAPE,[]),timeout]);if(!Array.isArray(shape?.rows)||shape.rows.length!==0)throw Error('schema');
-  await Promise.race([Promise.resolve().then(()=>client.close()),timeout]);closed=true;
+  await Promise.race([release(client),timeout]);
   return {ok:true,backend:'postgres',scope:'identity, selected role privileges and catalog columns only'};
  }catch{throw Error('Catalog PostgreSQL probe failed')}
- finally{ended=true;clearTimeout(timer);if(client&&!closed)closeQuietly(client)}
+ finally{ended=true;clearTimeout(timer);releaseQuietly(client)}
 }

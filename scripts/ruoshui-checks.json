@@ -119,6 +119,10 @@
         "scripts/test-ruoshui-cloud-preflight.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-deployment-metadata.mjs"
+      ],
+      [
         "scripts/test-ruoshui-storage-capacity.mjs"
       ],
       [
@@ -130,6 +134,122 @@
       ],
       [
         "scripts/test-ruoshui-catalog-postgres-health.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-validation.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-response.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-budget.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-budget-integration.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool-integration.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-pg-driver-guard.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-direct.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-hyperdrive.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-api.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-admission.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-api-sqlite.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-gateway.mjs",
+        "--worker"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-ui.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-import-plan.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-release-diff.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-sqlite-rehearsal.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-release-history.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-schema.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-sqlite-writer.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-verify.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-budget.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-archive.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-crypto.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-backup-r2.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-backup-confirm.mjs"
+      ],
+      [
+        "scripts/preview-ruoshui-catalog-import.mjs",
+        "--check",
+        "data/catalog/approved-manifest.json"
       ],
       [
         "--experimental-sqlite",
@@ -191,6 +311,10 @@
       ],
       [
         "scripts/test-ruoshui-api-security-gate.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-google-callback-boundary.mjs"
       ],
       [
         "scripts/test-ruoshui-exam-request.mjs"

@@ -29,5 +29,22 @@ try{
  const good=await go(cb(q,headers));eq(good.status,303);eq(good.headers.get('location'),'/account-center.html?login=ok');eq(good.headers.getSetCookie().length,2);const session=good.headers.getSetCookie()[1];ok(session.includes('SameSite=Strict'));ok(session.includes('HttpOnly'));eq(calls,2);
  const me=await accountSessionApi(new Request(base+'/api/account/session',{headers:{Cookie:session.split(';')[0]}}),env,now);eq(me.status,200);eq((await me.json()).account.id,id);
  const repeat=await go(cb(q,headers));eq(repeat.headers.get('location'),'/account-center.html?login=failed');eq(repeat.headers.getSetCookie().length,1);eq(calls,2);eq(sqlite.prepare('SELECT count(*) AS n FROM rs_sessions').get().n,1);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ // Two callbacks race for one state: at most one may exchange the code and issue a session.
+ const second=await go(launch());eq(second.status,303);const secondUrl=new URL(second.headers.get('location'));nonce=secondUrl.searchParams.get('nonce');
+ const secondQuery='code=synthetic&state='+secondUrl.searchParams.get('state'),secondHeaders={Cookie:second.headers.getSetCookie()[0].split(';')[0]};
+ const beforeCalls=calls;
+ const results=await Promise.all([go(cb(secondQuery,secondHeaders)),go(cb(secondQuery,secondHeaders))]);
+ eq(results.map(r=>r.headers.get('location')).sort(),['/account-center.html?login=failed','/account-center.html?login=ok']);eq(calls-beforeCalls,2);
+ const winner=results.find(r=>r.headers.get('location').endsWith('login=ok')),loser=results.find(r=>r!==winner);
+ eq(winner.headers.getSetCookie().length,2);eq(loser.headers.getSetCookie().length,1);
+ eq(sqlite.prepare('SELECT count(*) AS n FROM rs_sessions').get().n,2);eq(sqlite.prepare('SELECT count(*) AS n FROM rs_google_attempts').get().n,0);
+ const cookies=[session.split(';')[0],winner.headers.getSetCookie()[1].split(';')[0]];
+ const sessionRequest=c=>new Request(base+'/api/account/session',{headers:{Cookie:c,'CF-Connecting-IP':'192.0.2.1','Sec-Fetch-Site':'same-origin'}});
+ for(const c of cookies){const r=sessionRequest(c);eq(await apiSecurityGate(r,env),null);eq((await accountSessionApi(r,env,now)).status,200)}
+ // Logging out everywhere revokes both sessions, including the concurrently issued one.
+ const logout=new Request(base+'/api/account/logout-all',{method:'POST',headers:{Cookie:cookies[1],Origin:base,'Sec-Fetch-Site':'same-origin','CF-Connecting-IP':'192.0.2.1'}});
+ eq(await apiSecurityGate(logout,env),null);const loggedOut=await accountSessionApi(logout,env,now);eq(loggedOut.status,200);ok(loggedOut.headers.getSetCookie()[0].endsWith('Max-Age=0'));
+ for(const c of cookies){const expired=await accountSessionApi(sessionRequest(c),env,now);eq(expired.status,401);ok(expired.headers.getSetCookie()[0].endsWith('Max-Age=0'))}
+ eq(sqlite.prepare('SELECT auth_epoch FROM rs_accounts WHERE id=?').get(id).auth_epoch,1);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
  console.log('Google HTTP回调与安全网关：'+n+' 项真实 Node/SQLite/RSA 断言通过（模拟 Google HTTP/限流）');
 }finally{sqlite.close()}

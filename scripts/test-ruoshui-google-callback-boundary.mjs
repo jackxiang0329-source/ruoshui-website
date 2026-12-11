@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {GOOGLE_CALLBACK,isGoogleCallbackNavigation as recognize} from '../cloudflare-rh/src/google-callback-boundary.mjs';
+import {apiSecurityGate} from '../cloudflare-rh/src/api-security-gate.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const env={RUOSHUI_GOOGLE_LOGIN:'1',RUOSHUI_API_GATE:'1'};
+const base='https://rhmath.pages.dev',path='/api/auth/google/callback';
+const headers={'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document','Sec-Fetch-Site':'cross-site','CF-Connecting-IP':'192.0.2.1'};
+const req=({url=GOOGLE_CALLBACK,method='GET',patch={}}={})=>new Request(url,{method,headers:{...headers,...patch}});
+eq(GOOGLE_CALLBACK,base+path);
+for(const site of ['cross-site','same-origin','none'])eq(recognize(req({patch:{'Sec-Fetch-Site':site}}),env),true);
+for(const candidate of [{url:base+path+'/'},{url:base+'/api/account/session'},{url:'https://preview.example'+path},{url:'http://rhmath.pages.dev'+path},{method:'POST'},{method:'HEAD'},{patch:{Origin:'null'}},{patch:{Origin:base}},{patch:{'Sec-Fetch-Mode':'cors'}},{patch:{'Sec-Fetch-Dest':'iframe'}},{patch:{'Sec-Fetch-Site':'same-site'}},{patch:{'Sec-Fetch-Site':''}}])eq(recognize(req(candidate),env),false);
+for(const flag of [undefined,'0','true',1,true])eq(recognize(req(),{...env,RUOSHUI_GOOGLE_LOGIN:flag}),false);
+eq(recognize(req({url:GOOGLE_CALLBACK+'?error=access_denied'}),env),true); // Route recognition alone never approves login.
+let calls=[];const gateEnv={...env,RUOSHUI_SENSITIVE_LIMITER:{async limit({key}){calls.push(key);return {success:true}}}};
+eq(await apiSecurityGate(req(),gateEnv),null);eq(calls,['sensitive:192.0.2.1']);
+for(const candidate of [{url:base+path+'/'},{url:'https://preview.example'+path},{url:base+'/api/account/session'},{patch:{Origin:base}},{patch:{'Sec-Fetch-Dest':'iframe'}},{patch:{'Sec-Fetch-Mode':'cors'}},{method:'POST'}])eq((await apiSecurityGate(req(candidate),gateEnv)).status,403);
+eq(calls.length,1);eq((await apiSecurityGate(req(),{...gateEnv,RUOSHUI_GOOGLE_LOGIN:'0'})).status,403);eq(calls.length,1);
+const limited=await apiSecurityGate(req(),{...gateEnv,RUOSHUI_SENSITIVE_LIMITER:{limit:async()=>({success:false})}});eq(limited.status,429);eq(limited.headers.get('Retry-After'),'60');eq(limited.headers.get('Cache-Control'),'no-store');
+eq((await apiSecurityGate(req(),env)).status,503);
+eq((await apiSecurityGate(req({patch:{'CF-Connecting-IP':''}}),gateEnv)).status,503);eq(calls.length,1);
+console.log('Google callback boundary: '+n+' assertions passed (real gate and Request; simulated limiter)');
