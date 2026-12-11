@@ -51,7 +51,11 @@ try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
  // 捕获浏览器生命周期及 Worker 事件；只在 CI 输出原创夹具的诊断信息。
- page.on('crash',()=>console.error('MEDIA BROWSER CRASH'));
+ // 崩溃是明确失败终态，不应等待失效的页面协议或五分钟看门狗。
+ page.on('crash',()=>{
+  console.error('MEDIA BROWSER CRASH:',wanted.join(','),JSON.stringify(counts),[...served]);
+  process.exit(1);
+ });
  page.on('close',()=>console.log('MEDIA BROWSER PAGE CLOSED'));
  browser.on('disconnected',()=>console.log('MEDIA BROWSER DISCONNECTED'));
  page.on('worker',worker=>{
