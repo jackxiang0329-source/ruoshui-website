@@ -32,11 +32,17 @@ class Handler(SimpleHTTPRequestHandler):
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_port}/latex.html"
-def compile_pdf(page,source,engine="auto"):
+def compile_pdf(page,source,engine="auto",check_runtime_lock=False):
     page.locator("#source").fill(source)
     page.locator("#engine").select_option(engine)
     page.locator("#compile").click()
     try:
+        if check_runtime_lock:
+            expect(page.locator("#compile")).to_be_disabled(timeout=10000)
+            expect(page.locator("#unifiedBusytex")).to_be_disabled(timeout=10000)
+            expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+            expect(page.locator("#fontFailureBusytex")).to_have_count(0)
+            print("PASS: runtime selection locked during real compilation",flush=True)
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         actual=page.locator("#status").inner_text()
         assert "PDF 已生成" in actual, actual
@@ -86,7 +92,7 @@ def smoke_matrix(browser):
                 marker="RHMathProbe"+str(i)+engine
                 source=r"\documentclass{article}\begin{document}"+marker+r"\end{document}"
                 try:
-                    result=compile_pdf(page,source,engine)
+                    result=compile_pdf(page,source,engine,check_runtime_lock=True)
                 except AssertionError:
                     if engine=="xelatex" and "cannot read font names" in page.locator("#engineTrace").inner_text():
                         button=page.locator("#fontFailureHandoff")
