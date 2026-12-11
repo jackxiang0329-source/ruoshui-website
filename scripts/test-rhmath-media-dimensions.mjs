@@ -16,7 +16,7 @@ try{
   for(const [operation,quality,cap] of [['mp4','balanced',1280],['webm','balanced',1280],['mute','balanced',1280],['trim','balanced',1280],['compress','balanced',960],['compress','small',640],['frame','balanced',1280]]){
    const task=mediaCommand({name:'input.mkv',size,operation,quality,start:0,duration:.5});
    if(operation==='webm'){
-    for(const [flag,value] of [['-c:v','libvpx-vp9'],['-threads','1'],['-row-mt','0'],['-pix_fmt','yuv420p'],['-c:a','libopus']]){
+    for(const [flag,value] of [['-c:v','libvpx'],['-threads','1'],['-deadline','good'],['-cpu-used','4'],['-crf','20'],['-b:v','250k'],['-pix_fmt','yuv420p'],['-c:a','libopus']]){
      const index=task.args.indexOf(flag);
      assert.ok(index>task.args.indexOf('-i')+1,flag+' must be an output option');
      assert.equal(task.args[index+1],value,flag);
@@ -28,7 +28,7 @@ try{
    assert.ok(data.width>=1&&data.height>=1&&data.width<=cap&&data.height<=cap,`${operation} ${w}x${h}: ${JSON.stringify(data)}`);
    if(operation!=='frame'){assert.equal(data.width%2,0);assert.equal(data.height%2,0);assert.equal(data.pix_fmt,'yuv420p')}
    const factor=Math.min(1,cap/w,cap/h);assert.ok(Math.abs(data.width-w*factor)<=2);assert.ok(Math.abs(data.height-h*factor)<=2);
-   assert.equal(data.codec_name,operation==='frame'?'png':operation==='webm'?'vp9':'h264');count++;
+   assert.equal(data.codec_name,operation==='frame'?'png':operation==='webm'?'vp8':'h264');count++;
    console.log(`${operation}/${quality} ${w}x${h} -> ${data.width}x${data.height}`);
   }
  }
