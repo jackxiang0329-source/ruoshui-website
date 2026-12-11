@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Optional single-workspace private backup. No account creation or public bucket access.
 import {validateLibrary,encodeLibrary} from '../public/toolbox/mdnice-library.js';
-const MAX_BYTES=5*1024*1024,KEY='private/mdnice/library-v2.json';
+const MAX_BYTES=4*1024*1024,KEY='private/mdnice/library-v2.json';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
 const configured=env=>env.MDNICE_SYNC_ENABLED==='1'&&!!env.MDNICE_PRIVATE_BUCKET&&typeof env.MDNICE_SYNC_LIMIT?.limit==='function'&&/^[a-f0-9]{64}$/.test(env.MDNICE_SYNC_TOKEN_SHA256||'');
@@ -29,7 +29,7 @@ export async function mdniceSync(request,env){
  if(path.startsWith('/api/mdnice/v1/images/'))return publishedImages(request,env,u);
  if(path==='/api/mdnice/v1/status')return method==='GET'?reply(200,{configured:configured(env),scope:'single-private-workspace'}):reply(405,{error:'method_not_allowed'});
  if(path!=='/api/mdnice/v1/library')return reply(404,{error:'unknown_route'});
- if(!['GET','PUT'].includes(method))return reply(405,{error:'method_not_allowed'});
+ if(!['GET','POST'].includes(method))return reply(405,{error:'method_not_allowed'});
  if(!configured(env))return reply(503,{error:'sync_disabled'});
  try{
   // Require a separate rate limiter; throttle invalid requests too, without retaining tokens.
@@ -96,7 +96,7 @@ async function publishedImages(request,env,u){
    if(!object||imageMeta(object)!==sha)return reply(404,{error:'image_not_found'});
    return new Response(method==='HEAD'?null:object.body,{status:200,headers:{'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'cross-origin','Referrer-Policy':'no-referrer'}});
   }
-  if(method!=='PUT'&&method!=='GET')return reply(405,{error:'method_not_allowed'});
+  if(method!=='POST'&&method!=='GET')return reply(405,{error:'method_not_allowed'});
   if(!await authorized(request,env))return reply(401,{error:'unauthorized'});
   const urlFor=hash=>u.origin+'/api/mdnice/v1/images/'+slot+'/'+hash+'.jpg';
   if(method==='GET'){
