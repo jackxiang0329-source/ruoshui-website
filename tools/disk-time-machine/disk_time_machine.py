@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import stat
 import time
 
@@ -20,6 +21,10 @@ CREATE TABLE IF NOT EXISTS files (
  path TEXT NOT NULL, size INTEGER NOT NULL, modified INTEGER NOT NULL,
  risk TEXT NOT NULL, PRIMARY KEY(snapshot,path)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS volume_samples (
+ snapshot INTEGER PRIMARY KEY REFERENCES snapshots(id) ON DELETE CASCADE,
+ device TEXT NOT NULL, total INTEGER NOT NULL, free INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS snapshots_root ON snapshots(root,finished);
 """
 
@@ -73,6 +78,11 @@ def scan(db, root, db_path):
         while stack:
             directory = stack.pop()
             try:
+                # 在进入排队目录前复查，避免通常的重解析点替换。
+                entry_stat = os.lstat(directory)
+                if is_reparse(entry_stat) or not stat.S_ISDIR(entry_stat.st_mode) or entry_stat.st_dev != s.st_dev:
+                    skipped += 1
+                    continue
                 with os.scandir(directory) as items:
                     for item in items:
                         if root_key(item.path) in excluded:
@@ -100,10 +110,18 @@ def scan(db, root, db_path):
             except OSError:
                 errors += 1
         db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
+        try:
+            disk = shutil.disk_usage(root)
+            db.execute("INSERT INTO volume_samples VALUES (?,?,?,?)",
+                       (sid,str(s.st_dev),disk.total,disk.free))
+        except OSError:
+            disk = None
         db.execute("UPDATE snapshots SET finished=?,errors=?,skipped=? WHERE id=?",
                    (int(time.time()), errors, skipped, sid))
     return {"snapshot":sid, "root":root, "files":count, "logical_bytes":total,
             "errors":errors, "skipped":skipped, "partial":errors > 0,
+            "volume_total_bytes":disk.total if disk else None,
+            "volume_free_bytes":disk.free if disk else None,
             "note":"逻辑文件长度；不含未读取区域；非原子快照、非物理占用。"}
 
 def timestamp(t):
@@ -130,8 +148,23 @@ def compare(db, root, days):
         return dict(info, status="insufficient_history")
     info.update(baseline=timestamp(old[1]), actual_days=(latest[1]-old[1])/86400,
                 errors=[old[2],latest[2]], skipped=[old[3],latest[3]])
+    volumes = db.execute(
+        "SELECT snapshot,device,total,free FROM volume_samples WHERE snapshot IN (?,?)",
+        (old[0],latest[0])).fetchall()
+    samples = {row[0]:row[1:] for row in volumes}
+    if old[0] in samples and latest[0] in samples:
+        before, after = samples[old[0]],samples[latest[0]]
+        if before[:2] != after[:2]:
+            return dict(info,status="volume_changed")
+        info.update(volume_used_delta_bytes=before[2]-after[2],
+                    volume_total_bytes=after[1],volume_free_bytes=after[2],
+                    volume_note="整卷空间变化，不等于扫描目录变化；包含文件系统及其他目录。")
+    else:
+        info["volume_note"]="缺少卷空间采样，无法验证历史卷一致性。"
     if old[2] or latest[2]:
         return dict(info,status="incomplete_scan")
+    if old[3] != latest[3]:
+        return dict(info,status="coverage_changed")
     # 两个扫描范围一致，重命名按路径表现为新增和移除，而非推断移动。
     rows = db.execute("""
         SELECT a.path, a.size, b.size, a.risk FROM files a
