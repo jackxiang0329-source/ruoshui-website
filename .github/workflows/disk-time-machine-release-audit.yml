@@ -5,6 +5,7 @@ on:
       - 'feat/disk-time-machine-readonly'
     paths:
       - '.github/workflows/disk-time-machine-release-audit.yml'
+      - 'tools/disk-time-machine/audit_release_assets.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +14,10 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # 草稿仅对具备推送权限的凭据可见；此任务的 API 调用全部为 GET。
+    permissions:
+      contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
