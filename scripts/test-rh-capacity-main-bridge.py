@@ -51,7 +51,7 @@ def verify_http(network, pins):
         assert {"bytes":count, "sha256":digest.hexdigest()} == pin, name
     print("PASS: full served byte identities", len(pins), flush=True)
 
-def trial(browser, engine, viewport, label):
+def trial(browser, engine, viewport, label, cancel_first=False):
     network = LocalPublicationNetwork(ORIGIN)
     context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
     network.bind(context)
@@ -72,6 +72,32 @@ def trial(browser, engine, viewport, label):
         expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
         page.locator("#source").fill(source)
         page.locator("#engine").select_option(engine)
+        if cancel_first:
+            # Cancel a real started WASM load, not a fabricated compile failure.
+            with context.expect_event("request", predicate=lambda req: req.method=="GET" and req.url==PREFIX+"busytex.wasm", timeout=120000):
+                page.locator("#compile").click()
+            expect(page.locator("#cancel")).to_be_enabled(timeout=10000)
+            page.locator("#cancel").click()
+            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#compile")).to_be_enabled(timeout=15000)
+            expect(page.locator("#autoCompile")).not_to_be_checked()
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0,timeout=15000)
+            expect(page.locator("#source")).to_have_value(source)
+            expect(page.locator("#engine")).to_have_value(engine)
+            page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
+            with page.expect_download() as cancelled_export:
+                page.locator("#exportZip").click()
+            with zipfile.ZipFile(cancelled_export.value.path()) as archive:
+                assert archive.read("main.tex").decode("utf-8")==source
+                assert archive.read("child.tex")==child
+            # Wait beyond the idle scheduler interval; do not accept a late PDF.
+            page.wait_for_timeout(4500)
+            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
+            finished.clear()
+            print("PASS: actual WASM request cancelled; original ZIP preserved; no late PDF or bridge",flush=True)
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         expect(page.locator("#status")).to_contain_text("PDF 已生成")
@@ -103,7 +129,7 @@ def trial(browser, engine, viewport, label):
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
-        return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest()}
+        return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first}
     finally:
         context.close()
         network.verify()
@@ -126,18 +152,19 @@ def main():
             for label, engine, viewport in (
                 ("desktop-xe","xelatex",{"width":1280,"height":900}),
                 ("desktop-lua","lualatex",{"width":1280,"height":900}),
-                ("mobile-lua","lualatex",{"width":390,"height":844})):
+                ("mobile-lua","lualatex",{"width":390,"height":844}),
+                ("mobile-lua-cancel-retry","lualatex",{"width":390,"height":844})):
                 try:
                     browser = p.chromium.launch()
                     try:
-                        report["trials"][label] = trial(browser,engine,viewport,label)
+                        report["trials"][label] = trial(browser,engine,viewport,label,cancel_first=label=="mobile-lua-cancel-retry")
                     finally:
                         browser.close()
                 except Exception as error:
                     report["trials"][label] = {"status":"fail","error":str(error)[:6000]}
                     print("FAIL:",label,str(error),flush=True)
         verify_http(network,pins)
-        report["complete"] = len(report["trials"])==3 and all(row["status"]=="pass" for row in report["trials"].values())
+        report["complete"] = len(report["trials"])==4 and all(row["status"]=="pass" for row in report["trials"].values())
     finally:
         (output/"result.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)
