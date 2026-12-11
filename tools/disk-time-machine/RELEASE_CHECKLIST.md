@@ -39,6 +39,12 @@ MFT 完整容量快照、USN 增量快照写入、实际隔离和恢复、自动
 - 若 Actions 临时产物已过期，必须重新完成验收并指定新构建，禁止换用未验收文件。
 - 真实 Windows 10/11 设备验收、人工安全审查和签名策略仍为公开正式发布前的门槛。
 
+## 真实发布产物校验证据
+
+- 开发分支专用 push 仅运行 verify，禁止创建 Release 草稿。实际校验运行 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 已通过，draft-release 正确跳过。
+- 已从 RC13 原始构建 48786691999 下载真实 EXE 与两个验收报告，通过来源、提交号、七组任务及摘要核验，生成独立 ZIP 13038272 字节，并成功上传 [verified-preview-release](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。
+- 该产物仍是14天临时 Actions 下载，不是永久公开 Release。手动草稿发布与真实用户设备验收仍未执行。
+
 ## 下载与校验
 
 通过项目 Actions 的成功构建下载 Windows 预览 ZIP，包含 EXE、SHA256SUMS.txt、version.json（本候选版新增）。预览文件保留14天，可能要求登录。使用 PowerShell Get-FileHash 检查 EXE 与清单一致；未签名不代表可信来源已验证。不要绕过安全软件警告。正式发布必须另行验收，不把 Actions 临时产物当作永久下载链接。
