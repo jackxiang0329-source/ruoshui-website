@@ -36,6 +36,10 @@ const server=createServer(async(req,res)=>{try{
  }catch{res.destroy()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const tmp=await mkdtemp(join(tmpdir(),'rhmath-media-fixture-'));
+// 独立 Node 进程看门狗：即使浏览器协议或清理流程卡死，也必须明确失败退出。
+// 选定单项的 CI 使用此上限；多项本地回归按操作数计算，不缩短单项处理时限。
+const watchdog=setTimeout(()=>{console.error('MEDIA WATCHDOG: no terminal process result',wanted.join(','),JSON.stringify(counts),[...served]);process.exit(1)},60000+wanted.length*240000);
+watchdog.unref();
 try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
@@ -133,4 +137,4 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#clear').click();assert.ok(await page.locator('#save').isHidden());
  console.log('真实 FFmpeg.wasm Chromium：所选操作、真实下载字节、本地隐私及移动视口验收通过：'+wanted.join(','));
-}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(tmp,{recursive:true,force:true})}
+}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(tmp,{recursive:true,force:true});clearTimeout(watchdog)}
