@@ -138,6 +138,20 @@ try{
   else {assert.equal(v?.codec_name,op==='webm'?'vp9':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
   if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
  }
+ // 最后一项必须确实生成了下载，随后变更参数必须撤销其对象 URL。
+ assert.equal(await page.locator('#save').isVisible(),true);
+ const oldURL=await page.locator('#save').getAttribute('href');
+ assert.ok(oldURL?.startsWith('blob:'),'missing real output URL');
+ const last=wanted.filter(op=>op!=='wav').at(-1)||'wav';
+ if(last==='trim'||last==='frame')await page.locator('#start').fill('0.4');
+ else if(last==='compress')await page.locator('#quality').selectOption('balanced');
+ else await page.locator('#file').setInputFiles({name:'replacement.wav',mimeType:'audio/wav',buffer:wav});
+ if(last==='trim'||last==='frame')await page.locator('#start').press('Tab');
+ assert.equal(await page.locator('#save').isHidden(),true);
+ assert.equal(await page.locator('#save').getAttribute('href'),null);
+ assert.match(await page.locator('#status').innerText(),/参数已改变/);
+ assert.equal(await page.evaluate(async url=>{try{await fetch(url);return false}catch{return true}},oldURL),true,'stale object URL still readable');
+ console.log('MEDIA RESULT INVALIDATION: real output revoked after input/parameter change');
  console.log('真实 WASM 已核验操作：'+wanted.join(','));
  assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
  assert.ok(counts.head>=9);assert.ok(counts.get>0);for(const name of ['manifest.json','wrapper/index.js','wrapper/worker.js','core/ffmpeg-core.js','core/ffmpeg-core.wasm'])assert.ok(served.has(MEDIA_PREFIX+name),'资源未经过正式路由：'+name);
