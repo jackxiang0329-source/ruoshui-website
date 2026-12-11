@@ -3,6 +3,7 @@ import {authenticateAccount} from './account-core.mjs';
 import {accountSessionAuthorization} from './account-session-api.mjs';
 import {moderation,domainBlocked,hostOf,DOMAIN_MATCH} from './short-links-moderation.mjs';
 import {turnstileConfig,consumeShortChallenge,challengeFailure} from './short-links-turnstile.mjs';
+import {reputationConfig,checkReputation,reputationFailure} from './short-links-reputation.mjs';
 const DOMAIN_GUARD='NOT EXISTS(SELECT 1 FROM short_link_domain_rules WHERE '+DOMAIN_MATCH+')';
 // Stored targets are canonical HTTP(S) URLs, with an explicit slash after the hostname.
 const HOST_SQL="lower(rtrim(substr(substr(short_links.target,instr(short_links.target,'://')+3),1,instr(substr(short_links.target,instr(short_links.target,'://')+3),'/')-1),'.'))";
@@ -98,7 +99,8 @@ export async function shortLinks(request,env,now=Date.now()){
   if(p==='/api/short-links/challenge'&&request.method==='GET'){
    if(u.search)return fail(400,'不接受查询参数');
    const cfg=turnstileConfig(env);if(!cfg.ready)return fail(503,'人机验证配置不可用');
-   return json(200,{ok:true,enabled:cfg.enabled,...(cfg.enabled?{sitekey:cfg.sitekey}:{})});
+   const reputation=reputationConfig(env);if(!reputation.ready)return fail(503,'网址信誉查询配置不可用');
+   return json(200,{ok:true,enabled:cfg.enabled,...(cfg.enabled?{sitekey:cfg.sitekey}:{}),reputationEnabled:reputation.enabled});
   }
   if(p==='/api/short-links/report'||p.startsWith('/api/short-links/mod/'))return await moderation(request,env,now,{json,fail,body});
   let owner=null;
@@ -160,6 +162,8 @@ export async function shortLinks(request,env,now=Date.now()){
    const challenge=await consumeShortChallenge(request,env,x.challengeToken,'short_create',now);
    if(challenge!==200)return challengeFailure(challenge,fail);
   }
+  const risk=await checkReputation(target,x.reputationConsent,env,now);
+  if(risk.status!==200)return reputationFailure(risk.status,fail);
   const salt=password?hex(crypto.getRandomValues(new Uint8Array(16))):null,hash=password?await passwordDigest(password,salt):null;
   const expiry=days?now+days*86400000:null;
   for(let i=0;i<5;i++){
@@ -168,7 +172,7 @@ export async function shortLinks(request,env,now=Date.now()){
    const row=owner===null
     ?await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash,owner_id) SELECT ?,?,?,?,?,?,?,NULL WHERE '+DOMAIN_GUARD+' RETURNING slug').bind(slug,target,now,expiry,max,salt,hash,host,host).first()
     :await db.prepare('INSERT OR IGNORE INTO short_links(slug,target,created_at,expires_at,max_visits,password_salt,password_hash,owner_id) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM short_links WHERE owner_id=? AND created_at>=? AND created_at<?)<coalesce((SELECT daily_limit FROM short_link_owner_policy WHERE owner_id=?),?) AND (SELECT count(*) FROM short_links WHERE owner_id=?)<coalesce((SELECT total_limit FROM short_link_owner_policy WHERE owner_id=?),?) AND '+POLICY_GUARD+' AND '+DOMAIN_GUARD+' RETURNING slug').bind(slug,target,now,expiry,max,salt,hash,owner,owner,dayStart,dayStart+86400000,owner,MEMBER_DAILY_LIMIT,owner,owner,MEMBER_TOTAL_LIMIT,owner,host,host).first();
-   if(row)return json(201,{ok:true,slug,shortUrl:u.origin+'/s/'+slug,expiresAt:expiry,maxVisits:max});
+   if(row)return json(201,{ok:true,slug,shortUrl:u.origin+'/s/'+slug,expiresAt:expiry,maxVisits:max,reputationChecked:risk.checked});
    if(await domainBlocked(db,host))return fail(403,'目标域名已被封禁');
    if(owner!==null){
     const quota=await db.prepare('SELECT count(*) AS total,coalesce(sum(created_at>=? AND created_at<?),0) AS daily FROM short_links WHERE owner_id=?').bind(dayStart,dayStart+86400000,owner).first();
