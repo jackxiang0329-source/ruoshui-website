@@ -1,8 +1,16 @@
 name: 磁盘时光机百万真实文件专项测试
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - '.github/workflows/disk-time-machine-million-files.yml'
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
 concurrency:
   group: disk-time-machine-million-files
   cancel-in-progress: false
