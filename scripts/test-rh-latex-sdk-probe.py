@@ -230,5 +230,12 @@ path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-s
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback not verified; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
-assert all(r.get("browserWasmIdentity",{}).get("status")=="verified" for r in out if r["id"] in required), "Browser WASM response identity not verified; see report"
+assert all(r.get("browserWasmIdentity",{}).get("status")=="verified" for r in out), "Browser WASM response identity not verified for every required and diagnostic fixture; see report"
+# Require the positive controls separately: otherwise a failed diagnostic may be
+# caused by the test environment rather than the native-font path under study.
+for control_id in ("pdf-default","xe-primitive-tfm"):
+    control=next(r for r in out if r["id"]==control_id)
+    assert control.get("success") and control.get("textVerified") and (control.get("finalState") or {}).get("phase")=="done", f"Positive control failed: {control_id}"
+    if control_id=="xe-primitive-tfm":
+        assert control.get("primitiveMilestones")==["before-font","after-font","after-shipout"], "TFM positive control milestones incomplete"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
