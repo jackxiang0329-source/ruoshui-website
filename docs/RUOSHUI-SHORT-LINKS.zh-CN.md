@@ -1,9 +1,9 @@
 # 弱水短链接 · 首版部署与验收
 原生 MIT 实现，独立数据库 SHORT_LINK_DB，默认关闭。禁止复用 ACCOUNT_DB、研究 DB 或预览/生产数据库。
-- 入口 /toolbox/short-links.html；跳转 /s/<slug>；API /api/short-links/create、list、revoke、resolve。
-- 生产及预览分别创建 D1、执行 cloudflare-rh/short-links-migrations/0001_short_links.sql、绑定 SHORT_LINK_DB。
+- 入口 /toolbox/short-links.html；跳转 /s/<slug>；API /api/short-links/create、list、revoke、resolve、stats。
+- 生产及预览分别创建 D1、按顺序执行 cloudflare-rh/short-links-migrations/0001_short_links.sql 与 0002_password.sql（每个迁移仅应用一次）、绑定 SHORT_LINK_DB。
 - 设置独立 Secret SHORT_LINK_ADMIN_TOKEN（至少 32 个高熵字符，不得使用站点通用管理员密钥）；启用 RUOSHUI_API_GATE=1 且配置原有读/写/敏感限流；确认环境隔离后才设置 RUOSHUI_SHORT_LINKS=1。
-- 公开 GET 跳转原子计数、HEAD 不计数；禁用后缀永不复用；无服务器端目标探测。网址校验仅限制协议与明显非公开主机形式，不是恶意内容或 DNS 安全审查。
+- 无密码链接公开 GET 跳转原子计数；密码链接仅成功验证后的 POST 跳转计数；HEAD 不计数；禁用后缀永不复用；无服务器端目标探测。网址校验仅限制协议与明显非公开主机形式，不是恶意内容或 DNS 安全审查。
 - 访问量指 GET 跳转次数，不代表真实独立访客。列表上限 200。日志与隐私依 Cloudflare 配置另行审计。
 - 当前管理员创建模式，不开放匿名注册。开放创建前须接入账号归属、Turnstile、配额、举报与审核、目标信誉检查；独立域名需确认 DNS、TLS、路由与安全边界。
 - 回归：node --experimental-sqlite scripts/test-ruoshui-short-links.mjs；完整构建 node scripts/build-rh.mjs。真实预览绑定、浏览器验证及生产发布单独验收；不能将源码存在视为上线。
@@ -13,3 +13,10 @@
 - 浏览器批量每次 1–20 条、文本上限 16000 字符，逐条调用既有受限 API，非原子事务；部分成功时导出逐条结果，重试前先核对已生成条目。
 - CSV 仅导出当前批次或最近 200 条已加载记录，UTF-8 BOM、双引号转义及公式注入防护；包含原始网址，需谨慎分享。
 - 已同步全站巡检清单；上一轮全站 CI 因清单不一致以及科研生成页和工具计数断言失败而未通过。新的回归须以实际 CI 结果为准。
+
+## V0.3 密码保护和全库统计
+- 密码保护使用随机 128 位盐与 PBKDF2-SHA256 100000 次迭代；数据库仅保存盐和摘要。密码至少 8 字符，建议使用随机长密码。管理 API 不返回密码字段或摘要。
+- 必须为生产、预览分别绑定独立 SHORT_LINK_PASSWORD_LIMITER；建议每 IP 每分钟 5 次验证。缺少绑定时拒绝创建受保护链接，已有受保护链接验证失败关闭。真实 Cloudflare CPU/限流额度须实测；限制并非分布式攻击的完整防护。
+- GET/HEAD 不泄露受保护目标；密码只通过 HTTPS POST 提交，禁止跨站验证；验证通过后 303 跳转，原子检查到期、停用和访问上限。
+- 统计 API 给出全库链接数、有效数、受保护数、累计成功跳转数与前十名。历史搜索与筛选仅限最近 200 条，CSV 仍导出全部已加载记录。批量生成默认不设置密码。
+- 本轮修复 SQLite 无参数查询适配问题，新增密码、失败限流、跨站防护、访问计数断言；未确认新 CI、数据库绑定或实际浏览器验收。访问趋势图、二维码、CSV 导入与账号归属仍未实现。
