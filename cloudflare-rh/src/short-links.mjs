@@ -2,7 +2,7 @@
 import {authenticateAccount} from './account-core.mjs';
 import {accountSessionAuthorization} from './account-session-api.mjs';
 import {moderation,domainBlocked,hostOf,DOMAIN_MATCH} from './short-links-moderation.mjs';
-import {turnstileConfig,verifyShortChallenge,challengeFailure} from './short-links-turnstile.mjs';
+import {turnstileConfig,consumeShortChallenge,challengeFailure} from './short-links-turnstile.mjs';
 const DOMAIN_GUARD='NOT EXISTS(SELECT 1 FROM short_link_domain_rules WHERE '+DOMAIN_MATCH+')';
 // Stored targets are canonical HTTP(S) URLs, with an explicit slash after the hostname.
 const HOST_SQL="lower(rtrim(substr(substr(short_links.target,instr(short_links.target,'://')+3),1,instr(substr(short_links.target,instr(short_links.target,'://')+3),'/')-1),'.'))";
@@ -157,7 +157,7 @@ export async function shortLinks(request,env,now=Date.now()){
   if(password!==''&&!validPassword(password))return fail(400,'访问密码需为 8 至 128 字符且不含控制字符');
   if(password!==''&&typeof env.SHORT_LINK_PASSWORD_LIMITER?.limit!=='function')return fail(503,'密码验证限流尚未配置');
   if(owner!==null){
-   const challenge=await verifyShortChallenge(request,env,x.challengeToken,'short_create');
+   const challenge=await consumeShortChallenge(request,env,x.challengeToken,'short_create',now);
    if(challenge!==200)return challengeFailure(challenge,fail);
   }
   const salt=password?hex(crypto.getRandomValues(new Uint8Array(16))):null,hash=password?await passwordDigest(password,salt):null;
