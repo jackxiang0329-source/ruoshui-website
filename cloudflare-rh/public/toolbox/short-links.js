@@ -1,6 +1,9 @@
 import {ownSlug,batchTargets,csv,importTargets,duplicateKey} from './short-links-core.mjs';
 import {shortQr,qrSvg,paintQr} from './short-links-qr.mjs';
+import {makeShortChallenge} from './short-links-challenge.mjs';
 const $=id=>document.getElementById(id);
+const challenge=makeShortChallenge('short_create',t=>$('challengeStatus').textContent=t);
+$('createChallenge').addEventListener('click',()=>challenge.open());
 let busy=false,historyRows=[],batchRows=[];
 const status=t=>{$('status').textContent=t};
 async function api(action,data){
@@ -11,7 +14,7 @@ async function api(action,data){
  let out;try{out=await res.json()}catch{throw Error('短链接服务尚未部署或返回异常')}
  if(!res.ok||!out.ok)throw Error(out.error||'请求失败');return out;
 }
-async function run(fn){if(busy)return;busy=true;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv'])$(id).disabled=true;try{await fn()}catch(e){status(String(e.message||e))}finally{busy=false;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv'])$(id).disabled=false}}
+async function run(fn){if(busy)return;busy=true;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv','createChallenge'])$(id).disabled=true;try{await fn()}catch(e){status(String(e.message||e))}finally{busy=false;for(const id of ['submit','refresh','resolve','batch','accountMode','token','importCsv','createChallenge'])$(id).disabled=false}}
 const active=(r,now=Date.now())=>!r.owner_blocked&&r.blocked_at===null&&!r.domain_blocked&&r.revoked_at===null&&(r.expires_at===null||r.expires_at>now)&&(r.max_visits===null||r.visits<r.max_visits);
 async function refresh(){
  const out=await api('list');historyRows=out.items;$('historyCsv').disabled=!historyRows.length;
@@ -37,7 +40,7 @@ function renderHistory(){
 }
 $('create').addEventListener('submit',e=>{e.preventDefault();run(async()=>{
  $('result').hidden=true;
- const out=await api('create',{target:$('target').value.trim(),slug:$('slug').value.trim(),days:Number($('days').value),maxVisits:$('max').value?Number($('max').value):null,password:$('accessPassword').value});
+ const out=await api('create',{target:$('target').value.trim(),slug:$('slug').value.trim(),days:Number($('days').value),maxVisits:$('max').value?Number($('max').value):null,password:$('accessPassword').value,...($('accountMode').value==='admin'?{}:await challenge.take())});
  $('accessPassword').value='';
  $('short').value=out.shortUrl;$('result').hidden=false;status('短链接生成成功');
 })});
@@ -57,6 +60,7 @@ $('resolve').addEventListener('click',()=>run(async()=>{
 $('batch').addEventListener('click',()=>run(async()=>{
  const targets=batchTargets($('batchInput').value),days=Number($('days').value),maxVisits=$('max').value?Number($('max').value):null;
  if($('accountMode').value==='admin'&&!$('token').value)throw Error('请输入短链接专用管理员令牌');
+ if($('accountMode').value!=='admin'&&await challenge.config())throw Error('当前启用人机验证，普通用户请逐条验证后生成');
  batchRows=[];$('batchCsv').disabled=true;$('batchResult').textContent='';
  const seen=new Set();
  for(const [i,target] of targets.entries()){
@@ -120,6 +124,7 @@ $('qrSvg').addEventListener('click',()=>{if(currentQr)saveQrBlob(new Blob([qrSvg
 $('qrPng').addEventListener('click',()=>{if(currentQr)$('qrCanvas').toBlob(b=>saveQrBlob(b,'ruoshui-short-link.png'),'image/png')});
 
 function clearWorkspace(){
+ challenge.clear();$('challengeStatus').textContent='';
  historyRows=[];batchRows=[];
  for(const id of ['list','topLinks','trend','resolveResult','batchResult'])$(id).replaceChildren();
  $('stats').textContent='刷新后显示当前空间摘要。';
@@ -132,6 +137,7 @@ function switchMode(){
  clearWorkspace();$('token').value='';
  $('adminCredentials').hidden=$('accountMode').value!=='admin';
  $('accountHint').hidden=$('accountMode').value==='admin';
+ $('memberChallenge').hidden=$('accountMode').value==='admin';
  status('已切换管理空间，请重新加载');
 }
 $('accountMode').addEventListener('change',switchMode);
