@@ -181,6 +181,23 @@ jobs:
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
   for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);
   assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
+  // Native client jobs are isolated from browser engine errors and use the exact browser fixture.
+  const native=acceptance.slice(acceptance.indexOf('  native-publication:\n'),acceptance.indexOf('  full-site:\n'));
+  const browser=acceptance.slice(acceptance.indexOf('  browser:\n'),acceptance.indexOf('  native-publication:\n'));
+  assert.match(browser,/id: shared_project/);
+  assert.match(browser,/steps\.shared_project\.outcome == 'success'/);
+  assert.match(browser,/uses: actions\/upload-artifact@v4[\s\S]*?name: rhmath-project-publication-fixture[\s\S]*?if-no-files-found: error/);
+  assert.doesNotMatch(browser,/scripts\/test-rhmath-project-(office|tex)-native\.py/);
+  assert.match(native,/needs: browser/);
+  assert.match(native,/if: \$\{\{ !cancelled\(\) \}\}/);
+  assert.match(native,/target: \[office, xelatex\]/);
+  assert.match(native,/fail-fast: false/);
+  assert.match(native,/uses: actions\/download-artifact@v4[\s\S]*?name: rhmath-project-publication-fixture/);
+  assert.doesNotMatch(native,/run-id:|github-token:|continue-on-error:|secrets:/);
+  assert.match(native,/run: python3 -B scripts\/test-rhmath-publication-fixture-transfer\.py/);
+  assert.match(native,/DPkg::Lock::Timeout=180/);
+  assert.match(native,/if: matrix\.target == 'office'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-office-native\.py/);
+  assert.match(native,/if: matrix\.target == 'xelatex'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-tex-native\.py/);
   const staged=await readFile(resolve('.github/workflows/rhmath-latex-staged-acceptance.yml'),'utf8');
   assert.ok(staged.includes('workflow_call:\n    inputs:\n      release_gate:\n        type: boolean\n        required: true'));
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
