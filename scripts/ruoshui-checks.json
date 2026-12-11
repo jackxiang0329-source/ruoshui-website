@@ -335,8 +335,9 @@
         "scripts/test-rhmath-mdnice-library.mjs"
       ],
       [
-        "--test",
-        "scripts/test-rhmath-mdnice-renderer.mjs",
+        "scripts/test-rhmath-mdnice-renderer.mjs"
+      ],
+      [
         "scripts/test-rhmath-mdnice-sync.mjs"
       ],
       [
