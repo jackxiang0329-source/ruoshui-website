@@ -20,6 +20,7 @@ from history_maintenance import inspect_history,compact_copy
 from history_archive import plan as archive_plan, archive_copy
 from mft_index import probe
 from journal_tracker import poll
+from journal_audit import audited_scan
 from daily_scan import daily
 from scheduled_entry import main as scheduled_main
 import json
@@ -99,7 +100,7 @@ class App:
             self.buttons.append(b)
         advanced=ttk.Frame(frame)
         advanced.pack(fill="x",pady=(0,8))
-        for title,mode in (("NTFS 枚举探测","mft"),("USN 变更检查","usn"),("按日建立快照","daily"),("定时运行报告","scheduled-report")):
+        for title,mode in (("NTFS 枚举探测","mft"),("USN 变更检查","usn"),("日志审计扫描","audit-scan"),("按日建立快照","daily"),("定时运行报告","scheduled-report")):
             b=ttk.Button(advanced,text=title,command=lambda m=mode:self.run(m))
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
@@ -176,6 +177,8 @@ class App:
             db=open_db(self.db_path.resolve())
             if mode=="scan":
                 result=scan(db,root,self.db_path.resolve(),detailed)
+            elif mode=="audit-scan":
+                result=audited_scan(db,root,self.db_path.resolve(),detailed)
             elif mode in ("mft","usn"):
                 from ntfs_journal import normalize_drive
                 drive=normalize_drive(root)
@@ -344,9 +347,12 @@ class App:
             self.message.set(status+"。"+result.get("note",""))
             self.show_trend(result.get("points",[]))
             return
-        if mode=="scan":
+        if mode in ("scan","audit-scan"):
             self.message.set(f"快照 #{result['snapshot']}：{result['files']:,} 个文件，逻辑大小 {format_bytes(result['logical_bytes'])}；卷剩余 {format_bytes(result.get('volume_free_bytes'))}；错误 {result['errors']}，跳过 {result['skipped']}。")
-            if result.get("storage"):
+            if result.get("journal_audit"):
+                a=result["journal_audit"]
+                self.details.set("USN 审计："+a["status"]+"；事件数 "+str(a["event_count"])+"。"+a["note"])
+            elif result.get("storage"):
                 s=result["storage"]
                 self.details.set(f"深度扫描：已识别对象的存储量 {format_bytes(s['known_unique_storage_bytes'])}；硬链接路径 {s['hardlink_paths']}；已识别 {s['identified_paths']}/{s['sampled_paths']}。非可释放容量。")
             return
