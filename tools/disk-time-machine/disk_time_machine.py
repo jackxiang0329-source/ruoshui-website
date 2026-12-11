@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS volume_samples (
  snapshot INTEGER PRIMARY KEY REFERENCES snapshots(id) ON DELETE CASCADE,
  device TEXT NOT NULL, total INTEGER NOT NULL, free INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS scan_exclusions (
+ snapshot INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+ path TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(snapshot,path,reason)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS scan_coverage (
+ snapshot INTEGER PRIMARY KEY REFERENCES snapshots(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS protected_dirs(path TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS file_metrics (
  snapshot INTEGER NOT NULL, path TEXT NOT NULL, identity TEXT, stored INTEGER, links INTEGER,
@@ -77,6 +84,9 @@ def scan(db, root, db_path, detailed=False):
     s = os.lstat(root)
     if not stat.S_ISDIR(s.st_mode) or is_reparse(s):
         raise ValueError("扫描根必须是真实目录，不能是重解析点。")
+    for parent in Path(root).parents:
+        if is_reparse(os.lstat(parent)):
+            raise ValueError("扫描根的上级目录包含重解析点。")
     excluded = {root_key(str(db_path) + suffix)
                 for suffix in ("", "-journal", "-wal", "-shm")}
     protected = protected_paths(db)
@@ -84,6 +94,9 @@ def scan(db, root, db_path, detailed=False):
     with db:
         sid = db.execute("INSERT INTO snapshots(root,started) VALUES (?,?)",
                          (root, int(time.time()))).lastrowid
+        def excluded_path(path, reason):
+            db.execute("INSERT OR IGNORE INTO scan_exclusions VALUES (?,?,?)",
+                       (sid,os.path.relpath(path,root),reason))
         stack = [root]
         batch = []
         metrics = []
@@ -94,16 +107,19 @@ def scan(db, root, db_path, detailed=False):
                 entry_stat = os.lstat(directory)
                 if is_reparse(entry_stat) or not stat.S_ISDIR(entry_stat.st_mode) or entry_stat.st_dev != s.st_dev:
                     skipped += 1
+                    excluded_path(directory,"directory_identity")
                     continue
                 with os.scandir(directory) as items:
                     for item in items:
                         if root_key(item.path) in excluded:
                             skipped += 1
+                            excluded_path(item.path,"history_database")
                             continue
                         try:
                             st = item.stat(follow_symlinks=False)
                             if is_reparse(st):
                                 skipped += 1
+                                excluded_path(item.path,"reparse")
                             elif stat.S_ISDIR(st.st_mode):
                                 stack.append(item.path)
                             elif stat.S_ISREG(st.st_mode):
@@ -127,10 +143,13 @@ def scan(db, root, db_path, detailed=False):
                                     batch.clear()
                             else:
                                 skipped += 1
+                                excluded_path(item.path,"special_file")
                         except OSError:
                             errors += 1
+                            excluded_path(item.path,"stat_error")
             except OSError:
                 errors += 1
+                excluded_path(directory,"directory_error")
         db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
         db.executemany("INSERT INTO file_metrics VALUES (?,?,?,?,?)", metrics)
         try:
@@ -139,10 +158,11 @@ def scan(db, root, db_path, detailed=False):
                        (sid,str(s.st_dev),disk.total,disk.free))
         except OSError:
             disk = None
+        db.execute("INSERT INTO scan_coverage VALUES (?)",(sid,))
         db.execute("UPDATE snapshots SET finished=?,errors=?,skipped=? WHERE id=?",
                    (int(time.time()), errors, skipped, sid))
     return {"snapshot":sid, "root":root, "files":count, "logical_bytes":total,
-            "errors":errors, "skipped":skipped, "partial":errors > 0,
+            "errors":errors, "skipped":skipped, "partial":bool(errors or skipped),
             "volume_total_bytes":disk.total if disk else None,
             "volume_free_bytes":disk.free if disk else None,
             "storage": storage_summary(db,sid) if detailed else None,
@@ -219,7 +239,17 @@ def compare(db, root, days):
         return dict(info,status="incomplete_scan")
     if old[3] != latest[3]:
         return dict(info,status="coverage_changed")
-    # 两个扫描范围一致，重命名按路径表现为新增和移除，而非推断移动。
+    # 跳过数相同并不证明覆盖相同。旧快照没有排除清单时保守拒绝。
+    if old[3] or latest[3]:
+        known=db.execute("SELECT count(*) FROM scan_coverage WHERE snapshot IN (?,?)",(old[0],latest[0])).fetchone()[0]
+        if known!=2:
+            return dict(info,status="coverage_unknown")
+        for left,right in ((old[0],latest[0]),(latest[0],old[0])):
+            mismatch=db.execute("""SELECT path,reason FROM scan_exclusions WHERE snapshot=?
+                EXCEPT SELECT path,reason FROM scan_exclusions WHERE snapshot=? LIMIT 1""",(left,right)).fetchone()
+            if mismatch:
+                return dict(info,status="coverage_changed")
+    # 重命名按路径表现为新增和移除，而非推断移动。
     rows = db.execute("""
         SELECT a.path, a.size, b.size, a.risk FROM files a
         LEFT JOIN files b ON b.snapshot=? AND b.path=a.path
@@ -276,7 +306,7 @@ def recent(db, root, days):
     predicate = " FROM files WHERE snapshot=? AND modified>=? AND modified<?"
     totals = db.execute("SELECT risk,count(*),sum(size)"+predicate+" GROUP BY risk",params)
     files = db.execute("SELECT path,size,modified,risk"+predicate+" ORDER BY size DESC LIMIT 100",params)
-    return {"status":"partial" if latest[2] else "ok", "days":days,
+    return {"status":"partial" if latest[2] or latest[3] else "ok", "days":days,
             "as_of":timestamp(latest[1]), "errors":latest[2],"skipped":latest[3],
             "by_risk":[{"risk":r,"files":n,"logical_bytes":s} for r,n,s in totals],
             "top_files":[{"path":p,"logical_bytes":s,"modified":timestamp(m/1e9),"risk":r}
