@@ -88,14 +88,28 @@ try{
  // Every supported combination, including the smallest 4 px/module and high correction.
  let decoded=0;
  for(const level of ['M','Q','H'])for(const ink of ['black','green','blue'])for(const scale of ['4','8','12','16']){
-  await page.locator('#qrLevel').selectOption(level);
-  await page.locator('#qrInk').selectOption(ink);
-  await page.locator('#qrScale').selectOption(scale);
-  await page.locator('#qrGenerate').click();
-  const png=join(tmp,'matrix.png'),svg=join(tmp,'matrix.svg'),raster=join(tmp,'matrix-raster.png');
-  await downloadQr(page,'qrPng',png);await downloadQr(page,'qrSvg',svg);
-  decodeQr(png,expectedQr);execFileSync('rsvg-convert',['-o',raster,svg],{timeout:10000});decodeQr(raster,expectedQr);
-  decoded+=2;
+  // A fresh context avoids Chromium's per-origin multiple-download permission
+  // carrying over from unrelated cases; both exports still use real UI clicks.
+  const label=level+'-'+ink+'-'+scale;
+  const qrContext=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true,viewport:{width:390,height:844}});
+  try{
+   await qrContext.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+   const qrPage=await qrContext.newPage(),qrErrors=[];
+   qrPage.on('pageerror',e=>qrErrors.push(String(e)));
+   await qrPage.goto(origin+'/toolbox/short-links.html');
+   await qrPage.locator('#qrInput').fill(expectedQr);
+   await qrPage.locator('#qrLevel').selectOption(level);
+   await qrPage.locator('#qrInk').selectOption(ink);
+   await qrPage.locator('#qrScale').selectOption(scale);
+   await qrPage.locator('#qrGenerate').click();
+   await waitText(qrPage,'qrStatus','本地生成完成');
+   const png=join(tmp,label+'.png'),svg=join(tmp,label+'.svg'),raster=join(tmp,label+'-raster.png');
+   await downloadQr(qrPage,'qrPng',png);await downloadQr(qrPage,'qrSvg',svg);
+   decodeQr(png,expectedQr);execFileSync('rsvg-convert',['-o',raster,svg],{timeout:10000});decodeQr(raster,expectedQr);
+   assert.equal(qrErrors.length,0,qrErrors.join('\n'));decoded+=2;
+   console.log('QR '+label+': PNG and SVG decoded');
+  }catch(e){throw new Error('二维码组合 '+label+' 验收失败',{cause:e})}
+  finally{await qrContext.close()}
  }
  assert.equal(decoded,72);
  console.log('弱水短链接：36 种二维码参数组合，72 份实际 PNG/SVG 独立 ZBar 解码通过。');
