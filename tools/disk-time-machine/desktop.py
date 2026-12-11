@@ -220,6 +220,12 @@ class App:
             self.window.destroy()
 
 if __name__=="__main__":
+    import sys
     root=tk.Tk()
     App(root)
-    root.mainloop()
+    if "--smoke-test" in sys.argv:
+        root.update_idletasks()
+        root.update()
+        root.destroy()
+    else:
+        root.mainloop()
