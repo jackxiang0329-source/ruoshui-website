@@ -1,17 +1,20 @@
 // Reuse the existing project schema and IndexedDB store; no second database or uploads.
-import {fileReference,auditProjectSources} from './research-project-core.mjs';
+import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,commitProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 export function initPersonalFileRefs(){
- let db=null,project=null,busy=false,loaded=false;
+ let db=null,project=null,busy=false,loaded=false,proposal=null;
  const status=t=>{$('fileRefStatus').textContent=t};
  function lock(){
   $('fileRefLoad').disabled=busy;
   for(const id of ['fileRefProject','fileRefSearch'])$(id).disabled=busy||!loaded;
-  for(const id of ['fileRefInput','fileRefRegister','fileRefOriginals','fileRefVerify'])$(id).disabled=busy||!project;
+  for(const id of ['fileRefInput','fileRefRegister','fileRefOriginals','fileRefVerify','planGoal','planReply','planPrepare','planValidate'])$(id).disabled=busy||!project;
+  $('planExport').disabled=busy||!project||!proposal;
  }
+ function clearPlan(){proposal=null;$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
  function clearSelections(){
+  clearPlan();
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
  }
  function render(){
@@ -67,6 +70,42 @@ export function initPersonalFileRefs(){
   const c=report.counts;
   $('fileRefAudit').textContent='项目版本 '+report.revision+'：匹配 '+c.matched+'；未匹配 '+c.missing+'；未登记 '+c.unregistered+'；重复 '+c.duplicates+'；长度冲突 '+c.sizeConflicts+'。\n'+report.rows.map(f=>f.name+' — '+({matched:'匹配',unregistered:'未登记','size-conflict':'长度冲突'}[f.status])).join('\n')+'\n未选择的登记资料列为未匹配；仅核对字节摘要，不认证来源。';
   status('本机原件核验完成，未修改项目。');
+ }));
+
+ async function freshProject(){
+  if(!project)throw Error('no project');
+  const latest=await getProject(db,project.id);
+  if(!latest||latest.revision!==project.revision){await refresh(project.id);throw Error('stale project')}
+  return latest;
+ }
+ $('planPrepare').addEventListener('click',()=>run(async()=>{
+  const p=await freshProject();
+  proposal=null;$('planPreview').textContent='';$('planReply').value='';
+  try{
+   $('planMessages').value=JSON.stringify(projectPlanningMessages(p,$('planGoal').value),null,2);
+   $('planStatus').textContent='已生成本机规划请求。可能含任务标题；如需使用模型，请先自行审阅，不会自动发送。';
+  }catch{$('planMessages').value='';$('planStatus').textContent='请输入有效的规划目标（最多8 KB）。'}
+ }));
+ $('planValidate').addEventListener('click',()=>run(async()=>{
+  const p=await freshProject();proposal=null;$('planPreview').textContent='';
+  try{
+   proposal=parseProjectPlanningReply(p,$('planReply').value);
+   const ordered=validateProjectBatchProposal(p,proposal);
+   $('planPreview').textContent=ordered.map((t,i)=>(i+1)+'. '+p.tasks.find(x=>x.id===t.id).title).join('\n');
+   $('planStatus').textContent='已核验当前项目候选执行顺序；未执行任何任务。';
+  }catch{proposal=null;$('planStatus').textContent='候选计划不符合当前项目的任务、依赖或格式要求。'}
+ }));
+ for(const id of ['planGoal','planReply'])$(id).addEventListener('input',()=>{
+  proposal=null;$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
+  $('planStatus').textContent='内容已修改，请重新核验。';lock();
+ });
+ $('planExport').addEventListener('click',()=>run(async()=>{
+  if(!proposal)return;
+  const p=await freshProject();validateProjectBatchProposal(p,proposal);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(proposal,null,2)],{type:'application/json'}));
+  try{const a=node('a');a.href=url;a.download='rhmath-project-batch-plan.json';a.click()}
+  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
+  $('planStatus').textContent='候选计划已导出；请到项目中心选择原件并明确执行。';
  }));
  lock();
 }
