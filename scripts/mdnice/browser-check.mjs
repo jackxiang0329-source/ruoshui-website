@@ -183,7 +183,7 @@ try{
  await page.route('**/api/mdnice/v1/images/1',async route=>{
   const req=route.request();assert.equal(req.headers().authorization,'Bearer rhmath-sync-'+'s'.repeat(43));
   if(req.method()==='GET')return published?route.fulfill({json:published}):route.fulfill({status:404,json:{error:'empty_slot'}});
-  imagePuts++;assert.equal(req.headers()['if-none-match'],'*');assert.equal(req.headers()['content-type'],'image/jpeg');
+  assert.equal(route.request().method(),'POST');imagePuts++;assert.equal(req.headers()['if-none-match'],'*');assert.equal(req.headers()['content-type'],'image/jpeg');
   if(published)return route.fulfill({status:412,json:{error:'slot_occupied'}});
   const bytes=req.postDataBuffer();assert.equal(bytes[0],255);assert.equal(bytes[1],216);
   const sha256=createHash('sha256').update(bytes).digest('hex');published={slot:1,sha256,url:origin+'/api/mdnice/v1/images/1/'+sha256+'.jpg'};
@@ -279,7 +279,7 @@ try{
  await page.route('**/api/mdnice/v1/library',async route=>{
   const req=route.request();assert.equal(req.headers().authorization,'Bearer rhmath-sync-'+'s'.repeat(43));
   if(req.method()==='GET')return cloudRaw===null?route.fulfill({status:404,json:{error:'no_snapshot'}}):route.fulfill({status:200,headers:{ETag:cloudEtag,'Content-Type':'application/json'},body:cloudRaw});
-  syncPuts++;const h=req.headers();
+  assert.equal(req.method(),'POST');syncPuts++;const h=req.headers();
   if(cloudRaw===null? h['if-none-match']!=='*':h['if-match']!==cloudEtag)return route.fulfill({status:412,json:{error:'snapshot_conflict'}});
   cloudRaw=req.postData();cloudEtag='"v2"';return route.fulfill({status:200,headers:{ETag:cloudEtag},json:{ok:true}});
  });
