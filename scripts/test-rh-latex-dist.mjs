@@ -37,10 +37,10 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  for(const bad of [undefined,'','bad','A'.repeat(64),123]){
   await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
   await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
@@ -65,6 +65,12 @@ try{
  await put('research-projects.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid shared project entry/);await put('research-projects.html',projectPage);
  await rm(join(root,'research-project-store.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-project-store.mjs',data);
  await rm(join(root,'static/latex/ai-exam.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/ai-exam.js',data);
+ // The three newly registered DB-IP assets must be present and individually integrity checked.
+ for(const name of ['dbip-country-ipv4-num.csv','dbip-country-ipv6-num.csv','DBIP-LICENSE']){
+  assert.ok(OCR_ASSETS.includes(name));
+  await rm(join(root,'static/ocr',name));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/ocr/'+name,data);
+  await put('static/ocr/'+name,'wrong');await assert.rejects(verifyLatexDist(root),/OCR asset integrity mismatch/);await put('static/ocr/'+name,data);
+ }
  await put('static/ocr/eng.traineddata.gz','wrong');await assert.rejects(verifyLatexDist(root),/OCR asset integrity mismatch/);await put('static/ocr/eng.traineddata.gz',data);
  await rm(join(root,'toolbox/ocr.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/ocr.mjs',data);
  await rm(join(root,'toolbox/office.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/office.mjs',data);
@@ -87,7 +93,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,90);
+ assert.equal((await verifyLatexDist(root)).files,93);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 

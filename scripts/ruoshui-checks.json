@@ -192,6 +192,7 @@
       [
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
+      ["--experimental-sqlite", "scripts/test-ruoshui-short-links.mjs"],
       [
         "scripts/test-ruoshui-exam-request.mjs"
       ],
