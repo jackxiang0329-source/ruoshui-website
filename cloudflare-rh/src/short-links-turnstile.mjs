@@ -23,3 +23,17 @@ export async function verifyShortChallenge(request,env,token,action,fetcher=fetc
  }catch{return 503}finally{clearTimeout(timer)}
 }
 export function challengeFailure(status,fail){return fail(status,status===503?'人机验证服务暂不可用':status===400?'请先完成人机验证':'人机验证失败或已使用，请重新验证')}
+
+// Siteverify is one-use; independently claim a successful token once in shared D1.
+// Never persist raw tokens. Cleanup is bounded and only occurs after successful verification.
+export async function consumeShortChallenge(request,env,token,action,now=Date.now(),fetcher=fetch){
+ const result=await verifyShortChallenge(request,env,token,action,fetcher);
+ if(result!==200||!turnstileConfig(env).enabled)return result;
+ const db=env.SHORT_LINK_DB;if(!db?.prepare)return 503;
+ try{
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
+  await db.prepare('DELETE FROM short_link_challenge_replay WHERE digest IN (SELECT digest FROM short_link_challenge_replay WHERE expires_at<=? ORDER BY expires_at LIMIT 100)').bind(now).run();
+  const claim=await db.prepare('INSERT OR IGNORE INTO short_link_challenge_replay(digest,expires_at) VALUES(?,?) RETURNING digest').bind(digest,now+600000).first();
+  return claim?200:403;
+ }catch{return 503}
+}
