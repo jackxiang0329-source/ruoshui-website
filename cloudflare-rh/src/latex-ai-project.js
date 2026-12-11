@@ -16,7 +16,8 @@ function inlineImage(part){
  if(!match)throw Error('不支持的视觉资料格式。');
  return {mimeType:match[1],data:match[2]};
 }
-export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai'}){
+export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai',probeBudget=null}){
+ if(probeBudget!==null&&probeBudget!==256)throw Error('无效测试预算。');
  if(!key.trim()||!model.trim())throw Error('请填写 API Key 与模型 ID。');
  const url=aiEndpoint(endpoint,protocol,model),headers={'Content-Type':'application/json'};
  const hosted=guardPilotCredential({url,key:key.trim(),model:model.trim(),protocol});
@@ -33,6 +34,11 @@ export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai'
  }else if(protocol==='gemini'){
   headers['x-goog-api-key']=key.trim();
   body={systemInstruction:{parts:[{text:system}]},contents:turns.map(m=>({role:m.role==='assistant'?'model':'user',parts:contentParts(m.content).map(p=>p.type==='text'?{text:p.text}:{inlineData:inlineImage(p)})}))};
+ }
+ if(probeBudget!==null){
+  if(protocol==='openai'||protocol==='anthropic')body.max_tokens=probeBudget;
+  else if(protocol==='responses')body.max_output_tokens=probeBudget;
+  else if(protocol==='gemini')body.generationConfig={maxOutputTokens:probeBudget};
  }
  return {url,headers,body};
 }
@@ -137,14 +143,14 @@ export async function fetchWithCancellation(fetcher,url,options){
  }
  return response;
 }
-export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch,onMetadata=null}){
- const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol});
+export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch,onMetadata=null,probeBudget=null}){
+ const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol,probeBudget});
  const res=await fetchWithCancellation(fetcher,url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
  if(!res.ok){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('模型接口请求失败（HTTP '+res.status+'）；请核对地址、模型、密钥与额度。')}
  const reader=res.body?.getReader();
  if(!reader)throw Error('模型接口没有返回正文。');
  const decode=new TextDecoder();let text='',size=0;
- try{while(true){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*2)throw Error('模型响应超过限制。');text+=decode.decode(value,{stream:true})}text+=decode.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ try{while(true){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>(probeBudget===null?AI_OUTPUT_LIMIT*2:65536))throw Error('模型响应超过限制。');text+=decode.decode(value,{stream:true})}text+=decode.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
  signal?.throwIfAborted();
  let result;try{result=JSON.parse(text)}catch{throw Error('模型接口没有返回 JSON。')}
  const reply=aiProtocolText(result,protocol);

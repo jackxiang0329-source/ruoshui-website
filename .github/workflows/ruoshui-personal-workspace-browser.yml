@@ -8,6 +8,8 @@ on:
       - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
       - 'cloudflare-rh/src/latex-ai-shared-profile.js'
       - 'cloudflare-rh/src/latex-ai-project.js'
+      - 'cloudflare-rh/src/latex-ai-capability.mjs'
+      - 'cloudflare-rh/src/ai-exam-models.js'
       - 'cloudflare-rh/src/latex-*.js'
       - 'scripts/test-rhmath-platform-project.mjs'
       - 'cloudflare-rh/public/research-project-*.mjs'
