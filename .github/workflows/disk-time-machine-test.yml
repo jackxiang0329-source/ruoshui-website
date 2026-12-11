@@ -138,6 +138,12 @@ jobs:
           python benchmark.py --files 100000 | Set-Content -Encoding utf8 "benchmark-100k.json"
           if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
           Get-Content "benchmark-100k.json"
+      - name: Live USN controlled growth experiment
+        shell: pwsh
+        run: |
+          python usn_live_experiment.py | Set-Content -Encoding utf8 "usn-experiment.json"
+          if ($LASTEXITCODE -ne 0) { throw "USN experiment failed" }
+          Get-Content "usn-experiment.json"
       - name: Bounded live NTFS probe
         shell: pwsh
         run: |
@@ -150,5 +156,6 @@ jobs:
           path: |
             tools/disk-time-machine/benchmark-100k.json
             tools/disk-time-machine/ntfs-probe.json
+            tools/disk-time-machine/usn-experiment.json
           if-no-files-found: error
           retention-days: 14
