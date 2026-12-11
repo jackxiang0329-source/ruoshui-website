@@ -85,13 +85,13 @@ try{
  await ctx.clearCookies();await ctx.addCookies([{name:'__Host-ruoshui-session',value:bobSession.token,url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  await page.locator('#accountMode').selectOption('member');await page.locator('#refresh').click();await waitText(page,'list','没有匹配');assert.ok(!(await page.locator('#list').innerText()).includes('browser-alice'));
  await page.locator('#resolveInput').fill('browser-alice');await page.locator('#resolve').click();await waitText(page,'status','不存在');
- await page.setViewportSize({width:390,height:844});await checkWidth(page);
+ await page.setViewportSize({width:390,height:844});await checkWidth(page);await page.setViewportSize({width:320,height:700});await checkWidth(page);
  await page.goto(origin+'/toolbox/short-links-review.html');await checkWidth(page);
  await page.locator('#reportSlug').fill('browser-alice');await page.locator('#report').click();await waitText(page,'reportStatus','已受理');
  await page.locator('#token').fill(moderator);await page.locator('#refresh').click();await waitText(page,'reports','browser-alice');
- await page.locator('#modSlug').fill('browser-alice');page.once('dialog',d=>d.accept());await page.locator('#block').click();await waitText(page,'modStatus','已刷新');
+ await page.locator('#modSlug').fill('browser-alice');page.once('dialog',d=>d.accept());const blockedResponse=page.waitForResponse(r=>r.url().endsWith('/api/short-links/mod/link')&&r.request().method()==='POST');await page.locator('#block').click();assert.equal((await blockedResponse).status(),200);
  assert.equal((await ctx.request.get(origin+'/s/browser-alice',{maxRedirects:0})).status(),404);
- await page.goto(origin+'/research-hub.html');await page.locator('#rhUnifiedQuery').fill('短链接');await waitText(page,'rhUnifiedResults','弱水短链接');
+ await page.goto(origin+'/research-hub.html');await page.locator('#rhUnifiedQuery').fill('二维码');await waitText(page,'rhUnifiedResults','弱水短链接');
  assert.equal(errors.length,0,errors.join('\n'));await ctx.close();
- console.log('弱水短链接真实 Chromium：账户隔离、生成、还原、访问计数、PNG/SVG、CSV、密码、举报封禁、390px 手机布局与统一检索通过。');
+ console.log('弱水短链接真实 Chromium：账户隔离、生成、还原、访问计数、PNG/SVG、CSV、密码、举报封禁、320/390px 手机布局与统一检索通过。');
 }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));db.close();accounts.close();rmSync(tmp,{recursive:true,force:true});}
