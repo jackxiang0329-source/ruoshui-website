@@ -97,6 +97,38 @@ def checkpoint_status(state, journal_id, start):
         return "invalid_cursor"
     return "ok"
 
+def read_window(ioctl,state,start,max_batches):
+    """固定首次查询边界；后续新增事件留给下轮，日志换代或截断则拒绝推进。"""
+    jid=state["journal_id"]
+    end=int(state["next_usn"])
+    cursor=start
+    records=[]
+    unsupported=0
+    for _ in range(max_batches):
+        if cursor>=end:
+            break
+        raw=ioctl(READ,REQUEST.pack(cursor,MASK,0,0,0,int(jid)))
+        nxt,batch,unknown=parse_records(raw)
+        if nxt<=cursor:
+            return dict(state,status="stalled",cursor=str(start),records=[],unsupported_records=unknown)
+        usns=[int(r["usn"]) for r in batch]
+        if any(u<cursor or u>=nxt for u in usns) or any(a>=b for a,b in zip(usns,usns[1:])):
+            return dict(state,status="invalid_records",cursor=str(start),records=[])
+        unsupported+=unknown
+        if unsupported:
+            return dict(state,status="unsupported_records",cursor=str(start),records=[],unsupported_records=unsupported)
+        records.extend(r for r in batch if int(r["usn"])<end)
+        cursor=min(nxt,end)
+    # 读取期间可能换代、截断或异常回退；重新查询，保守丢弃整批。
+    after=query(ioctl)
+    status=checkpoint_status(after,jid,start)
+    if status!="ok" or int(after["next_usn"])<end:
+        return dict(state,status=status if status!="ok" else "invalid_cursor",
+                    cursor=str(start),records=[])
+    return dict(state,status="partial" if cursor<end else "ok",
+                cursor=str(cursor),records=records,unsupported_records=0,
+                note="固定查询边界的事件统计；不是历史文件长度或容量增量。")
+
 def inspect(drive, journal_id=None, start=None, max_batches=8):
     if not 1<=max_batches<=64:
         raise ValueError("批次数必须为 1—64")
@@ -111,22 +143,7 @@ def inspect(drive, journal_id=None, start=None, max_batches=8):
             status=checkpoint_status(state,journal_id,start)
             if status!="ok":
                 return dict(state,status=status)
-            records,unsupported=[],0
-            cursor=start
-            end=int(state["next_usn"])
-            for _ in range(max_batches):
-                if cursor>=end:
-                    break
-                buf=ioctl(READ,REQUEST.pack(cursor,MASK,0,0,0,int(journal_id)))
-                nxt,batch,unknown=parse_records(buf)
-                if nxt<=cursor:
-                    break
-                records.extend(batch)
-                unsupported+=unknown
-                cursor=nxt
-            return dict(state,status="partial" if unsupported or cursor<end else "ok",
-                        cursor=str(cursor),records=records,unsupported_records=unsupported,
-                        note="仅为日志事件；文件名非完整路径，无历史文件长度，不可当作容量增量")
+            return read_window(ioctl,state,start,max_batches)
     except (OSError,ValueError) as exc:
         return {"status":"unavailable","error":str(exc),"note":"不自动提权，不创建或修改日志；请使用普通扫描。"}
 
