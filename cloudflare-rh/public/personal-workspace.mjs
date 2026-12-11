@@ -38,3 +38,5 @@ window.addEventListener('pageshow',e=>{if(e.persisted){state=loadPersonal(storag
 render();
 
 import('./personal-file-refs.mjs').then(m=>m.initPersonalFileRefs()).catch(()=>{$('fileRefStatus').textContent='文件引用模块暂不可用，请进入科研项目中心。';$('fileRefLoad').disabled=true});
+
+import('./personal-model-profile.mjs').then(m=>m.initPersonalModelProfile()).catch(()=>{$('modelProfileStatus').textContent='共享配置模块不可用。';for(const id of ['modelProfileLoad','modelProfileSave','modelProfileClear'])$(id).disabled=true});
