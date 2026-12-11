@@ -175,6 +175,15 @@ try{
   const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',out],{encoding:'utf8',timeout:30000}));
   assert.equal(info.streams.find(s=>s.codec_type==='video')?.codec_name??null,isolation.video);
   assert.equal(info.streams.find(s=>s.codec_type==='audio')?.codec_name??null,isolation.audio);
+  // 联合编码必须实际包含可解码的完整音视频，不能仅凭容器头和编码名称通过。
+  assert.equal(info.streams.length,Number(isolation.video!==null)+Number(isolation.audio!==null));
+  if(isolation.video){
+   const stream=info.streams.find(s=>s.codec_type==='video');
+   assert.equal(stream.width,160);assert.equal(stream.height,120);
+   assert.equal(stream.pix_fmt,'yuv420p');
+  }
+  execFileSync('ffmpeg',['-v','error','-xerror','-i',out,'-map','0','-f','null','-'],{timeout:30000});
+  assert.ok(diagnostic.length>1024,'unexpectedly small isolation output');
   assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
   console.log('MEDIA ISOLATION VERIFIED:',selected,diagnostic.length,'bytes');
  }else{
