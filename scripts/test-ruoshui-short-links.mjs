@@ -302,3 +302,38 @@ try{
  assert.equal(sql.prepare("SELECT count(*) AS n FROM short_links WHERE slug IN ('risk-no-consent','risk-rejected')").get().n,0);
 }finally{globalThis.fetch=priorFetch}
 console.log('弱水短链接：Web Risk 显式同意、片段隔离、威胁拒绝及全局原子预算回归通过（模拟查询）');
+
+
+// Upgrade populated historical schemas instead of testing only an empty database.
+const legacy=new DatabaseSync(':memory:');
+try{
+ const names=['0001_short_links.sql','0002_password.sql','0003_daily_visits.sql','0004_owners.sql','0005_moderation.sql','0006_owner_policy.sql','0007_challenge_replay.sql','0008_reputation_budget.sql'];
+ const migrate=i=>legacy.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/'+names[i],import.meta.url),'utf8'));
+ migrate(0);
+ legacy.prepare('INSERT INTO short_links(slug,target,created_at,expires_at,max_visits,visits,revoked_at) VALUES(?,?,?,?,?,?,?)').run('legacy-keep',target,now-86400000,null,20,7,null);
+ legacy.prepare('INSERT INTO short_links(slug,target,created_at,visits,revoked_at) VALUES(?,?,?,?,?)').run('legacy-stop',target,now-86400000,3,now-1000);
+ migrate(1);
+ legacy.prepare('UPDATE short_links SET password_salt=?,password_hash=? WHERE slug=?').run('legacy-salt','legacy-hash','legacy-stop');
+ migrate(2);
+ const day=Math.floor(now/86400000);
+ legacy.prepare('UPDATE short_links SET visits=visits+1,last_visit_day=? WHERE slug=?').run(day,'legacy-keep');
+ assert.equal(legacy.prepare('SELECT visits FROM short_link_daily_visits WHERE day=?').get(day).visits,1);
+ migrate(3);
+ legacy.prepare('INSERT INTO short_links(slug,target,created_at,owner_id) VALUES(?,?,?,?)').run('member-keep',target,now,'legacy-member');
+ legacy.prepare('UPDATE short_links SET visits=visits+1,last_visit_day=? WHERE slug=?').run(day,'member-keep');
+ for(let i=4;i<names.length;i++)migrate(i);
+ const preserved=legacy.prepare('SELECT * FROM short_links WHERE slug=?').get('legacy-keep');
+ assert.equal(preserved.target,target);assert.equal(preserved.visits,8);assert.equal(preserved.max_visits,20);assert.equal(preserved.owner_id,null);assert.equal(preserved.blocked_at,null);
+ const stopped=legacy.prepare('SELECT * FROM short_links WHERE slug=?').get('legacy-stop');
+ assert.equal(stopped.revoked_at,now-1000);assert.equal(stopped.visits,3);assert.equal(stopped.password_salt,'legacy-salt');assert.equal(stopped.password_hash,'legacy-hash');
+ assert.equal(legacy.prepare('SELECT visits FROM short_link_daily_visits WHERE day=?').get(day).visits,1);
+ assert.equal(legacy.prepare('SELECT visits FROM short_link_owner_daily_visits WHERE owner_id=? AND day=?').get('legacy-member',day).visits,1);
+ legacy.prepare('UPDATE short_links SET visits=visits+1,last_visit_day=? WHERE slug=?').run(day,'legacy-keep');
+ legacy.prepare('UPDATE short_links SET visits=visits+1,last_visit_day=? WHERE slug=?').run(day,'member-keep');
+ assert.equal(legacy.prepare('SELECT visits FROM short_link_daily_visits WHERE day=?').get(day).visits,2);
+ assert.equal(legacy.prepare('SELECT visits FROM short_link_owner_daily_visits WHERE owner_id=? AND day=?').get('legacy-member',day).visits,2);
+ assert.throws(()=>legacy.prepare('UPDATE short_links SET owner_id=? WHERE slug=?').run('wrong-owner','legacy-keep'),/immutable/);
+ assert.equal(legacy.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+ assert.equal(legacy.prepare('PRAGMA foreign_key_check').all().length,0);
+ console.log('弱水短链接：八项迁移升级保留历史停用、密码摘要、访问计数及账户隔离（SQLite）');
+}finally{legacy.close()}
