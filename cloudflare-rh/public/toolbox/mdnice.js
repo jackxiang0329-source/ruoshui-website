@@ -406,11 +406,11 @@ $('syncRead').onclick=()=>withSync(async signal=>{
 $('syncPush').onclick=()=>{
  if(syncVersion===null||!syncReady||syncBusy)return;
  let raw;
- try{capture();if(!persist())throw Error('本机未保存，请先导出备份');raw=encodeLibrary(library)}catch(e){syncStatus(e.message);return}
+ try{capture();if(!persist())throw Error('本机未保存，请先导出备份');raw=encodeLibrary(library);if(new TextEncoder().encode(raw).byteLength>4*1024*1024)throw Error('云端快照不得超过 4 MiB；请导出本机备份或减少素材。')}catch(e){syncStatus(e.message);return}
  if(!confirm('上传整个本机文章库快照（包含正文、历史、主题、内嵌图片及素材）至 RHMath 私有工作区？云端为服务端存储，不是端到端加密。'))return;
  const version=syncVersion,token=syncToken();
  withSync(async signal=>{
-  const r=await syncFetch('library',signal,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(version==='new'?{'If-None-Match':'*'}:{'If-Match':version})},body:raw});
+  const r=await syncFetch('library',signal,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(version==='new'?{'If-None-Match':'*'}:{'If-Match':version})},body:raw});
   signal.throwIfAborted();
   if(r.status===412){syncVersion=null;syncStatus('远端已被其他设备更新，未覆盖。请重新读取并合并。');return}
   if(!r.ok)throw Error('上传失败（HTTP '+r.status+'）');
@@ -463,7 +463,7 @@ $('imageHostPublish').onclick=()=>{
   const bytes=await verifyPublicJpeg(asset.data,signal);
   signal.throwIfAborted();
   if(token!==$('imageHostToken').value||slot!==Number($('imageHostSlot').value))throw Error('发布配置已变化，请重新确认');
-  const r=await hostFetch(String(slot),signal,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'image/jpeg','If-None-Match':'*'},body:bytes});
+  const r=await hostFetch(String(slot),signal,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'image/jpeg','If-None-Match':'*'},body:bytes});
   signal.throwIfAborted();
   if(r.status===412){imageHostStatus('位置已被占用，未覆盖原图。请选择空位置或查询旧链接。');return}
   if(!r.ok)throw Error('HTTP '+r.status);
