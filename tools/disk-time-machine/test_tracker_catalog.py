@@ -16,11 +16,18 @@ class TrackerTests(unittest.TestCase):
         return self.db.execute("SELECT cursor FROM journal_checkpoints").fetchone()[0]
 
     def test_atomic_advance(self):
-        batch=dict(self.state,cursor="120",records=[{"usn":"101","reason":256},{"usn":"102","reason":256}])
+        batch=dict(self.state,next_usn="120",cursor="120",records=[{"usn":"101","reason":256},{"usn":"102","reason":256}])
         result=poll(self.db,"C:",lambda *a:batch)
         self.assertEqual(result["reason_counts"],{"0x100":2})
         self.assertEqual(self.cursor(),"120")
         self.assertEqual(self.db.execute("SELECT record_count FROM journal_batches").fetchone()[0],2)
+
+    def test_missing_identity_and_cursor(self):
+        for key,expected in [("volume_serial","invalid_state"),("cursor","invalid_cursor")]:
+            batch=dict(self.state,next_usn="120",cursor="120",records=[])
+            batch.pop(key)
+            self.assertEqual(poll(self.db,"C:",lambda *a:batch)["status"],expected)
+            self.assertEqual(self.cursor(),"100")
 
     def test_block_bad_state(self):
         for patch,expected in [
@@ -29,7 +36,10 @@ class TrackerTests(unittest.TestCase):
             (dict(unsupported_records=1),"unsupported_records"),
             (dict(journal_id="9"),"journal_changed"),
             (dict(cursor="99"),"invalid_cursor"),
-            (dict(cursor="120",records=[{"usn":"120","reason":1}]),"invalid_records"),
+            (dict(next_usn="120",cursor="120",records=[{"usn":"120","reason":1}]),"invalid_records"),
+            (dict(next_usn="110",cursor="120",records=[]),"invalid_cursor"),
+            (dict(next_usn="120",cursor="120",records=[{"usn":"102","reason":1},{"usn":"101","reason":1}]),"invalid_records"),
+            (dict(next_usn="120",cursor="120",records=None),"invalid_records"),
         ]:
             with self.subTest(expected=expected):
                 result=poll(self.db,"C:",lambda *a:dict(self.state,**patch))
