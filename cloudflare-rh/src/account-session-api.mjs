@@ -7,7 +7,7 @@ export function accountSessionCookie(token,expiresAt,now=Date.now()){
  if(typeof token!=='string'||!TOKEN.test(token)||!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(expiresAt)||expiresAt-now<1000||expiresAt-now>604800000)throw Error('Invalid cookie session');
  return NAME+'='+token+attrs+'; Max-Age='+Math.floor((expiresAt-now)/1000);
 }
-function cookie(request){
+export function accountSessionAuthorization(request){
  const raw=request.headers.get('Cookie')||'';if(raw.length>8192)return null;
  const values=raw.split(';').map(x=>x.trim()).filter(x=>x.startsWith(NAME+'=')).map(x=>x.slice(NAME.length+1));
  return values.length===1&&TOKEN.test(values[0])?'Bearer '+values[0]:null;
@@ -23,7 +23,7 @@ export async function accountSessionApi(request,env={},now=Date.now()){
  const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
  if(url.protocol!=='https:'||(origin!==null&&origin!==url.origin)||(method==='POST'&&origin!==url.origin)||(site!==null&&!['same-origin','none'].includes(site)))return json(403,{ok:false,error:'Origin not allowed'});
  if(url.search||request.headers.has('Authorization')||request.body!==null)return json(400,{ok:false,error:'Unexpected request parameters'});
- const authorization=cookie(request);
+ const authorization=accountSessionAuthorization(request);
  if(!authorization)return json(401,{ok:false,error:'Unauthorized'});
  try{
   const identity=await authenticateAccount(env.ACCOUNT_DB,authorization,now);
