@@ -7,16 +7,17 @@ from pathlib import Path
 from disk_time_machine import open_db,scan,compare
 from mft_index import candidate_paths
 
-def benchmark(count=10000):
-    if not 1<=count<=100000:
-        raise ValueError("测试规模须为1至100000文件")
+def benchmark(count=10000,include_mapping=True):
+    if not 1<=count<=1000000:
+        raise ValueError("测试规模须为1至1000000文件")
     with tempfile.TemporaryDirectory(prefix="ruoshui-bench-") as tmp:
         base=Path(tmp)
         root=base/"data"
         root.mkdir()
         for i in range(count):
             folder=root/f"d{i//1000:03d}"
-            folder.mkdir(exist_ok=True)
+            if i%1000==0:
+                folder.mkdir()
             (folder/f"f{i:06d}.bin").write_bytes(b"x"*32)
         dbpath=base/"benchmark.sqlite3"
         db=open_db(dbpath)
@@ -39,13 +40,15 @@ def benchmark(count=10000):
             page_size=db.execute("PRAGMA page_size").fetchone()[0]
         finally:
             db.close()
-    records=[dict(file_id="5",parent_id="5",name=".",attributes=16)]
-    records.extend(dict(file_id=str(i+10),parent_id="5",name=f"f{i}.bin",attributes=32) for i in range(count))
-    t=time.perf_counter()
-    mapped=candidate_paths(records,"C:",5)
-    mapping_elapsed=time.perf_counter()-t
-    if len(mapped)!=count+1:
-        raise RuntimeError("路径映射正确性基准未通过")
+    mapping_elapsed=None
+    if include_mapping:
+        records=[dict(file_id="5",parent_id="5",name=".",attributes=16)]
+        records.extend(dict(file_id=str(i+10),parent_id="5",name=f"f{i}.bin",attributes=32) for i in range(count))
+        t=time.perf_counter()
+        mapped=candidate_paths(records,"C:",5)
+        mapping_elapsed=time.perf_counter()-t
+        if len(mapped)!=count+1:
+            raise RuntimeError("路径映射正确性基准未通过")
     return dict(files=count,scan_seconds=elapsed,scan_files_per_second=count/max(elapsed,1e-9),
                 rescan_and_compare_seconds=comparison_elapsed,db_pages_bytes=pages*page_size,
                 synthetic_mft_mapping_seconds=mapping_elapsed,
@@ -54,5 +57,6 @@ def benchmark(count=10000):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--files",type=int,default=10000)
+    p.add_argument("--skip-mapping",action="store_true")
     a=p.parse_args()
-    print(json.dumps(benchmark(a.files),ensure_ascii=True,indent=2))
+    print(json.dumps(benchmark(a.files,not a.skip_mapping),ensure_ascii=True,indent=2))
