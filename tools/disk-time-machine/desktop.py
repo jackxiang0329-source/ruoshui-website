@@ -166,9 +166,10 @@ class App:
             return
         days=int(self.period.get())
         self.busy=True
-        self.message.set("正在执行只读操作……")
+        self.message.set("正在执行本地操作……")
+        self.details.set("请等待当前操作结束；旧列表不能作为新的复核依据。")
         self.progress.start(15)
-        for widget in [self.entry,self.pick,self.period_box,self.detail_toggle,*self.buttons]:
+        for widget in [self.entry,self.pick,self.period_box,self.detail_toggle,self.keyword_entry,self.risk_box,self.min_entry,*self.buttons]:
             widget.configure(state="disabled")
         threading.Thread(target=self.worker,args=(mode,root,days,self.detailed.get(),folder),daemon=True).start()
 
@@ -219,8 +220,10 @@ class App:
                 result={"protected":add_protected(db,root)}
             elif mode=="recent":
                 result=recent(db,root,days)
-            else:
+            elif mode=="compare":
                 result=compare(db,root,days)
+            else:
+                raise ValueError("未知操作")
             self.results.put((mode,root,result,None))
         except Exception as exc:
             self.results.put((mode,root,None,str(exc)))
@@ -236,14 +239,31 @@ class App:
         else:
             self.busy=False
             self.progress.stop()
-            for widget in [self.entry,self.pick,self.detail_toggle,*self.buttons]:
+            for widget in [self.entry,self.pick,self.detail_toggle,self.keyword_entry,self.min_entry,*self.buttons]:
                 widget.configure(state="normal")
             self.period_box.configure(state="readonly")
+            self.risk_box.configure(state="readonly")
             if error:
+                self.clear_result()
                 self.message.set("操作失败："+error)
             else:
-                self.render(mode,root,result)
+                try:
+                    self.render(mode,root,result)
+                except (KeyError,ValueError,TypeError,tk.TclError) as exc:
+                    self.clear_result()
+                    self.message.set("显示结果失败："+str(exc))
         self.window.after(100,self.drain)
+
+    def clear_result(self):
+        self.search_page=None
+        self.review_rows.clear()
+        self.review_root=None
+        self.table.delete(*self.table.get_children())
+        self.row_details.clear()
+        self.directory_rows.clear()
+        self.map_entries=[]
+        self.view_root=None
+        self.details.set("请重新执行查询或扫描。")
 
     def render(self,mode,root,result):
         if mode!="search":
@@ -493,7 +513,7 @@ class App:
 
     def enter_directory(self,event=None):
         selected=self.table.selection()
-        if self.view_root!=self.root.get().strip() or not selected:
+        if self.busy or self.view_root!=self.root.get().strip() or not selected:
             return
         e=self.directory_rows.get(selected[0])
         if e and e["kind"]=="directory":
