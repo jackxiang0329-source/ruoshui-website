@@ -335,3 +335,32 @@
   Cache-Control: no-cache
 /public-catalog.css
   Cache-Control: no-cache
+
+/personal-workspace.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/personal-workspace
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/personal-workspace.mjs
+  Cache-Control: no-cache
+/personal-workspace.css
+  Cache-Control: no-cache
+/ruoshui-tool-registry.mjs
+  Cache-Control: no-cache
+/ruoshui-personal-core.mjs
+  Cache-Control: no-cache
+
+/personal-file-refs.mjs
+  Cache-Control: no-cache
+
+/personal-model-profile.mjs
+  Cache-Control: no-cache
+/ruoshui-model-profile.mjs
+  Cache-Control: no-cache
+/ruoshui-ai-endpoint.mjs
+  Cache-Control: no-cache
