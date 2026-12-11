@@ -86,6 +86,25 @@ try{
  assert.equal(await page.locator('#duration').isDisabled(),true);
  assert.equal(await page.locator('#quality').isDisabled(),true);
  console.log('MEDIA FORM STATE: hidden invalid fields disabled; operation switch and reset verified');
+ // 空白数值不能被 Number('') 悄悄解释为零；零本身仍是合法起点。
+ for(const op of ['frame','trim']){
+  await page.locator('#file').setInputFiles({name:'time-check.mp4',mimeType:'video/mp4',buffer:Buffer.from([0,1,2,3])});
+  await page.locator('#operation').selectOption(op);
+  await page.locator('#start').fill('');
+  await page.locator('#run').click();
+  assert.match(await page.locator('#status').innerText(),op==='frame'?/截图时间无效/:/裁剪时长/);
+  assert.equal(await page.locator('#localForm').getAttribute('aria-busy'),'false');
+  assert.equal(await page.locator('#save').isHidden(),true);
+  if(op==='trim'){
+   await page.locator('#start').fill('0');
+   await page.locator('#duration').fill('');
+   await page.locator('#run').click();
+   assert.match(await page.locator('#status').innerText(),/裁剪时长/);
+   assert.equal(await page.locator('#localForm').getAttribute('aria-busy'),'false');
+  }
+  await page.locator('#clear').click();
+ }
+ console.log('MEDIA EMPTY TIME: blank start/duration rejected without launching WASM');
  async function terminal(op,started){
   try{
    await page.waitForFunction(()=>/处理完成|处理失败|处理超时/.test(document.getElementById('status').textContent),null,{timeout:185000});
