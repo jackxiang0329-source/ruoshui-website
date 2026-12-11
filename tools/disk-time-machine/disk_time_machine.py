@@ -9,6 +9,7 @@ import shutil
 import stat
 import time
 from risk_catalog import explain
+from storage_metrics import allocated_bytes, identity, protected_paths, protection_match, add_protected
 
 PERIODS = (7, 15, 30, 90, 180, 365)
 SCHEMA = """
@@ -26,6 +27,11 @@ CREATE TABLE IF NOT EXISTS volume_samples (
  snapshot INTEGER PRIMARY KEY REFERENCES snapshots(id) ON DELETE CASCADE,
  device TEXT NOT NULL, total INTEGER NOT NULL, free INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS protected_dirs(path TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS file_metrics (
+ snapshot INTEGER NOT NULL, path TEXT NOT NULL, identity TEXT, stored INTEGER, links INTEGER,
+ PRIMARY KEY(snapshot,path), FOREIGN KEY(snapshot,path) REFERENCES files(snapshot,path) ON DELETE CASCADE
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS snapshots_root ON snapshots(root,finished);
 """
 
@@ -66,19 +72,21 @@ def open_db(path):
     db.executescript(SCHEMA)
     return db
 
-def scan(db, root, db_path):
+def scan(db, root, db_path, detailed=False):
     root = root_key(root)
     s = os.lstat(root)
     if not stat.S_ISDIR(s.st_mode) or is_reparse(s):
         raise ValueError("扫描根必须是真实目录，不能是重解析点。")
     excluded = {root_key(str(db_path) + suffix)
                 for suffix in ("", "-journal", "-wal", "-shm")}
+    protected = protected_paths(db)
     errors, skipped, count, total = 0, 0, 0, 0
     with db:
         sid = db.execute("INSERT INTO snapshots(root,started) VALUES (?,?)",
                          (root, int(time.time()))).lastrowid
         stack = [root]
         batch = []
+        metrics = []
         while stack:
             directory = stack.pop()
             try:
@@ -101,11 +109,21 @@ def scan(db, root, db_path):
                             elif stat.S_ISREG(st.st_mode):
                                 rel = os.path.relpath(item.path, root)
                                 batch.append((sid, rel, st.st_size,
-                                              st.st_mtime_ns, classify(item.path)))
+                                              st.st_mtime_ns, "protected" if protection_match(item.path,protected) else classify(item.path)))
+                                if detailed:
+                                    try:
+                                        full = os.stat(item.path, follow_symlinks=False) if os.name == "nt" else st
+                                        if is_reparse(full) or not stat.S_ISREG(full.st_mode):
+                                            raise OSError("文件类型已变化")
+                                        metrics.append((sid,rel,identity(full),allocated_bytes(item.path,full),full.st_nlink))
+                                    except OSError:
+                                        metrics.append((sid,rel,None,None,None))
                                 count += 1
                                 total += st.st_size
                                 if len(batch) >= 5000:
                                     db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
+                                    db.executemany("INSERT INTO file_metrics VALUES (?,?,?,?,?)", metrics)
+                                    metrics.clear()
                                     batch.clear()
                             else:
                                 skipped += 1
@@ -114,6 +132,7 @@ def scan(db, root, db_path):
             except OSError:
                 errors += 1
         db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
+        db.executemany("INSERT INTO file_metrics VALUES (?,?,?,?,?)", metrics)
         try:
             disk = shutil.disk_usage(root)
             db.execute("INSERT INTO volume_samples VALUES (?,?,?,?)",
@@ -126,7 +145,38 @@ def scan(db, root, db_path):
             "errors":errors, "skipped":skipped, "partial":errors > 0,
             "volume_total_bytes":disk.total if disk else None,
             "volume_free_bytes":disk.free if disk else None,
+            "storage": storage_summary(db,sid) if detailed else None,
             "note":"逻辑文件长度；不含未读取区域；非原子快照、非物理占用。"}
+
+
+def storage_summary(db, sid):
+    count, known, identified = db.execute(
+        "SELECT count(*),count(stored),count(identity) FROM file_metrics WHERE snapshot=?",(sid,)).fetchone()
+    # 仅统计已知身份且已有存储值的文件对象；硬链接取同一对象最大观测值。
+    objects, stored = db.execute("""
+        SELECT count(*),coalesce(sum(s),0) FROM (
+         SELECT identity,max(stored) s FROM file_metrics
+         WHERE snapshot=? AND identity IS NOT NULL AND stored IS NOT NULL GROUP BY identity
+        )""",(sid,)).fetchone()
+    linked = db.execute("SELECT count(*) FROM file_metrics WHERE snapshot=? AND links>1",(sid,)).fetchone()[0]
+    return dict(sampled_paths=count,known_storage_paths=known,identified_paths=identified,
+                unique_measured_objects=objects,known_unique_storage_bytes=stored,
+                hardlink_paths=linked,
+                note="仅已识别对象的存储量，不是全部物理簇占用或可释放空间；未知身份不计入。")
+
+def trend(db,root,days):
+    root=root_key(root)
+    latest=db.execute("SELECT max(finished) FROM snapshots WHERE root=?",(root,)).fetchone()[0]
+    if latest is None:
+        return {"status":"no_snapshot","points":[]}
+    rows=db.execute("""
+      SELECT s.finished,s.errors,s.skipped,v.device,v.total,v.free
+      FROM snapshots s LEFT JOIN volume_samples v ON v.snapshot=s.id
+      WHERE s.root=? AND s.finished>=? ORDER BY s.finished,s.id
+    """,(root,latest-days*86400))
+    return {"status":"ok","points":[dict(time=timestamp(t),epoch=t,errors=e,skipped=k,
+        device=d,total_bytes=a,free_bytes=b,used_bytes=a-b if a is not None else None)
+        for t,e,k,d,a,b in rows],"note":"整卷实测采样；不填补缺失日期，换卷或容量变化不可直接连线。"}
 
 def timestamp(t):
     return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
@@ -239,7 +289,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db",type=Path,default=default)
     subs = parser.add_subparsers(dest="command",required=True)
-    subs.add_parser("scan").add_argument("root")
+    scanner=subs.add_parser("scan")
+    scanner.add_argument("root")
+    scanner.add_argument("--detailed",action="store_true")
+    tr=subs.add_parser("trend")
+    tr.add_argument("root")
+    tr.add_argument("--days",type=int,choices=PERIODS,default=30)
+    subs.add_parser("protect").add_argument("root")
     report = subs.add_parser("compare")
     report.add_argument("root")
     report.add_argument("--days",type=int,choices=PERIODS,default=30)
@@ -251,7 +307,11 @@ def main():
     db = open_db(path)
     try:
         if args.command == "scan":
-            result = scan(db,args.root,path)
+            result = scan(db,args.root,path,args.detailed)
+        elif args.command == "trend":
+            result = trend(db,args.root,args.days)
+        elif args.command == "protect":
+            result = {"protected":add_protected(db,args.root)}
         elif args.command == "recent":
             result = recent(db,args.root,args.days)
         else:
