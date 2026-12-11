@@ -1,0 +1,65 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from disk_time_machine import open_db, scan, compare, recent, classify, PERIODS
+
+class DiskTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = self.base / "data"
+        self.root.mkdir()
+        self.path = self.base / "history.sqlite3"
+        self.db = open_db(self.path)
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def test_all_periods_missing(self):
+        scan(self.db,self.root,self.path)
+        for days in PERIODS:
+            self.assertEqual(compare(self.db,self.root,days)["status"],"insufficient_history")
+
+    def test_delta(self):
+        (self.root/"grow").write_bytes(b"123")
+        (self.root/"gone").write_bytes(b"12")
+        first = scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE snapshots SET finished=finished-7*86400 WHERE id=?",(first["snapshot"],))
+        (self.root/"grow").write_bytes(b"12345")
+        (self.root/"gone").unlink()
+        (self.root/"new").write_bytes(b"1234")
+        scan(self.db,self.root,self.path)
+        report = compare(self.db,self.root,7)
+        self.assertEqual(report["status"],"ok")
+        self.assertEqual(report["net_bytes"],4)
+        self.assertEqual(report["added_bytes"],4)
+        self.assertEqual(report["removed_bytes"],2)
+        self.assertEqual(report["expanded_bytes"],2)
+        self.assertEqual(len(report["top_changes"]),3)
+
+    def test_incomplete_scan(self):
+        first=scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE snapshots SET finished=finished-7*86400,errors=1 WHERE id=?",(first["snapshot"],))
+        scan(self.db,self.root,self.path)
+        self.assertEqual(compare(self.db,self.root,7)["status"],"incomplete_scan")
+
+    def test_recent(self):
+        (self.root/"notes.tex").write_text("abc",encoding="utf-8")
+        scan(self.db,self.root,self.path)
+        report=recent(self.db,self.root,7)
+        self.assertEqual(report["top_files"][0]["risk"],"protected")
+        self.assertEqual(report["top_files"][0]["logical_bytes"],3)
+
+    def test_protection(self):
+        self.assertEqual(classify(str(Path("repo")/".git"/"objects"/"aa")),"protected")
+        self.assertEqual(classify(str(Path("Windows")/"anything")),"protected")
+        self.assertEqual(classify(str(Path("repo")/".env.local")),"protected")
+        self.assertEqual(classify("random.bin"),"unknown")
+        self.assertEqual(classify(str(Path("AppData")/"Local"/"Temp"/"foo.tmp")),"review_temp")
+
+if __name__=="__main__":
+    unittest.main()
