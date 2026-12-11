@@ -13,7 +13,7 @@ parser.add_argument("--handoff-input",type=Path,help="actual main-site browser e
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=None,help="cold six-font trials, only in chinese-fonts mode (1–5)")
 capacity=parser.add_mutually_exclusive_group()
-capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font test only")
+capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font or full experimental test only")
 capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
 parser.add_argument("--capacity-book-trials",action="store_true",help="use the existing Chinese book fixture in independent capacity trials")
 parser.add_argument("--capacity-longbook-trials",action="store_true",help="use a deterministic 100-page appendix stress fixture")
@@ -22,8 +22,12 @@ args=parser.parse_args()
 if args.isolate_book_processes and (args.mode!="book" or not args.local_only or not args.require_chinese_overlay):
     parser.error("--isolate-book-processes requires book, --local-only and --require-chinese-overlay")
 capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
-if capacity_trial and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
-    parser.error("Capacity trials require chinese-fonts, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
+if capacity_trial and (args.mode not in ("chinese-fonts","full") or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
+    parser.error("Capacity trials require chinese-fonts or full, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
+if args.mode=="full" and args.local_only and (not capacity_trial or not args.require_chinese_overlay or os.environ.get("RHMATH_TEST_REMOTE")=="1"):
+    parser.error("Local full acceptance requires fixed capacity identity and local overlay; remote canary forbidden")
+if args.mode=="full" and (args.capacity_book_trials or args.capacity_longbook_trials):
+    parser.error("Select fixed stress fixtures only in chinese-fonts mode")
 if args.capacity_longbook_trials and (not capacity_trial or args.capacity_book_trials):
     parser.error("--capacity-longbook-trials requires a matched capacity trial and excludes --capacity-book-trials")
 if args.capacity_book_trials and not capacity_trial:
@@ -32,12 +36,12 @@ if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
     parser.error("chinese-fonts requires --require-chinese-overlay")
 if args.font_repetitions is not None and args.mode!="chinese-fonts":
     parser.error("--font-repetitions requires chinese-fonts")
-if args.require_chinese_overlay and (args.mode not in ("book","chinese-fonts") or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
-    parser.error("--require-chinese-overlay requires book or chinese-fonts, --local-only and an absolute --overlay-report")
+if args.require_chinese_overlay and (args.mode not in ("book","chinese-fonts","full") or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
+    parser.error("--require-chinese-overlay requires book, chinese-fonts or full, --local-only and an absolute --overlay-report")
 if args.overlay_report and not args.require_chinese_overlay:
     parser.error("--overlay-report requires --require-chinese-overlay")
-if args.local_only and args.mode not in ("remote-book","remote-elegant","book","chinese-fonts"):
-    parser.error("--local-only requires book, chinese-fonts, remote-book or remote-elegant")
+if args.local_only and args.mode not in ("remote-book","remote-elegant","book","chinese-fonts","full"):
+    parser.error("--local-only requires book, chinese-fonts, remote-book, remote-elegant or fixed full mode")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
     parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
 if args.handoff_output:
@@ -871,7 +875,7 @@ with sync_playwright() as p:
     print("IndexedDB autosave, reload restore and explicit local-data clearing verified",flush=True)
     # Fresh project: the partial PDF must omit the first chapter, never mutate the ZIP.
     chapter_context=browser.new_context(accept_downloads=True,service_workers="block")
-    chapter_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    bind_network(chapter_context)
     chapter_page=chapter_context.new_page()
     chapter_page.on("dialog",lambda dialog:dialog.accept())
     try:
@@ -1013,7 +1017,7 @@ with sync_playwright() as p:
 
     # Warm mode: opt-in, real Worker reuse and a changed-source PDF (not a result-cache hit).
     warm_context=browser.new_context(accept_downloads=True,service_workers="block")
-    warm_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    bind_network(warm_context)
     warm_page=warm_context.new_page()
     warm_page.on("dialog",lambda dialog:dialog.accept())
     try:
@@ -1118,3 +1122,6 @@ with sync_playwright() as p:
             finally:
                 remote_context.close()
     browser.close()
+    verify_network()
+    if capacity_trial and args.mode=="full":
+        print("PASS: complete local fixed-capacity workbench acceptance (not release approval)",flush=True)
