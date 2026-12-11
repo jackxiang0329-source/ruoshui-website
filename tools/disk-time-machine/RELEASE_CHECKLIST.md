@@ -45,6 +45,13 @@ MFT 完整容量快照、USN 增量快照写入、实际隔离和恢复、自动
 - 已从 RC13 原始构建 48786691999 下载真实 EXE 与两个验收报告，通过来源、提交号、七组任务及摘要核验，生成独立 ZIP 13038272 字节，并成功上传 [verified-preview-release](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。
 - 该产物仍是14天临时 Actions 下载，不是永久公开 Release。显式 RC13 草稿请求已触发 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，verify 与 draft-release 均已成功；发布 ZIP SHA256 校验通过，真实 Release 草稿已创建：[草稿入口](https://github.com/jackxiang0329-source/ruoshui-website/releases/tag/untagged-9a3b6a99cacd90c0a4c3)。未公开，真实用户设备验收仍未执行。
 
+## 已上传草稿资产复核
+
+- [实际审计 48790389133](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48790389133) 从 Release 草稿下载两个真实资产，验证 ZIP、EXE、来源和十八项报告，结果 ok；草稿仍未公开，签名为 false。
+- 固定 ZIP SHA256：72d6ab769dbd558063a1b990bde2e0e7c1e142f45c16b6ca933fa81502f99b88。
+- 固定 EXE SHA256：0182d39a92fb2f51a58ff214987b5d9c2707631ef4b190e11c9dbbf48afc0f57。
+- [实机验收与回滚手册](USER_ACCEPTANCE.md) 已编写，测试结果待填写。禁止把 CI 或草稿审计当作用户设备验收。公开发布、主分支合并及生产部署尚未完成。
+
 ## 下载与校验
 
 通过项目 Actions 的成功构建下载 Windows 预览 ZIP，包含 EXE、SHA256SUMS.txt、version.json（本候选版新增）。预览文件保留14天，可能要求登录。使用 PowerShell Get-FileHash 检查 EXE 与清单一致；未签名不代表可信来源已验证。不要绕过安全软件警告。正式发布必须另行验收，不把 Actions 临时产物当作永久下载链接。
