@@ -22,5 +22,14 @@ py -3 -m unittest -v
 - 路径改名计为旧路径移除、新路径新增；不识别硬链接、稀疏文件、NTFS 压缩、文件创建过程或瞬时变化。不是 VSS 原子快照。
 - 数据库本身含敏感文件路径；不要公开上传。首次安装无法精确还原历史快照。
 
+
+## v0.2：卷空间与 USN 只读日志
+- 新快照额外保存整卷总容量与剩余空间，允许在文件级扫描不完整时单独报告整卷变化；旧快照缺少采样时明确提示。设备编号和容量只是初步一致性校验，不是唯一卷标识。跳过数量变化时拒绝输出文件级净增长；数量相等并不能证明覆盖集合相同。
+- NTFS 可选日志工具不修改磁盘日志，不自动提权，不支持非 NTFS 卷；权限不足时报告 unavailable，普通扫描仍可使用。
+- PowerShell 查询：`py -3 ntfs_journal.py C:`
+- 使用查询返回的 journal_id 和 next_usn 保存为本地检查点，稍后运行 `py -3 ntfs_journal.py C: --journal-id <ID> --start <USN>`。每次最多读取指定批数，返回新游标。日志换代、历史滚动丢失、游标异常都有单独状态；不能将事件等同于容量变化。当前未自动保存检查点，不解析完整文件路径，不支持 V3 记录，尚未接入快照引擎。
+- 自动测试工作流包含 Windows/Linux 与 Python 3.10/3.13；单元测试使用临时文件与合成日志缓冲区，并不证明真实 NTFS 读取已通过。
+- 接口参考：[USN 日志查询](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_query_usn_journal)、[日志缓冲区解析](https://learn.microsoft.com/en-us/windows/win32/fileio/walking-a-buffer-of-change-journal-records)、[日志标识](https://learn.microsoft.com/en-us/windows/win32/fileio/using-the-change-journal-identifier)。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
