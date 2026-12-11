@@ -17,6 +17,7 @@ from snapshot_dashboard import overview,search
 from risk_catalog import LABELS
 from history_backup import backup
 from history_maintenance import inspect_history,compact_copy
+from history_archive import plan as archive_plan, archive_copy
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
@@ -106,10 +107,12 @@ class App:
             b=ttk.Button(advanced,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
+        maintenance=ttk.Frame(frame)
+        maintenance.pack(fill="x",pady=(0,8))
         filters=ttk.Frame(frame)
         filters.pack(fill="x",pady=(0,8))
-        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history),("历史库诊断",lambda:self.run("diagnostics")),("压缩备份",self.compact_history)):
-            b=ttk.Button(filters,text=title,command=callback)
+        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history),("历史库诊断",lambda:self.run("diagnostics")),("压缩备份",self.compact_history),("历史精简预览",lambda:self.run("archive-preview")),("生成精简副本",self.archive_history)):
+            b=ttk.Button(maintenance,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
         ttk.Label(filters,text="路径").pack(side="left")
@@ -188,6 +191,10 @@ class App:
                 result=search(db,root,**folder)
             elif mode=="backup":
                 result=backup(self.db_path.resolve(),folder)
+            elif mode=="archive-preview":
+                result=archive_plan(db)
+            elif mode=="archive-copy":
+                result=archive_copy(self.db_path.resolve(),folder)
             elif mode=="compact":
                 result=compact_copy(self.db_path.resolve(),folder)
             elif mode=="diagnostics":
@@ -240,6 +247,14 @@ class App:
         if mode=="diagnostics":
             self.message.set("历史库诊断："+result["status"]+"；数据库 "+format_bytes(result["database_bytes"])+"；可重用页 "+format_bytes(result["unused_page_bytes"]))
             self.details.set(f"快照 {result['snapshots']} 个，文件记录 {result['records']} 条。"+result["note"])
+            return
+        if mode=="archive-preview":
+            self.message.set(f"默认保留 {result['keep_days']} 天；保留完成快照 {result['retained_completed']} 个，精简候选 {result['removable_count']} 个。")
+            self.details.set(result["note"])
+            return
+        if mode=="archive-copy":
+            self.message.set(f"独立精简副本已创建；移除副本中 {result['removed_snapshots']} 个冗余快照，大小 "+format_bytes(result["bytes"]))
+            self.details.set(result["note"])
             return
         if mode in ("backup","compact"):
             self.message.set("历史库备份完成："+result["destination"]+"；"+format_bytes(result["bytes"]))
@@ -355,6 +370,15 @@ class App:
             self.row_details[key]=detail["advice"]
             if mode!="compare" or r.get("after") is not None:
                 self.review_rows[key]=r["path"]
+
+    def archive_history(self):
+        if self.busy:
+            return
+        if not messagebox.askyesno("生成历史精简副本","仅在新建副本中精简历史快照。原库不会修改或替换；副本可能不再支持部分历史时点查询。是否继续？",parent=self.window):
+            return
+        target=filedialog.asksaveasfilename(parent=self.window,title="新建历史精简副本（保留原库）",defaultextension=".sqlite3")
+        if target:
+            self.run("archive-copy",target)
 
     def compact_history(self):
         if self.busy:
