@@ -28,7 +28,7 @@ assert.equal((await create({target,slug:'math'})).status,409);
 assert.equal((await call('/s/math','HEAD',undefined,false)).status,302);
 const jump=await call('/s/math','GET',undefined,false);assert.equal(jump.status,302);assert.equal(jump.headers.get('Location'),target);assert.equal(jump.headers.get('Cache-Control'),'no-store');
 assert.equal((await call('/s/math','GET',undefined,false)).status,404);
-assert.equal((await call('/s/math','POST',{},false)).status,405);
+assert.equal((await call('/s/math','POST',{},false)).status,404);
 const listed=await call('/api/short-links/list');assert.equal(listed.status,200);const items=(await listed.json()).items;assert.equal(items.find(x=>x.slug==='math').visits,1);
 assert.equal((await create({target,slug:'expire',days:1})).status,201);
 assert.equal((await call('/s/expire','GET',undefined,false,env,now+86400000)).status,404);
@@ -36,6 +36,7 @@ assert.equal((await call('/api/short-links/revoke','POST',{slug:'expire'})).stat
 assert.equal((await call('/s/expire','GET',undefined,false)).status,404);
 assert.equal((await create({target,slug:'expire'})).status,409);
 const random=await (await create({target})).json();assert.match(random.slug,/^[A-Za-z0-9_-]{9}$/);
+assert.equal((await call('/s/'+random.slug,'POST',{},false)).status,405);
 console.log('弱水短链接：网址边界、授权、生命周期、计数与随机后缀回归通过');
 
 const inspection=await call('/api/short-links/resolve','POST',{slug:'math'});assert.equal(inspection.status,200);const info=await inspection.json();assert.equal(info.item.target,target);assert.equal(info.item.visits,1);assert.equal(info.active,false);
