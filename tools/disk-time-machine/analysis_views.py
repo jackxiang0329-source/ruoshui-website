@@ -19,7 +19,14 @@ def directory_view(db, root, folder=".", limit=100):
     parts=folder.parts
     groups={}
     total=0
-    for path,size in db.execute("SELECT path,size FROM files WHERE snapshot=?",(sid,)):
+    if parts:
+        # 路径主键按 BINARY 排序；固定前缀区间避免 LIKE 通配符和整快照扫描。
+        prefix=str(folder)+os.sep
+        stop=prefix[:-1]+chr(ord(os.sep)+1)
+        rows=db.execute("SELECT path,size FROM files WHERE snapshot=? AND path>=? AND path<?",(sid,prefix,stop))
+    else:
+        rows=db.execute("SELECT path,size FROM files WHERE snapshot=?",(sid,))
+    for path,size in rows:
         p=Path(path).parts
         if p[:len(parts)]!=parts or len(p)<=len(parts):
             continue
