@@ -80,11 +80,14 @@ jobs:
         run: |
           $hash = (Get-FileHash ".\dist\RuoshuiDiskTimeMachine.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  RuoshuiDiskTimeMachine.exe" | Set-Content -Encoding ascii ".\dist\SHA256SUMS.txt"
+      - name: Generate version manifest
+        run: python build_manifest.py dist/RuoshuiDiskTimeMachine.exe ${{ github.sha }} dist/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: ruoshui-disk-time-machine-windows-preview
           path: |
             tools/disk-time-machine/dist/RuoshuiDiskTimeMachine.exe
             tools/disk-time-machine/dist/SHA256SUMS.txt
+            tools/disk-time-machine/dist/version.json
           if-no-files-found: error
           retention-days: 14
