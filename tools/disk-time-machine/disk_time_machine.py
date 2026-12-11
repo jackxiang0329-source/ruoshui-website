@@ -8,6 +8,7 @@ import sqlite3
 import shutil
 import stat
 import time
+from risk_catalog import explain
 
 PERIODS = (7, 15, 30, 90, 180, 365)
 SCHEMA = """
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS volume_samples (
 CREATE INDEX IF NOT EXISTS snapshots_root ON snapshots(root,finished);
 """
 
-def classify(relative):
+def base_classify(relative):
     parts = tuple(p.casefold() for p in Path(relative).parts)
     name = parts[-1] if parts else ""
     ext = Path(name).suffix
@@ -47,6 +48,9 @@ def classify(relative):
     if any(p in {"__pycache__", "node_modules", ".gradle", ".cache"} for p in parts[:-1]):
         return "review_regenerable"
     return "unknown"
+
+def classify(path):
+    return explain(path,base_classify(path))["risk"]
 
 def is_reparse(s):
     return stat.S_ISLNK(s.st_mode) or bool(
