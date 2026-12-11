@@ -146,7 +146,11 @@ try{
  if(last==='trim'||last==='frame')await page.locator('#start').fill('0.4');
  else if(last==='compress')await page.locator('#quality').selectOption('balanced');
  else await page.locator('#file').setInputFiles({name:'replacement.wav',mimeType:'audio/wav',buffer:wav});
- if(last==='trim'||last==='frame')await page.locator('#start').press('Tab');
+ // 必须在失焦前确认旧结果已经撤销，不能依赖 change 事件。
+ if(last==='trim'||last==='frame'){
+  assert.equal(await page.locator('#start').evaluate(el=>document.activeElement===el),true);
+  assert.equal(await page.locator('#save').isHidden(),true,'numeric input must invalidate before blur');
+ }
  assert.equal(await page.locator('#save').isHidden(),true);
  assert.equal(await page.locator('#save').getAttribute('href'),null);
  assert.match(await page.locator('#status').innerText(),/参数已改变/);
