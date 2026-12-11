@@ -4,13 +4,15 @@ import queue
 import threading
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, filedialog
+from tkinter import ttk, filedialog, simpledialog, messagebox
 from disk_time_machine import open_db, scan, recent, compare, classify, PERIODS, trend
 from storage_metrics import add_protected
 from risk_catalog import explain
 from analysis_views import directory_view, growth_alert, retention_preview
 from treemap import rectangles
 from safety_review import review
+from isolation_plan import preview
+from task_config import export_task
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
@@ -36,7 +38,12 @@ class App:
         self.window=window
         window.title("弱水 · 磁盘时光机")
         window.geometry("1050x680")
-        window.minsize(760,470)
+        window.minsize(900,560)
+        style=ttk.Style(window)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure("Treeview",rowheight=27)
+        style.configure("TButton",padding=(7,5))
         self.db_path=Path(os.environ.get("LOCALAPPDATA",str(Path.home())))/"Ruoshui"/"DiskTimeMachine"/"history.sqlite3"
         self.root=tk.StringVar(value=os.path.expanduser("~"))
         self.period=tk.StringVar(value="30")
@@ -87,6 +94,10 @@ class App:
             b=ttk.Button(advanced,text=title,command=lambda m=mode:self.run(m))
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
+        for title,callback in (("导出定时任务",self.export_schedule),("批量隔离预览",self.batch_review)):
+            b=ttk.Button(advanced,text=title,command=callback)
+            b.pack(side="left",padx=(0,8))
+            self.buttons.append(b)
         self.detail_toggle=ttk.Checkbutton(frame,text="深度扫描（存储量及硬链接，较慢）",variable=self.detailed)
         self.detail_toggle.pack(anchor="w",pady=(0,8))
         self.progress=ttk.Progressbar(buttons,mode="indeterminate")
@@ -94,7 +105,7 @@ class App:
         ttk.Label(frame,textvariable=self.message,wraplength=950).pack(anchor="w",pady=(0,10))
         table_frame=ttk.Frame(frame)
         table_frame.pack(fill="both",expand=True)
-        self.table=ttk.Treeview(table_frame,columns=("path","size","app","risk"),show="headings",selectmode="browse")
+        self.table=ttk.Treeview(table_frame,columns=("path","size","app","risk"),show="headings",selectmode="extended")
         for key,title,width in (("path","文件路径",380),("size","容量 / 增量",110),("app","归属",130),("risk","风险提示",180)):
             self.table.heading(key,text=title)
             self.table.column(key,width=width,minwidth=70,stretch=(key=="path"))
@@ -147,6 +158,8 @@ class App:
                 result=json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"status":"no_report"}
             elif mode=="review":
                 result=review(db,root,folder)
+            elif mode=="batch-review":
+                result=preview(db,root,folder)
             elif mode=="directory":
                 result=directory_view(db,root,folder)
             elif mode=="alert":
@@ -186,6 +199,10 @@ class App:
         self.window.after(100,self.drain)
 
     def render(self,mode,root,result):
+        if mode=="batch-review":
+            self.show_batch_result(result)
+            self.message.set("批量只读复核完成，未移动或删除文件。")
+            return
         if mode=="scheduled-report":
             self.message.set("最近定时任务："+str(result.get("status","unknown")))
             self.details.set(json.dumps(result,ensure_ascii=False))
@@ -274,6 +291,51 @@ class App:
             self.row_details[key]=detail["advice"]
             if mode!="compare" or r.get("after") is not None:
                 self.review_rows[key]=r["path"]
+
+    def export_schedule(self):
+        if self.busy:
+            return
+        if os.name!="nt":
+            self.message.set("Windows 任务配置只能在 Windows 端导出。")
+            return
+        root=self.root.get().strip()
+        if not os.path.isdir(root):
+            self.message.set("请选择真实存在的本地扫描目录。")
+            return
+        at=simpledialog.askstring("每日扫描时间","请输入本地时间 HH:MM",initialvalue="03:00",parent=self.window)
+        if at is None:
+            return
+        target=filedialog.asksaveasfilename(parent=self.window,title="导出新任务配置（不覆盖）",defaultextension=".xml",filetypes=[("任务配置","*.xml")])
+        if not target:
+            return
+        try:
+            export_task(target,os.path.abspath(root),at)
+        except (OSError,ValueError) as exc:
+            messagebox.showerror("导出失败",str(exc),parent=self.window)
+            return
+        self.message.set("XML 已导出。请在 Windows 任务计划程序手动导入，选择当前用户，不启用最高权限。")
+
+    def batch_review(self):
+        if self.busy or self.review_root!=self.root.get().strip():
+            self.details.set("请先打开近期修改或历史增长列表。")
+            return
+        paths=[self.review_rows[key] for key in self.table.selection() if key in self.review_rows]
+        if not paths:
+            self.details.set("请选中一个或多个当前文件。")
+            return
+        self.run("batch-review",paths)
+
+    def show_batch_result(self,result):
+        popup=tk.Toplevel(self.window)
+        popup.title("批量隔离预览 · 只读")
+        popup.geometry("860x480")
+        ttk.Label(popup,text=f"候选 {len(result['candidates'])} 项，阻断 {len(result['blocked'])} 项；候选逻辑大小 {format_bytes(result['candidate_logical_bytes'])}。不授权移动或删除。",wraplength=810).pack(fill="x",padx=12,pady=8)
+        text=tk.Text(popup,wrap="word")
+        text.pack(fill="both",expand=True,padx=12,pady=8)
+        for group,label in (("candidates","需人工复核"),("blocked","阻断")):
+            for row in result[group]:
+                text.insert("end",label+" | "+row["relative_path"]+"\n"+row["reason"]+"\n\n")
+        text.configure(state="disabled")
 
     def review_selected(self):
         selected=self.table.selection()
