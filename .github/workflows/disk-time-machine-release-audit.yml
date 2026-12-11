@@ -1,0 +1,48 @@
+name: 磁盘时光机 Release 草稿资产复核
+on:
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - '.github/workflows/disk-time-machine-release-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_COMMIT: '52fa885e3067d8459b23480602fcfaeba36259f2'
+      EXPECTED_VERSION: '1.0.0-rc.13'
+      EXPECTED_RUN: '48786691999'
+      EXPECTED_DRAFT_URL: 'https://github.com/jackxiang0329-source/ruoshui-website/releases/tag/untagged-9a3b6a99cacd90c0a4c3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect existing draft and download its exact assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -s --arg url "$EXPECTED_DRAFT_URL" '[.[][] | select(.html_url == $url)]' > evidence/matches.json
+          jq -e --arg sha "$EXPECTED_COMMIT" --arg version "$EXPECTED_VERSION" 'length == 1 and .[0].draft == true and .[0].prerelease == true and .[0].target_commitish == $sha and .[0].tag_name == ("disk-time-machine-v" + $version)' evidence/matches.json >/dev/null
+          jq '.[0]' evidence/matches.json > evidence/release.json
+          zip="RuoshuiDiskTimeMachine-$EXPECTED_VERSION-windows.zip"
+          for name in "$zip" "$zip.sha256"; do
+            id=$(jq -er --arg name "$name" '[.assets[] | select(.name == $name and .state == "uploaded")] | if length == 1 then .[0].id else error("asset mismatch") end' evidence/release.json)
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "evidence/$name"
+          done
+          (cd evidence; sha256sum -c "$zip.sha256")
+      - name: Validate ZIP contents and report draft status
+        run: python tools/disk-time-machine/audit_release_assets.py evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc13-release-asset-audit
+          path: evidence/audit.json
+          if-no-files-found: error
+          retention-days: 14
