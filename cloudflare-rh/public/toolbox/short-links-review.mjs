@@ -1,5 +1,8 @@
 import {ownSlug} from './short-links-core.mjs';
+import {makeShortChallenge} from './short-links-challenge.mjs';
 const $=id=>document.getElementById(id);
+const challenge=makeShortChallenge('short_report',t=>$('challengeStatus').textContent=t);
+$('reportChallenge').addEventListener('click',()=>challenge.open());
 let busy=false,loadedOwner=null;
 function resetOwner(){loadedOwner=null;$('ownerSave').disabled=true;$('ownerStatus').textContent='请加载账户策略';}
 const allButtons=()=>Array.from(document.querySelectorAll('button'));
@@ -25,7 +28,7 @@ async function refresh(){
  for(const row of audit.items)textRow($('audit'),new Date(row.at).toISOString()+' · '+row.action+' · '+row.subject);
  $('modStatus').textContent='已刷新';
 }
-$('report').addEventListener('click',()=>run('reportStatus',async()=>{const slug=ownSlug($('reportSlug').value,location.origin);await api('report',{slug,reason:$('reason').value},false);$('reportStatus').textContent='举报请求已受理；不代表目标已确认恶意或存在。'}));
+$('report').addEventListener('click',()=>run('reportStatus',async()=>{const slug=ownSlug($('reportSlug').value,location.origin);await api('report',{slug,reason:$('reason').value,...await challenge.take()},false);$('reportStatus').textContent='举报请求已受理；不代表目标已确认恶意或存在。'}));
 $('refresh').addEventListener('click',()=>run('modStatus',refresh));
 $('clear').addEventListener('click',()=>{clear();$('modStatus').textContent='已清除'});
 $('token').addEventListener('change',()=>{for(const id of ['reports','domains','audit'])$(id).replaceChildren();resetOwner()});
