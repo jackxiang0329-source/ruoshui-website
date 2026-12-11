@@ -61,6 +61,23 @@ def assert_landing(page):
     expect(page.locator("body")).to_contain_text("不自动删除")
     assert page.locator("script, iframe, form, input[type=file]").count() == 0
 
+def assert_policy(response):
+    assert response is not None and response.status == 200
+    assert response.headers["content-security-policy"] == rules[route]["Content-Security-Policy"]
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["cache-control"] == "no-cache"
+
+def assert_styles(page):
+    page.wait_for_load_state("load")
+    assert page.locator("link[rel=stylesheet]").count() == 1
+    assert page.evaluate("""() => {
+      const link=document.querySelector("link[rel=stylesheet]");
+      return link.sheet !== null && link.sheet.cssRules.length > 0 &&
+        getComputedStyle(document.body).marginTop === "0px" &&
+        getComputedStyle(document.querySelector("header")).display === "flex";
+    }"""), "Stylesheet not applied: "+page.url
+    assert page.locator("script, iframe, form, input[type=file]").count() == 0
+
 def fit(page):
     page.wait_for_load_state("load")
     data = page.evaluate("""() => {
@@ -76,7 +93,7 @@ def fit(page):
 def run_case(browser, label, width, height, javascript=True):
     context = browser.new_context(viewport={"width":width,"height":height}, java_script_enabled=javascript, service_workers="block")
     blocked = []
-    landing_requests = []
+    stylesheet_responses = []
     def guard(request_route):
         req = request_route.request
         if not req.url.startswith(origin + "/") or req.method not in ("GET","HEAD"):
@@ -85,7 +102,7 @@ def run_case(browser, label, width, height, javascript=True):
         else:
             request_route.continue_()
     context.route("**/*", guard)
-    context.on("request", lambda req: landing_requests.append(req.url) if req.url.startswith(origin+route) else None)
+    context.on("response", lambda res: stylesheet_responses.append((res.status,res.headers.get("content-type",""))) if res.url == origin+route+"style.css" else None)
     try:
         page = context.new_page()
         for start in ("/", "/research-hub.html", "/toolbox/"):
@@ -101,11 +118,10 @@ def run_case(browser, label, width, height, javascript=True):
                 expect(link).to_have_count(1)
             link.click()
             assert_landing(page)
+            assert_styles(page)
             fit(page)
         response = page.goto(origin+route, wait_until="load")
-        assert response.status == 200
-        assert response.headers["content-security-policy"] == rules[route]["Content-Security-Policy"]
-        assert response.headers["referrer-policy"] == "no-referrer"
+        assert_policy(response)
         assert_landing(page)
         page.locator("details summary").click()
         expect(page.locator("details code")).to_have_count(2)
@@ -115,7 +131,12 @@ def run_case(browser, label, width, height, javascript=True):
         expect(page.locator("details code").nth(1)).to_be_visible()
         fit(page)
         page.screenshot(path=str(args.output/(label+"-download.png")),full_page=True)
-        page.get_by_role("link", name="首次使用与验收").click()
+        expect(page.locator("body")).to_contain_text("不要使用本页校验值核验其他构建")
+        with page.expect_navigation(wait_until="load") as guide_nav:
+            page.get_by_role("link", name="首次使用与验收").click()
+        assert_policy(guide_nav.value)
+        assert_styles(page)
+        expect(page.locator("body")).to_contain_text("不要使用本页校验值核验其他构建")
         expect(page).to_have_url(origin+route+"acceptance.html")
         expect(page.get_by_role("heading",name="首次使用与验收",exact=True)).to_be_visible()
         fit(page)
@@ -125,7 +146,7 @@ def run_case(browser, label, width, height, javascript=True):
         expect(page.get_by_role("heading",name="磁盘时光机",exact=True)).to_be_visible()
         page.locator("header a.brand").click()
         expect(page).to_have_url(origin+"/")
-        assert origin+route+"style.css" in landing_requests
+        assert stylesheet_responses and all(status == 200 and mime.startswith("text/css") for status,mime in stylesheet_responses), stylesheet_responses
         assert not blocked, blocked
         print("PASS:",label,"three entrances, search when enabled, local CSP, guide and no horizontal overflow",flush=True)
     except Exception:
