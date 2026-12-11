@@ -1,5 +1,10 @@
 name: 磁盘时光机预览发布草稿
 on:
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - '.github/workflows/disk-time-machine-preview-release.yml'
   workflow_dispatch:
     inputs:
       run_id:
@@ -32,9 +37,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RUN_ID: ${{ inputs.run_id }}
-      COMMIT: ${{ inputs.commit }}
-      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.run_id || '48786691999' }}
+      COMMIT: ${{ inputs.commit || '52fa885e3067d8459b23480602fcfaeba36259f2' }}
+      VERSION: ${{ inputs.version || '1.0.0-rc.13' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,6 +70,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   draft-release:
+    if: github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
