@@ -35,5 +35,7 @@ jobs:
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/short-browser/node_modules/playwright" node_modules/playwright
           "$RUNNER_TEMP/short-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Install independent QR decoder and SVG rasterizer
+        run: sudo apt-get install -y zbar-tools librsvg2-bin
       - name: Real HTTPS Chromium acceptance without production secrets
         run: node --experimental-sqlite scripts/browser-ruoshui-short-links.mjs
