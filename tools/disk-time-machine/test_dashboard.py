@@ -60,5 +60,21 @@ class DashboardTests(unittest.TestCase):
         self.assertFalse({r["path"] for r in a["files"]}&{r["path"] for r in b["files"]})
         self.assertEqual(search(self.db,self.root)["matches"],106)
 
+class ManifestTests(unittest.TestCase):
+    def test_preview_manifest(self):
+        import hashlib
+        from build_manifest import manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"sample.exe"
+            p.write_bytes(b"test artifact")
+            m=manifest(p,"a"*40)
+            self.assertEqual(m["version"],"1.0.0-rc.1")
+            self.assertEqual(m["sha256"],hashlib.sha256(b"test artifact").hexdigest())
+            self.assertEqual(m["size_bytes"],13)
+            self.assertFalse(m["signed"])
+            self.assertEqual(m["channel"],"preview")
+            with self.assertRaises(ValueError):
+                manifest(p,"invalid")
+
 if __name__=="__main__":
     unittest.main()
