@@ -38,5 +38,5 @@ if __name__=="__main__":
     p.add_argument("manifest",type=Path)
     a=p.parse_args()
     r=verify(a.exe,a.manifest)
-    print(json.dumps(r,ensure_ascii=False,indent=2))
+    print(json.dumps(r,ensure_ascii=True,indent=2))
     raise SystemExit(0 if r["status"]=="match" else 1)
