@@ -15,7 +15,7 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
-const stablePlatformRoutes=['/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/toolbox/mdnice.html','/toolbox/media-subtitles.html','/toolbox/media-local.html','/network-lab.html','/pdf-collector/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
+const stablePlatformRoutes=['/disk-time-machine/','/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/toolbox/mdnice.html','/toolbox/media-subtitles.html','/toolbox/media-local.html','/network-lab.html','/pdf-collector/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
 for(const route of stablePlatformRoutes)assert.ok(html.includes('href="'+route+'"'),'Missing platform route: '+route);
 assert.ok(readFileSync(new URL('../cloudflare-rh/public/latex.html',import.meta.url),'utf8').includes('id="rhPublication"'));
 const entries=[{href:'/a',name:'LaTeX 出版',context:'数学'}, {href:'/a',name:'LaTeX 出版',context:'重复'},{href:'/b',name:'实验分析',context:'LaTeX 数学'}];
@@ -51,3 +51,22 @@ const origin='https://rhmath.pages.dev';
 for(const href of ['/latex.html#rhEditor','/research-compute.html?rhMethod=a#rhResearchConsole','http://127.0.0.1:8765/'])assert.equal(isSearchableHref(href,origin),true,href);
 for(const href of [null,'https://example.org/','//example.org/','/\\example.org/','/\t/example.org/','javascript:alert(1)','http://127.0.0.1:8765/extra'])assert.equal(isSearchableHref(href,origin),false,String(href));
 console.log('统一入口别名排名、去重与链接安全回归通过');
+
+ // Desktop download entry must stay separate from browser-executed tools.
+ const publicFile=name=>readFileSync(new URL('../cloudflare-rh/public/'+name,import.meta.url),'utf8');
+ const diskRoute='/disk-time-machine/';
+ for(const name of ['index.html','research-hub.html','toolbox/index.html']) {
+   const page=publicFile(name);
+   assert.equal(page.split('href="'+diskRoute+'"').length,2,'Missing or duplicate desktop route: '+name);
+   assert.ok(page.includes('磁盘时光机')&&page.includes('预览版'));
+ }
+ const diskPage=publicFile('disk-time-machine/index.html');
+ assert.ok(diskPage.includes('href="/"')&&diskPage.includes('href="./acceptance.html"')&&diskPage.includes('href="./style.css"'));
+ assert.ok(diskPage.includes('RC13 Windows 预览版')&&diskPage.includes('未签名')&&diskPage.includes('不自动删除'));
+ assert.ok(diskPage.includes('/actions/runs/48786701295/artifacts/16523162346'));
+ assert.ok(diskPage.includes('7178fc713c89f4574e7b31705eb32efd37a7bd9893d05d8eaa870ccc3c26f8bd'));
+ assert.ok(!/<script\b|<iframe\b|<form\b/i.test(diskPage),'Download page must not execute or upload files');
+ assert.ok(publicFile('disk-time-machine/acceptance.html').includes('href="./index.html"'));
+ assert.ok(publicFile('disk-time-machine/style.css').includes('overflow-wrap:anywhere'));
+ assert.equal(searchEntries([{name:'磁盘时光机（Windows 预览版）',href:diskRoute,context:'快捷入口'}],'磁盘 Windows').rows[0].href,diskRoute);
+ console.log('磁盘时光机独立下载路由、首页检索及候选版安全说明通过');
