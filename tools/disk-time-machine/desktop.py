@@ -10,6 +10,7 @@ from storage_metrics import add_protected
 from risk_catalog import explain
 from analysis_views import directory_view, growth_alert, retention_preview
 from treemap import rectangles
+from safety_review import review
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
@@ -41,6 +42,8 @@ class App:
         self.view_root=None
         self.directory_rows={}
         self.map_entries=[]
+        self.review_rows={}
+        self.review_root=None
         self.detailed=tk.BooleanVar(value=False)
         frame=ttk.Frame(window,padding=16)
         frame.pack(fill="both",expand=True)
@@ -67,6 +70,7 @@ class App:
         for title,callback in (("目录分析",lambda:self.run("directory")),
                                ("返回上级",self.parent_directory),
                                ("容量矩形图",self.show_treemap),
+                               ("选中文件复核",self.review_selected),
                                ("空间增长提醒",lambda:self.run("alert")),
                                ("历史保留预览",lambda:self.run("retention"))):
             b=ttk.Button(secondary,text=title,command=callback)
@@ -121,6 +125,8 @@ class App:
             db=open_db(self.db_path.resolve())
             if mode=="scan":
                 result=scan(db,root,self.db_path.resolve(),detailed)
+            elif mode=="review":
+                result=review(db,root,folder)
             elif mode=="directory":
                 result=directory_view(db,root,folder)
             elif mode=="alert":
@@ -160,6 +166,11 @@ class App:
         self.window.after(100,self.drain)
 
     def render(self,mode,root,result):
+        if mode=="review":
+            self.details.set(("需人工复核：" if result["status"]=="manual_review" else "禁止作为清理候选：")+result["reason"])
+            return
+        self.review_rows.clear()
+        self.review_root=None
         self.table.delete(*self.table.get_children())
         self.row_details.clear()
         self.directory_rows.clear()
@@ -215,6 +226,7 @@ class App:
         if result.get("errors"):
             summary+=" 扫描错误："+str(result["errors"])
         self.message.set(summary)
+        self.review_root=root
         for r in rows:
             path=os.path.join(root,r["path"])
             detail=explain(path,r.get("risk",classify(path)))
@@ -223,6 +235,17 @@ class App:
                 detail["advice"]="仅表示此路径未出现在新快照中，可能已移除或改名，不代表可清理文件。"
             key=self.table.insert("","end",values=(r["path"],format_bytes(r.get("delta",r.get("logical_bytes"))),detail["app"],detail["label"]))
             self.row_details[key]=detail["advice"]
+            if mode!="compare" or r.get("after") is not None:
+                self.review_rows[key]=r["path"]
+
+    def review_selected(self):
+        selected=self.table.selection()
+        if self.busy or self.review_root!=self.root.get().strip() or not selected:
+            self.details.set("请在近期文件或历史增长列表中选中当前文件。")
+            return
+        path=self.review_rows.get(selected[0])
+        if path:
+            self.run("review",path)
 
     def enter_directory(self,event=None):
         selected=self.table.selection()
