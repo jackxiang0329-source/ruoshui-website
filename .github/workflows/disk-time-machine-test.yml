@@ -1,0 +1,32 @@
+name: 磁盘时光机自动测试
+on:
+  pull_request:
+    paths:
+      - 'tools/disk-time-machine/**'
+      - '.github/workflows/disk-time-machine-test.yml'
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - 'tools/disk-time-machine/**'
+      - '.github/workflows/disk-time-machine-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v
