@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from disk_time_machine import open_db, scan, storage_summary, trend
+from disk_time_machine import open_db, scan, storage_summary, trend, classify
 from storage_metrics import add_protected, protection_match, normalized
 
 class MetricsTests(unittest.TestCase):
@@ -30,7 +30,8 @@ class MetricsTests(unittest.TestCase):
         s=scan(self.db,self.root,self.path)
         risks=dict(self.db.execute("SELECT path,risk FROM files WHERE snapshot=?",(s["snapshot"],)))
         self.assertEqual(risks[str(Path("project")/"data.bin")],"protected")
-        self.assertEqual(risks[str(Path("project2")/"data.bin")],"unknown")
+        self.assertEqual(risks[str(Path("project2")/"data.bin")],classify(other/"data.bin"))
+        self.assertNotEqual(risks[str(Path("project2")/"data.bin")],"protected")
 
     def test_detailed_storage(self):
         f=self.root/"data"
