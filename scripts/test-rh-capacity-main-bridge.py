@@ -1,0 +1,178 @@
+"""Actual main-site bridge on a disposable loopback server, never a release gate."""
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from urllib.request import Request
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cloudflare-rh/latex-workbench"))
+from capacity_candidate import candidate_identities, fixed_assets
+from local_publication_network import LocalPublicationNetwork
+from playwright.sync_api import sync_playwright, expect
+
+ORIGIN = "http://127.0.0.1:4173"
+PREFIX = ORIGIN + "/texlyre/core/busytex/"
+PAIR = ("busytex.js", "busytex.wasm")
+OVERLAY = ("texlive-rhmath-zh.js", "texlive-rhmath-zh.data")
+FONTS = [("SongRegular", "FandolSong-Regular.otf", "宋体常规"),
+         ("SongBold", "FandolSong-Bold.otf", "宋体粗体"),
+         ("HeiRegular", "FandolHei-Regular.otf", "黑体常规"),
+         ("HeiBold", "FandolHei-Bold.otf", "黑体粗体"),
+         ("Kai", "FandolKai-Regular.otf", "楷体测试"),
+         ("Fang", "FandolFang-Regular.otf", "仿宋测试")]
+
+def source_for(engine):
+    package = "xeCJK" if engine == "xelatex" else "luatexja"
+    lines = [r"\documentclass[UTF8,fontset=fandol]{ctexart}", r"\usepackage{fontspec}",
+             r"\usepackage{"+package+"}",
+             r"\IfFileExists{busytex-fontindex.txt}{}{\errmessage{RHMathMissingFontIndex}}"]
+    for name, filename, _ in FONTS:
+        lines.append(r"\newCJKfontfamily\RHMathCJK"+name+"{"+filename+"}")
+    lines.append(r"\begin{document}")
+    for name, _, token in FONTS:
+        lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+    lines.extend(["RHMathChineseArticle", r"\input{child}", r"\end{document}"])
+    return "\n".join(lines)
+
+def verify_http(network, pins):
+    for name, pin in pins.items():
+        digest = hashlib.sha256()
+        count = 0
+        with network.open(Request(PREFIX+name, headers={"Accept-Encoding":"identity"}), timeout=60) as response:
+            assert response.status == 200
+            assert int(response.headers["Content-Length"]) == pin["bytes"]
+            while chunk := response.read(1024*1024):
+                count += len(chunk)
+                assert count <= pin["bytes"]
+                digest.update(chunk)
+        assert {"bytes":count, "sha256":digest.hexdigest()} == pin, name
+    print("PASS: full served byte identities", len(pins), flush=True)
+
+def trial(browser, engine, viewport, label, cancel_first=False):
+    network = LocalPublicationNetwork(ORIGIN)
+    context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
+    network.bind(context)
+    attempted, finished = [], set()
+    context.on("request", lambda req: attempted.append(req.url))
+    def complete(req):
+        response = req.response()
+        if req.method == "GET" and response is not None and response.status == 200:
+            finished.add(req.url)
+    context.on("requestfinished", complete)
+    try:
+        page = context.new_page()
+        page.goto(ORIGIN+"/latex.html", wait_until="domcontentloaded", timeout=30000)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        source = source_for(engine)
+        child = b"RHMathCapacityChild\n"
+        page.locator("#extras").set_input_files({"name":"child.tex","mimeType":"text/plain","buffer":child})
+        expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
+        page.locator("#source").fill(source)
+        page.locator("#engine").select_option(engine)
+        if cancel_first:
+            # Cancel a real started WASM load, not a fabricated compile failure.
+            with context.expect_event("request", predicate=lambda req: req.method=="GET" and req.url==PREFIX+"busytex.wasm", timeout=120000):
+                page.locator("#compile").click()
+            expect(page.locator("#cancel")).to_be_enabled(timeout=10000)
+            page.locator("#cancel").click()
+            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#compile")).to_be_enabled(timeout=15000)
+            expect(page.locator("#autoCompile")).not_to_be_checked()
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0,timeout=15000)
+            expect(page.locator("#source")).to_have_value(source)
+            expect(page.locator("#engine")).to_have_value(engine)
+            # Wait beyond the idle scheduler interval; do not accept a late PDF.
+            page.wait_for_timeout(4500)
+            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
+            page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
+            with page.expect_download() as cancelled_export:
+                page.locator("#exportZip").click()
+            with zipfile.ZipFile(cancelled_export.value.path()) as archive:
+                assert archive.read("main.tex").decode("utf-8")==source
+                assert archive.read("child.tex")==child
+            expect(page.locator("#status")).to_contain_text("已请求下载工程 ZIP")
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator("#autoCompile")).not_to_be_checked()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
+            finished.clear()
+            print("PASS: actual WASM request cancelled; original ZIP preserved; no late PDF or bridge",flush=True)
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        expect(page.locator("#status")).to_contain_text("PDF 已生成")
+        assert not re.search(r"容量故障|容量不足|底层字体初始化失败", page.locator("#compileAdvice").inner_text())
+        with page.expect_download() as dl:
+            page.locator("#pdfDownload").click()
+        pdf = Path(dl.value.path())
+        raw = pdf.read_bytes()
+        assert raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF")
+        plain = "".join(subprocess.check_output(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], text=True).split())
+        for token in [item[2] for item in FONTS]+["RHMathChineseArticle","RHMathCapacityChild"]:
+            assert token in plain, token
+        table = subprocess.check_output(["pdffonts", str(pdf)], text=True)
+        embedded = set()
+        for line in table.splitlines()[2:]:
+            fields = line.split()
+            if len(fields)>=8 and fields[-5]=="yes":
+                embedded.add(re.sub(r"^[A-Z]{6}\+", "", fields[0]).removesuffix("-Identity-H"))
+        assert {item[1].removesuffix(".otf") for item in FONTS} <= embedded, table
+        page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
+        with page.expect_download() as exported:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(exported.value.path()) as archive:
+            assert archive.read("main.tex").decode("utf-8")==source
+            assert archive.read("child.tex")==child
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        for name in PAIR+OVERLAY:
+            assert PREFIX+name in finished, "No completed HTTP GET: "+name
+        assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
+        network.verify()
+        print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
+        return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first}
+    finally:
+        context.close()
+        network.verify()
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Assertions must remain enabled")
+    candidate, output = map(Path, sys.argv[1:])
+    pins = fixed_assets()
+    pair = candidate_identities(candidate, pins)
+    assert pair == {"busytex.js":{"bytes":271048,"sha256":"0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08"},
+                    "busytex.wasm":{"bytes":32504998,"sha256":"9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c"}}
+    pins.update(pair)
+    report = {"schema":1,"scope":"experimental loopback main-site bridge","candidate":pair,
+              "releaseReady":False,"complete":False,"trials":{}}
+    network = LocalPublicationNetwork(ORIGIN)
+    try:
+        verify_http(network,pins)
+        with sync_playwright() as p:
+            for label, engine, viewport in (
+                ("desktop-xe","xelatex",{"width":1280,"height":900}),
+                ("desktop-lua","lualatex",{"width":1280,"height":900}),
+                ("mobile-lua","lualatex",{"width":390,"height":844}),
+                ("mobile-lua-cancel-retry","lualatex",{"width":390,"height":844})):
+                try:
+                    browser = p.chromium.launch()
+                    try:
+                        report["trials"][label] = trial(browser,engine,viewport,label,cancel_first=label=="mobile-lua-cancel-retry")
+                    finally:
+                        browser.close()
+                except Exception as error:
+                    report["trials"][label] = {"status":"fail","error":str(error)[:6000]}
+                    print("FAIL:",label,str(error),flush=True)
+        verify_http(network,pins)
+        report["complete"] = len(report["trials"])==4 and all(row["status"]=="pass" for row in report["trials"].values())
+    finally:
+        (output/"result.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+        print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)
+    return 0 if report["complete"] else 1
+
+if __name__ == "__main__":
+    sys.exit(main())
