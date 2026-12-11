@@ -5,6 +5,7 @@ on:
       - 'feat/disk-time-machine-readonly'
     paths:
       - '.github/workflows/disk-time-machine-preview-release.yml'
+      - 'tools/disk-time-machine/release-requests/rc13-draft.json'
   workflow_dispatch:
     inputs:
       run_id:
@@ -70,7 +71,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   draft-release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == '请求创建 RC13 未公开 Release 草稿')
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,10 +80,21 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      COMMIT: ${{ inputs.commit }}
-      VERSION: ${{ inputs.version }}
-      RUN_ID: ${{ inputs.run_id }}
+      COMMIT: ${{ inputs.commit || '52fa885e3067d8459b23480602fcfaeba36259f2' }}
+      VERSION: ${{ inputs.version || '1.0.0-rc.13' }}
+      RUN_ID: ${{ inputs.run_id || '48786691999' }}
+      EVENT_NAME: ${{ github.event_name }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: release-request-source
+      - name: Confirm explicit draft-only request
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c 'import json, os; p=json.load(open("release-request-source/tools/disk-time-machine/release-requests/rc13-draft.json", encoding="utf-8")); assert p=={"version":os.environ["VERSION"],"commit":os.environ["COMMIT"],"run_id":int(os.environ["RUN_ID"]),"draft":True,"publish":False}'
       - uses: actions/download-artifact@v4
         with:
           name: verified-preview-release
