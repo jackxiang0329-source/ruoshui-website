@@ -316,6 +316,10 @@
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-short-links.mjs"
+      ],
+      [
         "--unhandled-rejections=strict",
         "scripts/test-ruoshui-google-callback-boundary.mjs"
       ],
@@ -389,10 +393,6 @@
       ],
       [
         "scripts/test-rhmath-exam-service.mjs"
-      ],
-      [
-        "--experimental-sqlite",
-        "scripts/test-ruoshui-short-links.mjs"
       ]
     ],
     "research": [
