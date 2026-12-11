@@ -83,3 +83,27 @@ assert.throws(()=>store.begin('invalid'),/版本/);
 assert.throws(()=>store.invalidate('invalid'),/未知/);
 const last=store.begin('questions');store.clearAll();assert.equal(store.current(last),false);
 console.log('22 independent result slot assertions passed.');
+
+// Use the actual shared quality gate, not a mock that ignores engineTrace.
+import {assessCompileLog} from '../cloudflare-rh/src/latex-starters.js';
+const capacityTrace='Cannot enlarge memory, requested 603983872 bytes, but the limit is 603979776 bytes!';
+const fontTrace='internal error; cannot read font names';
+for(const edition of ['questions','solutions']){
+ for(const [trace,warning] of [[capacityTrace,'引擎内存或容量故障'],[fontTrace,'底层字体初始化失败']]){
+  const nominal=await compileExamEdition(fixture,edition,{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf',engineTrace:trace})});
+  assert.equal(nominal.outcome,'review');
+  assert.ok(nominal.warnings.includes(warning));
+  assert.ok(nominal.log.includes('[引擎回调（独立节选）]\\n'+trace));
+  const rejected=await compileExamEdition(fixture,edition,{...options,assessLog:assessCompileLog,run:async()=>({success:false,error:'exit 1',log:'',engineTrace:trace})});
+  assert.equal(rejected.outcome,'failed');
+  assert.equal(rejected.pdf,undefined);
+  assert.ok(rejected.warnings.includes(warning));
+  assert.ok(rejected.log.includes(trace));
+ }
+ const clean=await compileExamEdition(fixture,edition,{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf'})});
+ assert.equal(clean.outcome,'compiled');
+ assert.equal(clean.log,'Output written on main.pdf');
+}
+const separated=await compileExamEdition(fixture,'questions',{...options,assessLog:assessCompileLog,run:async()=>({success:true,pdf:goodPdf,log:'Output written on main.pdf\\nnot enough memo',engineTrace:'ry for buffer allocation'})});
+assert.ok(!separated.warnings.includes('引擎内存或容量故障'));
+console.log('Both exam editions preserve independent hard-runtime evidence and review classification.');
