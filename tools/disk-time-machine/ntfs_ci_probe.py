@@ -15,6 +15,7 @@ def report(drive):
             "records":m.get("record_count",0),"candidate_paths":m.get("candidate_count",0),
             "verified_files":(m.get("verified_sample") or {}).get("verified",0),
             "probe_seconds":elapsed,"usn_status":j.get("status"),
+            "mapping_diagnostics":m.get("mapping_diagnostics",{}),
             "note":"有界探测；权限或日志不可用不等于底层功能验证通过。"}
 
 if __name__=="__main__":
