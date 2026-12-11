@@ -8,6 +8,8 @@ function fields(){const op=$('operation').value,hasStart=['trim','frame'].includ
 function invalidateResult(){if(active)return;if(outputURL){release();status.textContent='处理参数已改变，请重新处理。'}}
 $('operation').addEventListener('change',()=>{invalidateResult();fields()});
 for(const id of ['file','start','duration','quality'])$(id).addEventListener('change',()=>{if(!$(id).disabled)invalidateResult()});
+// 数值输入尚未失焦时也不可继续下载与当前参数不一致的旧结果。
+for(const id of ['start','duration'])$(id).addEventListener('input',()=>{if(!$(id).disabled)invalidateResult()});
 function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
 $('clear').addEventListener('click',()=>{stop('');release();form.reset();fields()});
