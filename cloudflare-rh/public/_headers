@@ -183,3 +183,6 @@
   Cache-Control: no-cache
 /ruoshui-personal-core.mjs
   Cache-Control: no-cache
+
+/personal-file-refs.mjs
+  Cache-Control: no-cache

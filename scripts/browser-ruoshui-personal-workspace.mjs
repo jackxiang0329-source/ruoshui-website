@@ -69,6 +69,46 @@ try{
  await second.locator('#rememberLaunches').uncheck();
  await waitText(page,'recent','启动历史未开启');
  assert.deepEqual((await readState(page)).recent,[]);
+
+ // Explicitly seed the existing project store, not a new personal-file database.
+ const projectId='1234567890abcdef1234567890abcdef';
+ await page.evaluate(async id=>{
+  const {openProjects,createProject}=await import('/research-project-store.mjs');
+  const {newProject}=await import('/research-project-core.mjs');
+  const db=await openProjects();try{await createProject(db,newProject(id,'本机文件验收项目'))}finally{db.close()}
+ },projectId);
+ assert.equal(await page.locator('#fileRefProject').isDisabled(),true);
+ await page.locator('#fileRefLoad').click();
+ await waitText(page,'fileRefStatus','本机项目列表已读取');
+ await page.locator('#fileRefProject').selectOption(projectId);
+ await waitText(page,'fileRefSummary','版本 0');
+ const fixture={name:'原始资料.txt',mimeType:'text/plain',buffer:Buffer.from('abc')};
+ await page.locator('#fileRefInput').setInputFiles(fixture);
+ await page.locator('#fileRefRegister').click();
+ await waitText(page,'fileRefStatus','已登记文件名称');
+ await waitText(page,'fileRefSummary','版本 1');
+ await waitText(page,'fileRefList','ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+ await page.locator('#fileRefInput').setInputFiles({...fixture,name:'不同文件名.txt'});
+ await page.locator('#fileRefRegister').click();
+ await waitText(page,'fileRefStatus','未新增重复引用');
+ await waitText(page,'fileRefSummary','版本 1');
+ await page.locator('#fileRefSearch').fill('不存在的资料');assert.equal(await page.locator('#fileRefList article').count(),0);
+ await page.locator('#fileRefSearch').fill('原始资料');assert.equal(await page.locator('#fileRefList article').count(),1);
+ await page.locator('#fileRefOriginals').setInputFiles([fixture,{...fixture,name:'不匹配.txt',buffer:Buffer.from('wrong')}]);
+ await page.locator('#fileRefVerify').click();await waitText(page,'fileRefAudit','匹配 1；未匹配 0；未登记 1');
+ // Cross-tab project revision change rejects stale writes without replacing existing content.
+ await second.evaluate(async id=>{
+  const {openProjects,getProject,commitProject}=await import('/research-project-store.mjs');
+  const db=await openProjects();try{const p=await getProject(db,id);await commitProject(db,id,p.revision,{type:'rename',title:'已在其他标签修改'})}finally{db.close()}
+ },projectId);
+ await page.locator('#fileRefInput').setInputFiles({...fixture,name:'不得写入.txt',buffer:Buffer.from('stale')});
+ await page.locator('#fileRefRegister').click();await waitText(page,'fileRefStatus','本机操作未完成');
+ await page.locator('#fileRefLoad').click();await waitText(page,'fileRefStatus','本机项目列表已读取');
+ await page.locator('#fileRefProject').selectOption(projectId);await waitText(page,'fileRefSummary','版本 2');
+ const stored=await page.evaluate(async id=>{const {openProjects,getProject}=await import('/research-project-store.mjs');const db=await openProjects();try{return await getProject(db,id)}finally{db.close()}},projectId);
+ assert.equal(stored.title,'已在其他标签修改');assert.equal(stored.files.length,1);assert.deepEqual(Object.keys(stored.files[0]).sort(),['bytes','name','sha256']);
+ assert.ok(!(JSON.stringify(await readState(page))).includes('原始资料'));
+ console.log('统一文件引用真实浏览器：复用项目库、原件摘要、去重、检索、错件识别、版本冲突及无正文存储通过');
  await page.locator('#categoryFilter').selectOption('科研');
  assert.equal(await page.locator('#workspaceDirectory article').count()>0,true);
  assert.equal(await page.locator('#workspaceDirectory article small').evaluateAll(nodes=>nodes.every(n=>n.textContent==='科研')),true);
