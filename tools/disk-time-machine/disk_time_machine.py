@@ -87,7 +87,7 @@ def scan(db, root, db_path):
                             elif stat.S_ISREG(st.st_mode):
                                 rel = os.path.relpath(item.path, root)
                                 batch.append((sid, rel, st.st_size,
-                                              st.st_mtime_ns, classify(rel)))
+                                              st.st_mtime_ns, classify(item.path)))
                                 count += 1
                                 total += st.st_size
                                 if len(batch) >= 5000:
@@ -142,12 +142,16 @@ def compare(db, root, days):
         LEFT JOIN files a ON a.snapshot=? AND a.path=b.path
         WHERE b.snapshot=? AND a.path IS NULL
     """, (old[0],latest[0],latest[0],old[0]))
-    groups, risks = {}, {}
+    groups, risks, changes = {}, {}, []
     counts = dict(added=0, removed=0, expanded=0, shrunk=0)
     net = added = removed = growth = shrink = 0
     for path, new, previous, risk in rows:
         delta = (new or 0)-(previous or 0)
         net += delta
+        changes.append({"path":path,"before":previous,"after":new,"delta":delta,"risk":risk})
+        if len(changes) > 200:
+            changes.sort(key=lambda x:abs(x["delta"]),reverse=True)
+            del changes[100:]
         if previous is None:
             counts["added"] += 1
             added += new
@@ -168,6 +172,7 @@ def compare(db, root, days):
     return dict(info,status="ok",net_bytes=net,added_bytes=added,
                 removed_bytes=removed,expanded_bytes=growth,shrunk_bytes=shrink,
                 counts=counts,positive_delta_by_risk=risks,
+                top_changes=sorted(changes,key=lambda x:abs(x['delta']),reverse=True)[:100],
                 top_groups=sorted(groups.items(),key=lambda x:abs(x[1]),reverse=True)[:30],
                 note="路径级逻辑长度变化；不识别真实移动、硬链接或物理磁盘分配。")
 
