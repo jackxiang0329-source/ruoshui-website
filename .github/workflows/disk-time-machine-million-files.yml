@@ -1,0 +1,44 @@
+name: 磁盘时光机百万真实文件专项测试
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - '.github/workflows/disk-time-machine-million-files.yml'
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+concurrency:
+  group: disk-time-machine-million-files
+  cancel-in-progress: false
+jobs:
+  million-files:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check free space
+        shell: pwsh
+        run: |
+          python -c "import tempfile,shutil; free=shutil.disk_usage(tempfile.gettempdir()).free; print(f'Free bytes: {free}'); assert free>=12*1024**3, 'Need at least 12 GiB free'"
+      - name: Benchmark one million real temporary files
+        shell: pwsh
+        run: |
+          python benchmark.py --files 1000000 --skip-mapping | Set-Content -Encoding utf8 benchmark-million.json
+          if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+          Get-Content benchmark-million.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-million-real-files
+          path: tools/disk-time-machine/benchmark-million.json
+          if-no-files-found: error
+          retention-days: 14
