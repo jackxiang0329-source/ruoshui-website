@@ -21,8 +21,9 @@ import './test-gameanything-physics-view.mjs';
 import './test-gameanything-physics.mjs';
 import './test-gameanything-ai-webgl.mjs';
 import './test-gameanything-webgl.mjs';
-import './test-gameanything-video.mjs';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/gameanything-quiz.mjs';
 import {validateStory,storyStats,mountStory,standaloneStory,sampleStory} from '../cloudflare-rh/public/gameanything-story.mjs';
@@ -364,3 +365,6 @@ assert.throws(()=>appendProject(vp,'grid',sampleGrid,2));
 for(const id of ['gaVoxelWidth','gaVoxelHeight','gaVoxelLevels','gaVoxelBlank','gaVoxelLayer','gaVoxelTile','gaVoxelDraw','gaVoxelEditor'])assert.ok(vPage.includes('id="'+id+'"'));
 assert.ok(aiPage.includes('<option value="voxel">'));assert.ok(aiApp.includes("mountPhysics(preview,artifact.game):mountVoxel(preview,artifact.game,$('gaAiVoxelView').value)"));assert.ok(aiApp.includes("standalonePhysics(a.game):standaloneVoxel(a.game,mode)"));assert.ok(aiPage.includes('id="gaAiVoxelView"'));assert.ok(aiApp.includes('releasePreview();preview.replaceChildren()'));
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
+
+// The video fixture temporarily overrides DOM, URL and timers; run it in a separate Node process.
+execFileSync(process.execPath,[fileURLToPath(new URL('./test-gameanything-video.mjs',import.meta.url))],{stdio:'inherit',timeout:30000});

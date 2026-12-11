@@ -19,7 +19,7 @@ permissions:
 jobs:
   runner-probe:
     name: Runner startup probe (no checkout)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Runner environment
@@ -29,7 +29,7 @@ jobs:
           command -v node && node --version
           command -v python3 && python3 --version
   standalone:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -51,3 +51,26 @@ jobs:
 
       - name: Native handoff unit tests
         run: python3 scripts/test-gameanything-native.py
+
+  indexeddb-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install isolated Chromium runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gameanything-browser" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/gameanything-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real browser IndexedDB migration and CAS
+        run: |
+          cp scripts/test-gameanything-idb-browser.mjs "$RUNNER_TEMP/gameanything-browser/"
+          node "$RUNNER_TEMP/gameanything-browser/test-gameanything-idb-browser.mjs" "$PWD/cloudflare-rh/public"

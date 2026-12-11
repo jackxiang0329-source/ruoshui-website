@@ -108,6 +108,9 @@
         "scripts/test-ruoshui-brand.mjs"
       ],
       [
+        "scripts/test-gameanything.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-site-security.mjs"
       ],
