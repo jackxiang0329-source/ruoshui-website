@@ -28,6 +28,7 @@ class ComparisonTests(unittest.TestCase):
                 self.assertIsNone(trial.call_args_list[0].args[4])
                 self.assertEqual(trial.call_args_list[1].args[4], root / "candidate")
                 self.assertEqual(trial.call_args_list[1].args[6], 3)
+                self.assertEqual(trial.call_args_list[1].args[7], "article")
             report = json.loads((out / "comparison.json").read_text())
             self.assertFalse(report["releaseReady"])
             self.assertEqual(report["scope"], runner.SCOPE)
@@ -51,16 +52,29 @@ class ComparisonTests(unittest.TestCase):
 
 
 class BrowserEvidenceTests(unittest.TestCase):
-    def summarize(self, lines, code=0, repetitions=2):
+    def summarize(self, lines, code=0, repetitions=2, fixture="article", expected_limit=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "browser.log"
             path.write_text("\n".join(lines), encoding="utf-8")
-            return runner.summarize_trial_log(path, repetitions, code)
+            return runner.summarize_trial_log(path, repetitions, code, fixture, expected_limit)
 
     def test_complete_pass(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
                                "START: lua/article/cold-2", "COLD-PROCESS: lua/article/cold-2", "TRIAL-RESULT: lua/article/cold-2 pass"])
         self.assertTrue(rows["complete"])
+
+    def test_book_requires_book_evidence(self):
+        book = ["START: lua/book/cold-1", "COLD-PROCESS: lua/book/cold-1", "TRIAL-RESULT: lua/book/cold-1 pass"]
+        self.assertTrue(self.summarize(book, repetitions=1, fixture="book")["complete"])
+        self.assertFalse(self.summarize(book, repetitions=1)["complete"])
+        article = [line.replace("/book/", "/article/") for line in book]
+        self.assertFalse(self.summarize(article, repetitions=1, fixture="book")["complete"])
+        self.assertFalse(self.summarize(book + article, repetitions=1, fixture="book")["complete"])
+
+    def test_longbook_requires_distinct_evidence(self):
+        rows = ["START: lua/longbook/cold-1", "COLD-PROCESS: lua/longbook/cold-1", "TRIAL-RESULT: lua/longbook/cold-1 pass"]
+        self.assertTrue(self.summarize(rows, repetitions=1, fixture="longbook")["complete"])
+        self.assertFalse(self.summarize(rows, repetitions=1, fixture="book")["complete"])
 
     def test_capacity_failure_distinguished(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
@@ -81,6 +95,24 @@ class BrowserEvidenceTests(unittest.TestCase):
         self.assertFalse(self.summarize([start, end, end], repetitions=1)["complete"])
         self.assertFalse(self.summarize([end, start], repetitions=1)["complete"])
         self.assertFalse(self.summarize([start, end], code=1, repetitions=1)["complete"])
+
+    def test_capacity_limit_must_match_runtime_pair(self):
+        rows = ["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
+                'CAPACITY: lua/article/cold-1 {"requestedBytes":603992064,"limitBytes":603979776}']
+        self.assertTrue(self.summarize(rows, code=1, repetitions=1, expected_limit=603979776)["complete"])
+        self.assertFalse(self.summarize(rows, code=1, repetitions=1, expected_limit=1073741824)["complete"])
+        expanded = rows[:-1]+['CAPACITY: lua/article/cold-1 {"requestedBytes":1073750016,"limitBytes":1073741824}']
+        self.assertTrue(self.summarize(expanded, code=1, repetitions=1, expected_limit=1073741824)["complete"])
+        self.assertFalse(self.summarize(expanded, code=1, repetitions=1, expected_limit=603979776)["complete"])
+
+    def test_failure_without_fresh_browser_is_not_complete_comparison(self):
+        rows = ["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail"]
+        self.assertFalse(self.summarize(rows, code=1, repetitions=1)["complete"])
+
+    def test_unexpected_engine_or_malformed_terminal_is_not_ignored(self):
+        rows = ["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass"]
+        for extra in ("START: xe/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 unknown", "CAPACITY: invalid"):
+            self.assertFalse(self.summarize(rows+[extra], repetitions=1)["complete"])
 
     def test_invalid_capacity_evidence_cannot_pass(self):
         start = "START: lua/article/cold-1"
