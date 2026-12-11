@@ -43,11 +43,12 @@ class VerificationTests(unittest.TestCase):
             p=Path(tmp)/"id-test.bin"
             p.write_bytes(b"data")
             expected=metadata(p)
-            actual=metadata_by_id(p.drive,expected["file_id"])
+            actual=metadata_by_id(p.drive,expected["file_id"],include_path=True)
             self.assertEqual(actual["file_id"],expected["file_id"])
             self.assertEqual(actual["serial"],expected["serial"])
             self.assertEqual(actual["logical_bytes"],4)
             self.assertEqual(actual["allocation_bytes"],expected["allocation_bytes"])
+            self.assertEqual(metadata(actual["path"])["file_id"],expected["file_id"])
 
     @unittest.skipUnless(os.name=="nt","Windows handle API")
     def test_live_handle(self):
