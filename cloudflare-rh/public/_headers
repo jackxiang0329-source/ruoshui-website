@@ -186,3 +186,10 @@
 
 /personal-file-refs.mjs
   Cache-Control: no-cache
+
+/personal-model-profile.mjs
+  Cache-Control: no-cache
+/ruoshui-model-profile.mjs
+  Cache-Control: no-cache
+/ruoshui-ai-endpoint.mjs
+  Cache-Control: no-cache
