@@ -78,3 +78,16 @@
 - 查询固定 HTTPS webrisk.googleapis.com/v1/uris:search，检查 MALWARE、SOCIAL_ENGINEERING、UNWANTED_SOFTWARE；完整路径与查询参数会发送给 Google，片段不发送。界面明示隐私边界；每次单条或每批次同意清除。勿提交私人授权网址、密钥或隐私信息。密钥只留服务端，不记录请求 URL；供应商错误、未预期响应、配置失效返回 503，威胁匹配 403，无同意 400，预算耗尽 429。未命中不等于安全，也不保证未来状态；人工封禁继续生效。
 - 参考 https://docs.cloud.google.com/web-risk/docs/lookup-api 与 https://cloud.google.com/web-risk/pricing 。官方计费目前 Lookup 每月每账户前100000次免费，之后计费；跨项目共享额度及费率变化需站长独立核实。本站默认每天500次，最大1000次，不代替供应商账户配额控制。隐私保留能力更强的 Update API 尚未实现。
 - 首页和科研中心统一搜索索引增加短链与举报入口，科研中心生成器及静态页面同步。新增模拟供应商响应、同意拒绝、片段隔离、全局预算并发回归。真实浏览器、D1、第三方密钥及 Cloudflare 部署均未验收，维持生产功能开关关闭。
+
+## V1.0 RC3 浏览器发布门禁与配置预检
+- RC2 提交 545dee6aa098661410684eab48e2da98f13bdb05：全站独立巡检 run 48803282733 七组全部成功；短链防重放、Web Risk 模拟、全部 SQLite 专项通过。main-site acceptance run 48803283036 的 preflight 和 full-site 成功，但既有 browser 被取消，不能计为浏览器通过。
+- 新增 scripts/browser-ruoshui-short-links.mjs：真实 Chromium、回环 HTTPS、内存 SQLite（按序应用八个迁移）及实际 API 网关/短链处理器，使用虚构管理员、审核员和两位成员账号，不接触生产或第三方目标。覆盖登录边界、生成/还原、点击计数、二维码 PNG/SVG 下载文件头、CSV 批次、密码保护、账号隔离、举报与封禁、320/390px 布局及统一搜索。尚未获得新工作流成功日志；二维码独立解码、手机真机、Turnstile 与 Web Risk 真实供应商仍另验。
+- GitHub Actions 独立短链 Chromium 工作流同时被 rhmath-main-latex-acceptance.yml 复用，现有 main 生产门禁仍必须等待全套验收；新增部署契约断言禁止跳过短链浏览器任务。测试 runner 使用固定 Playwright 版本与临时测试证书，不读取生产凭据。
+- 短链页和审核页统一绿色品牌色、暗色模式、44px 按钮及窄屏布局；统一搜索索引增加工具卡片说明关键词。
+
+### 生产/预览配置门禁（未执行远程操作）
+1. 保持所有生产短链开关关闭。核对现有 rhmath Pages 项目及 main、rhmath.pages.dev 身份，不创建或替换项目。预览与生产分别建立独立 SHORT_LINK_DB，严禁复用 ACCOUNT_DB/DB 或跨环境共享。使用单独的站点令牌权限核对环境。
+2. 只读预检函数 verifyShortLinkCloudConfig（scripts/ruoshui-cloud-preflight.mjs）接受 account、token、productionDatabase、previewDatabase，通过固定 Cloudflare GET API 核验项目、两个数据库 UUID、绑定隔离、环境开关、Secret 类型。输出仅布尔值与检查范围，不显示密钥/UUID；拒绝成员开启但缺少审核、人机验证、信誉查询或账号条件的配置。此检查不能证明 Secret 有效、数据库表或运行权限、限流实际绑定。
+3. 预览环境先备份、核验目标 UUID 与迁移历史，在独立短链 D1 中严格按 0001 至 0008 文件顺序应用，每文件仅一次。核验 8 项 schema、触发器、访问计数、配额、审核、防重放；勿将这些 SQL 应用到现有开放数学数据库。预览先完成管理员模式，后验证成员功能。生产迁移需另行核对、备份及操作授权；不自动重跑 ALTER TABLE。
+4. 绑定独立密码与举报限流及现有 read/write/sensitive 网关；配置不同高熵 ADMIN/MODERATOR Secret、Turnstile 域名与 Siteverify Secret、Web Risk API Key/额度。验证隐私同意、实际拒绝及异常失败关闭；确认 Worker CPU 与 D1 额度。预览通过后才启用生产对应开关。遇到异常，关闭成员或总功能开关并保留数据，禁止直接删除数据库。
+5. 目前远程 Cloudflare 凭据及独立数据库实际绑定没有经过可访问的授权工具核验。本轮只提交源码、模拟预检和工作流，不声称部署、迁移、真机或正式发布已经完成。
