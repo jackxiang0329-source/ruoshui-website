@@ -112,7 +112,8 @@ try:
                 try:
                     if wasm_count[0]>4 or route.request.method!="GET" or route.request.redirected_from is not None:
                         raise ValueError("Unexpected WASM request")
-                    response=route.fetch(max_redirects=0,timeout=60000)
+                    request_headers={**route.request.headers,"accept-encoding":"identity"}
+                    response=route.fetch(headers=request_headers,max_redirects=0,timeout=60000)
                     headers=response.headers
                     if response.url!=TARGET or response.status!=200 or "content-range" in headers:
                         raise ValueError("Unexpected WASM response")
@@ -124,7 +125,7 @@ try:
                         raise ValueError("Unexpected WASM encoding")
                     body=response.body()
                     if not 8<=len(body)<=128*1024*1024 or body[:8]!=b"\\x00asm\\x01\\x00\\x00\\x00":
-                        raise ValueError("Invalid WASM body")
+                        raise ValueError(f"Invalid WASM body: decodedBytes={len(body)}, headerBytes={length}, encoding={encoding}, prefix={body[:8].hex()}")
                     if encoding=="identity" and length is not None and len(body)!=int(length):
                         raise ValueError("WASM content length mismatch")
                     actual=hashlib.sha256(body).hexdigest()
