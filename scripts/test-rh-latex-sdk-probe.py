@@ -1,3 +1,4 @@
+import re
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
@@ -161,6 +162,18 @@ try:
                 # bounded race and always destroy the context on timeout.
                 font_fixture=None
                 native_control=None
+                # MD5 here is a fixed-fixture readback diagnostic, not a security
+                # digest; SHA256 remains the transport/integrity gate.
+                def font_readback(log, expected_size, expected_md5):
+                    result = {}
+                    for key, expected in (("file-size",str(expected_size)),("file-md5",expected_md5)):
+                        observed = re.findall(r"(?m)^RHMATH-PROBE:"+key+r"=([^\r\n]*)$",log)
+                        values = sorted(set(value.strip().lower() for value in observed))
+                        state = ("missing" if not values else "ambiguous" if len(values)!=1 else
+                                 "unsupported" if values[0]=="unsupported" else
+                                 "match" if values[0]==expected else "mismatch")
+                        result[key]={"status":state,"observed":values,"expected":expected}
+                    return result
                 if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local"):
                     is_ttf=fixture.endswith("ttf-local")
                     name="rhmath-probe-native.ttf" if is_ttf else "rhmath-probe-native.otf"
@@ -170,6 +183,7 @@ try:
                     raw=pathlib.Path(font_path).read_bytes()
                     assert 12<=len(raw)<=2*1024*1024 and raw[:4]==(b"\x00\x01\x00\x00" if is_ttf else b"OTTO")
                     digest=hashlib.sha256(raw).hexdigest()
+                    fixture_md5=hashlib.md5(raw,usedforsecurity=False).hexdigest()
                     source=page.evaluate("id=>window.rhmathDirectSdkLocalSource(id)",fixture)
                     with tempfile.TemporaryDirectory() as tmp:
                         work=pathlib.Path(tmp)
@@ -183,6 +197,8 @@ try:
                         native_log=(work/"main.log").read_text(encoding="utf-8",errors="replace")
                         assert all("RHMATH-PROBE:"+stage in native_log for stage in ("before-font","after-font","after-shipout"))
                         assert hashlib.sha256((work/name).read_bytes()).hexdigest()==digest
+                        native_readback=font_readback(native_log,len(raw),fixture_md5)
+                        assert all(row["status"]=="match" for row in native_readback.values()), native_readback
                     font_fixture={"bytes":list(raw),"sha256":digest}
                     native_control={"fontFormat":"TTF" if is_ttf else "OTF","fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
@@ -191,6 +207,9 @@ try:
                 r["browserWasmIdentity"]=browser_identity()
                 if native_control:
                     r["nativeControl"]=native_control
+                    r["nativeControl"]["texReadback"]=native_readback
+                    r["browserTexReadback"]=font_readback(r.get("log",""),native_control["fontBytes"],fixture_md5)
+                    r["texReadbackScope"]="Fixed local font read by ordinary XeTeX file primitives before native font load; not font-library byte or SHA256 attestation."
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"
                 if fixture.startswith("xe-primitive-"):
                     stages=("before-font","after-font","after-shipout")

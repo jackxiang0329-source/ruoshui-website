@@ -32,7 +32,17 @@ for(const id of ['xe-primitive-otf-local','xe-primitive-ttf-local']){
   '\\immediate\\write16{RHMATH-PROBE:file-open-visible}',
   '\\fi',
   '\\closein1',
-  '\\immediate\\write16{RHMATH-PROBE:after-file-open}'
+  '\\immediate\\write16{RHMATH-PROBE:after-file-open}',
+  '\\ifdefined\\filesize',
+  '\\immediate\\write16{RHMATH-PROBE:file-size=\\filesize{./'+c.localFont+'}}',
+  '\\else',
+  '\\immediate\\write16{RHMATH-PROBE:file-size=unsupported}',
+  '\\fi',
+  '\\ifdefined\\mdfivesum',
+  '\\immediate\\write16{RHMATH-PROBE:file-md5=\\mdfivesum file {./'+c.localFont+'}}',
+  '\\else',
+  '\\immediate\\write16{RHMATH-PROBE:file-md5=unsupported}',
+  '\\fi'
  ].join('\n')+'\n';
  cases[id]={...c,source:prefix+c.source};
 }
