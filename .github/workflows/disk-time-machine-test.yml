@@ -114,3 +114,36 @@ jobs:
           path: tools/disk-time-machine/stress-history.json
           if-no-files-found: error
           retention-days: 14
+
+  stress-windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Benchmark 100000 real temporary files
+        shell: pwsh
+        run: |
+          python benchmark.py --files 100000 | Set-Content -Encoding utf8 "benchmark-100k.json"
+          if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+          Get-Content "benchmark-100k.json"
+      - name: Bounded live NTFS probe
+        shell: pwsh
+        run: |
+          python ntfs_ci_probe.py | Set-Content -Encoding utf8 "ntfs-probe.json"
+          if ($LASTEXITCODE -ne 0) { throw "NTFS probe failed" }
+          Get-Content "ntfs-probe.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-windows-stress
+          path: |
+            tools/disk-time-machine/benchmark-100k.json
+            tools/disk-time-machine/ntfs-probe.json
+          if-no-files-found: error
+          retention-days: 14
