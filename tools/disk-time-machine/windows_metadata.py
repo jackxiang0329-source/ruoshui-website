@@ -14,7 +14,7 @@ class StandardInfo(c.Structure):
     _fields_=[("allocation",c.c_int64),("eof",c.c_int64),
               ("links",w.DWORD),("delete_pending",c.c_ubyte),("directory",c.c_ubyte)]
 
-def metadata(path):
+def metadata(path,include_path=False):
     if os.name!="nt":
         raise OSError("Windows 句柄查询仅支持 Windows")
     p=PureWindowsPath(path)
@@ -42,10 +42,13 @@ def metadata(path):
             raise c.WinError(c.get_last_error())
         if s.allocation<0 or s.eof<0:
             raise ValueError("文件大小异常")
-        return dict(file_id=str((i.index_high<<32)|i.index_low),
+        result=dict(file_id=str((i.index_high<<32)|i.index_low),
                     serial=i.serial,attributes=i.attributes,logical_bytes=s.eof,
                     allocation_bytes=s.allocation,links=s.links,
                     directory=bool(s.directory),delete_pending=bool(s.delete_pending))
+        if include_path and not s.delete_pending and not i.attributes&(0x400|0x1000|0x40000|0x400000):
+            result["path"]=final_handle_path(k,h,p.drive)
+        return result
     finally:
         k.CloseHandle(h)
 
