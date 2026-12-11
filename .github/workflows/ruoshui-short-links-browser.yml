@@ -1,5 +1,6 @@
 name: Ruoshui short links browser acceptance
 on:
+  workflow_call:
   pull_request:
     paths:
       - 'cloudflare-rh/src/short-links*.mjs'
@@ -23,12 +24,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install isolated pinned browser tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/short-browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/short-browser" --no-package-lock --ignore-scripts playwright@1.56.0
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/short-browser/node_modules/playwright" node_modules/playwright
           "$RUNNER_TEMP/short-browser/node_modules/.bin/playwright" install --with-deps chromium
