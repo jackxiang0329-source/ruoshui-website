@@ -1,18 +1,24 @@
 // Reuse the existing project schema and IndexedDB store; no second database or uploads.
-import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal} from './research-project-core.mjs';
+import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,executeProjectBatch,prepareProjectBatchResume} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,commitProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 export function initPersonalFileRefs(){
- let db=null,project=null,busy=false,loaded=false,proposal=null;
+ let db=null,project=null,busy=false,loaded=false,proposal=null,controller=null,resultBundle=null;
  const status=t=>{$('fileRefStatus').textContent=t};
  function lock(){
   $('fileRefLoad').disabled=busy;
   for(const id of ['fileRefProject','fileRefSearch'])$(id).disabled=busy||!loaded;
   for(const id of ['fileRefInput','fileRefRegister','fileRefOriginals','fileRefVerify','planGoal','planReply','planPrepare','planValidate'])$(id).disabled=busy||!project;
   $('planExport').disabled=busy||!project||!proposal;
+  $('planRun').disabled=busy||!project||!proposal;
+  $('planRunFiles').disabled=busy||!project||!proposal;
+  $('planCancel').disabled=!controller;
+  $('planResultExport').disabled=busy||!resultBundle;
+  $('planResumeFile').disabled=busy||!project;
+  $('planResume').disabled=busy||!project;
  }
- function clearPlan(){proposal=null;$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
+ function clearPlan(){proposal=null;resultBundle=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
  function clearSelections(){
   clearPlan();
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
@@ -80,14 +86,14 @@ export function initPersonalFileRefs(){
  }
  $('planPrepare').addEventListener('click',()=>run(async()=>{
   const p=await freshProject();
-  proposal=null;$('planPreview').textContent='';$('planReply').value='';
+  proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';$('planReply').value='';
   try{
    $('planMessages').value=JSON.stringify(projectPlanningMessages(p,$('planGoal').value),null,2);
    $('planStatus').textContent='已生成本机规划请求。可能含任务标题；如需使用模型，请先自行审阅，不会自动发送。';
   }catch{$('planMessages').value='';$('planStatus').textContent='请输入有效的规划目标（最多8 KB）。'}
  }));
  $('planValidate').addEventListener('click',()=>run(async()=>{
-  const p=await freshProject();proposal=null;$('planPreview').textContent='';
+  const p=await freshProject();proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';
   try{
    proposal=parseProjectPlanningReply(p,$('planReply').value);
    const ordered=validateProjectBatchProposal(p,proposal);
@@ -96,7 +102,7 @@ export function initPersonalFileRefs(){
   }catch{proposal=null;$('planStatus').textContent='候选计划不符合当前项目的任务、依赖或格式要求。'}
  }));
  for(const id of ['planGoal','planReply'])$(id).addEventListener('input',()=>{
-  proposal=null;$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
+  proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
   $('planStatus').textContent='内容已修改，请重新核验。';lock();
  });
  $('planExport').addEventListener('click',()=>run(async()=>{
@@ -106,6 +112,55 @@ export function initPersonalFileRefs(){
   try{const a=node('a');a.href=url;a.download='rhmath-project-batch-plan.json';a.click()}
   finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
   $('planStatus').textContent='候选计划已导出；请到项目中心选择原件并明确执行。';
+ }));
+
+ // The existing engine validates every original before any execution and commits
+ // each receipt using the existing revision-checked IndexedDB transaction.
+ const runStatus=t=>{$('planRunStatus').textContent=t};
+ $('planRun').addEventListener('click',()=>run(async()=>{
+  if(!proposal)return;
+  const snapshot=await freshProject(),ids=[...proposal.taskIds];
+  const ordered=validateProjectBatchProposal(snapshot,proposal);
+  const files=Array.from($('planRunFiles').files||[]);
+  if(!files.length){runStatus('请重新选择本批任务的登记原件。');return}
+  if(resultBundle&&!confirm('当前页面尚有上一批结果包。开始新任务将清除内存中的旧结果包，请先下载保存。是否继续？'))return;
+  if(!confirm('明确执行 '+ordered.length+' 项本机任务？失败即停，已提交回执保留。上游重跑可能使下游旧回执失效。不会发送模型请求或上传原件。'))return;
+  controller=new AbortController();resultBundle=null;lock();runStatus('正在核验全部原件…');
+  try{
+   const result=await executeProjectBatch(snapshot,ids,files,{
+    signal:controller.signal,
+    commit:(id,revision,command)=>commitProject(db,id,revision,command),
+    onProgress:p=>runStatus('正在执行 '+(p.completed+1)+'/'+p.total+' 项：'+p.title)
+   });
+   await refresh(snapshot.id);
+   resultBundle=result.records.length?result:null;
+   runStatus('已提交 '+result.records.length+'/'+result.planned.length+' 项。'+(result.failure?'停止：'+result.failure.reason:'所选任务均已返回。')+(resultBundle?' 请明确下载结果包（可能含原始数据）。':' 未生成结果包。'));
+  }catch{
+   await refresh(snapshot.id);runStatus('执行未完成：请核对原件、格式、项目版本或取消状态；未获得结果包。');
+  }finally{controller=null;lock()}
+ }));
+ $('planCancel').addEventListener('click',()=>{controller?.abort();runStatus('已请求取消；正在结束当前执行，已提交回执不会撤销。')});
+ $('planResultExport').addEventListener('click',()=>{
+  if(busy||!resultBundle)return;
+  if(!confirm('下载本机结果包？其中可能含原始输入和计算结果，请妥善保存。'))return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(resultBundle)],{type:'application/json'}));
+  try{const a=node('a');a.href=url;a.download='rhmath-batch-result.json';a.click()}
+  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
+  runStatus('已请求下载结果包；不代表已保存到磁盘。');
+ });
+ $('planResume').addEventListener('click',()=>run(async()=>{
+  const snapshot=await freshProject(),file=$('planResumeFile').files[0];
+  proposal=null;$('planPreview').textContent='';$('planRunFiles').value='';
+  if(!file){runStatus('请选择部分结果包。');return}
+  try{
+   const next=await prepareProjectBatchResume(snapshot,file);
+   const latest=await freshProject();
+   const ordered=validateProjectBatchProposal(latest,next);
+   proposal=next;$('planReply').value=JSON.stringify({taskIds:next.taskIds});
+   $('planPreview').textContent=ordered.map((t,i)=>(i+1)+'. '+t.title).join('\n');
+   runStatus('剩余任务已核验；请重新选择原件并明确执行，未导入回执或自动重跑。');
+  }catch{proposal=null;runStatus('部分结果包未通过当前项目版本及原始记录核验。')}
+  finally{$('planResumeFile').value=''}
  }));
  lock();
 }
