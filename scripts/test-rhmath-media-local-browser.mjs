@@ -13,7 +13,13 @@ const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA
 const {chromium}=createRequire(join(deps,'package.json'))('playwright');
 const operations=['wav','mp4','webm','mp3','mute','compress','trim','frame','subtitle'];
 const selected=process.env.RHMATH_MEDIA_TEST_OPERATION;
-if(selected!==undefined&&!operations.includes(selected))throw Error('invalid operation');
+const isolationCases={
+ 'probe-vp9-video':{args:['-map','0:v:0','-an','-c:v','libvpx-vp9','-threads','1','-row-mt','0','-deadline','good','-cpu-used','4','-crf','33','-b:v','0','-pix_fmt','yuv420p','probe.webm'],video:'vp9',audio:null},
+ 'probe-vp8-video':{args:['-map','0:v:0','-an','-c:v','libvpx','-threads','1','-deadline','good','-cpu-used','4','-crf','20','-b:v','250k','-pix_fmt','yuv420p','probe.webm'],video:'vp8',audio:null},
+ 'probe-opus-audio':{args:['-map','0:a:0','-vn','-c:a','libopus','probe.webm'],video:null,audio:'opus'}
+};
+const isolation=Object.hasOwn(isolationCases,selected)?isolationCases[selected]:null;
+if(selected!==undefined&&!operations.includes(selected)&&!isolation)throw Error('invalid operation');
 const wanted=selected?[selected]:operations;
 const {env,counts}=await fileMediaFixture(assets),served=new Set();
 const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
@@ -119,6 +125,35 @@ try{
  await writeFile(sub,'1\n00:00:00,100 --> 00:00:01,600\nRHMath synthetic subtitle\n');
  execFileSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=12:duration=2','-f','lavfi','-i','sine=frequency=440:sample_rate=44100:duration=2','-i',sub,'-map','0:v','-map','1:a','-map','2:s','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-c:s','srt','-t','2',video],{timeout:30000});
  const fixture=await readFile(video);
+ if(isolation){
+  // 每个隔离用例由 CI 在独立浏览器进程运行；不替代完整 UI WebM 验收。
+  console.log('MEDIA ISOLATION START:',selected);
+  const diagnostic=await page.evaluate(async ({input,args})=>{
+   const base='/static/media-engine/';
+   const {FFmpeg}=await import(base+'wrapper/index.js');
+   const engine=new FFmpeg();
+   const mark=stage=>console.warn('MEDIA ISOLATION STAGE:',stage);
+   try{
+    mark('load');
+    await engine.load({coreURL:new URL(base+'core/ffmpeg-core.js',location.origin).href,wasmURL:new URL(base+'core/ffmpeg-core.wasm',location.origin).href});
+    mark('write');
+    await engine.writeFile('input.mkv',Uint8Array.from(input));
+    mark('exec');
+    const code=await engine.exec(['-nostdin','-hide_banner','-protocol_whitelist','file,pipe','-i','input.mkv','-t','2',...args],150000);
+    if(code!==0)throw Error('isolation exit '+code);
+    mark('read');
+    const data=await engine.readFile('probe.webm');
+    if(!(data instanceof Uint8Array)||!data.length||data.length>1024*1024)throw Error('invalid isolation output');
+    return Array.from(data);
+   }finally{engine.terminate()}
+  },{input:Array.from(fixture),args:isolation.args});
+  const out=join(tmp,'isolated.webm');await writeFile(out,Buffer.from(diagnostic));
+  const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',out],{encoding:'utf8',timeout:30000}));
+  assert.equal(info.streams.find(s=>s.codec_type==='video')?.codec_name??null,isolation.video);
+  assert.equal(info.streams.find(s=>s.codec_type==='audio')?.codec_name??null,isolation.audio);
+  assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
+  console.log('MEDIA ISOLATION VERIFIED:',selected,diagnostic.length,'bytes');
+ }else{
  async function convert(op){
   await page.locator('#file').setInputFiles({name:'sample.mkv',mimeType:'video/x-matroska',buffer:fixture});
   await page.locator('#operation').selectOption(op);
@@ -174,4 +209,5 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#clear').click();assert.ok(await page.locator('#save').isHidden());
  console.log('真实 FFmpeg.wasm Chromium：所选操作、真实下载字节、本地隐私及移动视口验收通过：'+wanted.join(','));
+ }
 }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(tmp,{recursive:true,force:true});clearTimeout(watchdog)}
