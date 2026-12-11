@@ -96,6 +96,8 @@ await mkdir('dist-rh');
 await cp('cloudflare-rh/public','dist-rh',{recursive:true});
 await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/gameanything-ai-app.js'],outfile:'dist-rh/gameanything-ai-app.js',bundle:true,format:'esm',platform:'browser',target:'es2022',external:['/static/pdf/pdf.mjs'],legalComments:'inline'}));
 runNode(['scripts/build-rh-latex.mjs','dist-rh']);
+// Markdown Nice uses its own bounded local renderer, without replacing LaTeX bundles.
+await (await import('./mdnice/stage-native.mjs')).stageMdnice('dist-rh');
 runNode(['cloudflare-rh/scripts/import-open-math-formal.mjs','dist-rh']);
 runNode(['cloudflare-rh/scripts/import-open-math-unsolved.mjs','dist-rh']);
 if(process.env.OM_MO_POSTS_XML||process.env.OM_MO_USERS_XML||process.env.OM_MO_SNAPSHOT){if(!process.env.OM_MO_POSTS_XML||!process.env.OM_MO_USERS_XML||!process.env.OM_MO_SNAPSHOT)throw Error('Incomplete MathOverflow snapshot configuration');
