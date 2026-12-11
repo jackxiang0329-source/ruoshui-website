@@ -10,6 +10,7 @@ sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0003_dail
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0004_owners.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0005_moderation.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0006_owner_policy.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('../cloudflare-rh/short-links-migrations/0007_challenge_replay.sql',import.meta.url),'utf8'));
 const db={prepare(q){const s=sql.prepare(q);return {bind(...a){return {async first(){return s.get(...a)||null},async all(){return {results:s.all(...a)}},async run(){return {meta:{changes:Number(s.run(...a).changes)}}}}}}}};
 const origin='https://rhmath.example',token='x'.repeat(48),now=1800000000000;
 const env={RUOSHUI_SHORT_LINKS:'1',SHORT_LINK_DB:db,SHORT_LINK_ADMIN_TOKEN:token,RUOSHUI_API_GATE:'1',SHORT_LINK_PASSWORD_LIMITER:{limit:async()=>({success:true})}};
@@ -216,7 +217,7 @@ assert.equal((await call('/s/quota-tomorrow','HEAD',undefined,false,modEnv,tomor
 const activeQuota=policyList.items.find(r=>r.slug.startsWith('quota-')&&r.slug!=='quota-tomorrow'&&r.revoked_at===null);assert.ok(activeQuota);assert.equal((await call('/s/'+activeQuota.slug,'HEAD',undefined,false,modEnv,tomorrow)).status,302);
 const policyAudit=await (await moderate('audit')).json();assert.equal(policyAudit.items.filter(x=>x.action==='owner-policy').length,3);
 
-const {turnstileConfig,verifyShortChallenge}=await import('../cloudflare-rh/src/short-links-turnstile.mjs');
+const {turnstileConfig,verifyShortChallenge,consumeShortChallenge}=await import('../cloudflare-rh/src/short-links-turnstile.mjs');
 const challengeEnv={...memberEnv,...modEnv,RUOSHUI_SHORT_LINK_TURNSTILE:'1',SHORT_LINK_TURNSTILE_SITE_KEY:'site_key_for_test',SHORT_LINK_TURNSTILE_SECRET:'secret_for_test_only'};
 assert.deepEqual(turnstileConfig(env),{enabled:false,ready:true});
 const configResult=await (await call('/api/short-links/challenge','GET',undefined,false,challengeEnv)).json();
@@ -243,7 +244,23 @@ try{
  assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,202);
  assert.equal((await call('/api/short-links/create','POST',{target,slug:'trusted-admin'},true,challengeEnv)).status,201);
  assert.equal(seen,3);
+ assert.equal((await member(aSession,'create',{target,slug:'replayed',challengeToken:'create-token'},dayAfter,challengeEnv)).status,403);
+ assert.equal((await call('/api/short-links/report','POST',{slug:'account-b',reason:'spam',challengeToken:'report-token'},false,challengeEnv,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1'})).status,403);
+ assert.equal(seen,5);
 }finally{globalThis.fetch=originalFetch}
 console.log('弱水短链接：Turnstile 配置、用途域名绑定、失败关闭与创建举报接入回归通过（模拟 Siteverify）');
+
+const replayOk=async()=>Response.json({success:true,hostname:'rhmath.example',action:'short_create'});
+const replayTime=now+3*86400000;
+const race=await Promise.all(Array.from({length:8},()=>consumeShortChallenge(challengeRequest,challengeEnv,'parallel-replay','short_create',replayTime,replayOk)));
+assert.equal(race.filter(x=>x===200).length,1);
+assert.equal(race.filter(x=>x===403).length,7);
+const records=sql.prepare('SELECT digest,expires_at FROM short_link_challenge_replay').all();
+assert.ok(records.every(r=>/^[0-9a-f]{64}$/.test(r.digest)));
+assert.ok(!JSON.stringify(records).includes('parallel-replay'));
+assert.equal(await consumeShortChallenge(challengeRequest,{...challengeEnv,SHORT_LINK_DB:null},'db-failure','short_create',replayTime,replayOk),503);
+assert.equal(await consumeShortChallenge(challengeRequest,challengeEnv,'fresh-after-expiry','short_create',replayTime+600001,replayOk),200);
+assert.equal(sql.prepare('SELECT count(*) AS n FROM short_link_challenge_replay WHERE expires_at<=?').get(replayTime+600001).n,0);
+console.log('弱水短链接：共享 D1 令牌摘要并发防重放与有界清理回归通过（SQLite 模拟）');
 accountSql.close();
 console.log('弱水短链接：账户封禁、动态额度、隔离与策略审计回归通过');
