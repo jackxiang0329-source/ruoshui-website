@@ -221,7 +221,9 @@ try{
  await page.locator('#projectSelect option').filter({hasText:'排版测试项目'}).waitFor({state:'attached'});
  await page.locator('#projectSelect').selectOption(projectId);
  page.once('dialog',d=>d.accept());await page.locator('#projectRegister').click();
- await page.locator('#projectStatus').getByText('已登记快照摘要',{exact:false}).waitFor();
+ await page.waitForFunction(()=>/^(已登记快照摘要|项目操作失败：|相同快照已登记)/.test(document.getElementById('projectStatus').textContent),null,{timeout:30000});
+ assert.match(await page.locator('#projectStatus').textContent(),/^已登记快照摘要/,name+' '+viewport.width+' project registration');
+ assert.equal(await page.locator('#projectSnapshot').isEnabled(),true);
  const snapshotDownload=page.waitForEvent('download');await page.locator('#projectSnapshot').click();const snapshot=await snapshotDownload;
  const bytes=await readFile(await snapshot.path());
  assert.equal(bytes.toString('utf8'),'# 导入成功');
