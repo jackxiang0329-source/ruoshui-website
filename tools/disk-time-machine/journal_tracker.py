@@ -33,7 +33,12 @@ def poll(db, drive, reader=inspect):
             result=reader(drive)
             if result.get("status")!="ok":
                 return result
-            serial,jid,cursor=result["volume_serial"],result["journal_id"],result["next_usn"]
+            try:
+                serial,jid,cursor=result["volume_serial"],str(result["journal_id"]),str(result["next_usn"])
+                if not isinstance(serial,int) or not 0<=serial<2**32 or not 0<=int(jid)<2**64 or not 0<=int(cursor)<2**63:
+                    raise ValueError("invalid journal state")
+            except (KeyError,TypeError,ValueError):
+                return {"status":"invalid_state","drive":drive}
             db.execute("INSERT INTO journal_checkpoints VALUES(?,?,?,?,?)",
                        (drive,serial,jid,cursor,int(time.time())))
             return {"status":"initialized","drive":drive,"cursor":cursor,
@@ -45,23 +50,37 @@ def poll(db, drive, reader=inspect):
         status=result.get("status")
         if status not in ("ok","partial"):
             return {"status":status,"drive":drive,"cursor":cursor,"error":result.get("error")}
+        if result.get("volume_serial")!=serial:
+            return {"status":"invalid_state","drive":drive,"cursor":cursor}
         if result.get("journal_id")!=jid:
             return {"status":"journal_changed","drive":drive,"cursor":cursor}
         if result.get("unsupported_records",0):
             return {"status":"unsupported_records","drive":drive,"cursor":cursor}
-        new=result.get("cursor",cursor)
+        try:
+            new=str(result["cursor"])
+            if not int(cursor)<=int(new)<=int(result["next_usn"]):
+                raise ValueError("cursor out of range")
+        except (KeyError,ValueError,TypeError):
+            return {"status":"invalid_cursor","drive":drive,"cursor":cursor}
         if int(new)<int(cursor):
             return {"status":"invalid_cursor","drive":drive,"cursor":cursor}
         if int(new)==int(cursor):
             return {"status":"idle" if status=="ok" else "stalled","drive":drive,"cursor":cursor}
-        records=result.get("records",[])
-        if any(not int(cursor)<=int(r["usn"])<int(new) for r in records):
+        records=result.get("records")
+        try:
+            if not isinstance(records,list):
+                raise ValueError("missing records")
+            usns=[int(r["usn"]) for r in records]
+            if any(not int(cursor)<=u<int(new) for u in usns) or any(a>=b for a,b in zip(usns,usns[1:])):
+                raise ValueError("invalid record order")
+            reasons={}
+            for r in records:
+                if not isinstance(r["reason"],int) or not 0<=r["reason"]<2**32:
+                    raise ValueError("invalid reason")
+                k=hex(r["reason"])
+                reasons[k]=reasons.get(k,0)+1
+        except (KeyError,TypeError,ValueError):
             return {"status":"invalid_records","drive":drive,"cursor":cursor}
-        reasons={}
-        for r in records:
-            # 一个记录可能有多个标志；这里按组合统计，而非文件数。
-            k=hex(r["reason"])
-            reasons[k]=reasons.get(k,0)+1
         now=int(time.time())
         db.execute("INSERT INTO journal_batches(drive,serial,journal_id,from_usn,to_usn,observed,record_count,reason_counts) VALUES(?,?,?,?,?,?,?,?)",
                    (drive,serial,jid,cursor,new,now,len(records),json.dumps(reasons)))
