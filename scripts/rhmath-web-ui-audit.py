@@ -54,7 +54,9 @@ def assets(root,pages):
         # local metadata module graph, not a substitute search index.
         for name in ('ruoshui-tool-registry.mjs','rh-directory-query.js',
                      'toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js',
-                     'toolbox/toolbox-core.js','toolbox/toolbox-extra.js'):
+                     'toolbox/toolbox-core.js','toolbox/toolbox-extra.js',
+                     'toolbox/toolbox-region-data.js','toolbox/toolbox-food-data.js',
+                     'toolbox/toolbox-postal-data.js'):
             raw=(public/name).read_bytes()
             need(0<len(raw)<=1_100_000,'registry module outside budget: '+name)
             out[name]=raw
