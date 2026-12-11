@@ -1,5 +1,6 @@
+import {ownSlug,batchTargets,csv} from './short-links-core.mjs';
 const $=id=>document.getElementById(id);
-let busy=false;
+let busy=false,historyRows=[],batchRows=[];
 const status=t=>{$('status').textContent=t};
 async function api(action,data){
  const token=$('token').value;
@@ -8,9 +9,9 @@ async function api(action,data){
  let out;try{out=await res.json()}catch{throw Error('短链接服务尚未部署或返回异常')}
  if(!res.ok||!out.ok)throw Error(out.error||'请求失败');return out;
 }
-async function run(fn){if(busy)return;busy=true;for(const id of ['submit','refresh'])$(id).disabled=true;try{await fn()}catch(e){status(String(e.message||e))}finally{busy=false;for(const id of ['submit','refresh'])$(id).disabled=false}}
+async function run(fn){if(busy)return;busy=true;for(const id of ['submit','refresh','resolve','batch'])$(id).disabled=true;try{await fn()}catch(e){status(String(e.message||e))}finally{busy=false;for(const id of ['submit','refresh','resolve','batch'])$(id).disabled=false}}
 async function refresh(){
- const out=await api('list'),list=$('list');list.replaceChildren();
+ const out=await api('list'),list=$('list');list.replaceChildren();historyRows=out.items;$('historyCsv').disabled=!historyRows.length;
  for(const item of out.items){
   const li=document.createElement('li'),text=document.createElement('div');
   const url=location.origin+'/s/'+item.slug;
@@ -28,3 +29,28 @@ $('create').addEventListener('submit',e=>{e.preventDefault();run(async()=>{
 })});
 $('refresh').addEventListener('click',()=>run(async()=>{await refresh();if($('list').children.length)status('已刷新')}));
 $('copy').addEventListener('click',()=>run(async()=>{await navigator.clipboard.writeText($('short').value);status('已复制')}));
+
+function saveCsv(filename,rows){
+ const url=URL.createObjectURL(new Blob([csv(rows)],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('resolve').addEventListener('click',()=>run(async()=>{
+ $('resolveResult').textContent='';
+ const slug=ownSlug($('resolveInput').value,location.origin),out=await api('resolve',{slug});
+ $('resolveResult').textContent='原始网址：'+out.item.target+'\n状态：'+(out.active?'有效':'不可用')+'\n访问次数：'+out.item.visits;
+ status('还原完成，未访问目标');
+}));
+$('batch').addEventListener('click',()=>run(async()=>{
+ const targets=batchTargets($('batchInput').value),days=Number($('days').value),maxVisits=$('max').value?Number($('max').value):null;
+ if(!$('token').value)throw Error('请输入短链接专用管理员令牌');
+ batchRows=[];$('batchCsv').disabled=true;$('batchResult').textContent='';
+ for(const [i,target] of targets.entries()){
+  status('正在处理 '+(i+1)+' / '+targets.length);
+  try{const out=await api('create',{target,days,maxVisits});batchRows.push([target,out.shortUrl,'成功']);}
+  catch(e){batchRows.push([target,'',String(e.message||e)]);}
+  $('batchResult').textContent=batchRows.map(row=>row[0]+' → '+(row[1]||row[2])).join('\n');
+ }
+ $('batchCsv').disabled=false;status('批量处理完成：'+batchRows.filter(r=>r[1]).length+' / '+targets.length+' 成功');
+}));
+$('batchCsv').addEventListener('click',()=>saveCsv('ruoshui-short-links-batch.csv',[['原始网址','短链接','结果'],...batchRows]));
+$('historyCsv').addEventListener('click',()=>saveCsv('ruoshui-short-links-history.csv',[['短链接','原始网址','创建时间 UTC','到期时间 UTC','访问次数','访问上限','停用时间 UTC'],...historyRows.map(r=>[location.origin+'/s/'+r.slug,r.target,new Date(r.created_at).toISOString(),r.expires_at===null?'':new Date(r.expires_at).toISOString(),r.visits,r.max_visits??'',r.revoked_at===null?'':new Date(r.revoked_at).toISOString()])]));
