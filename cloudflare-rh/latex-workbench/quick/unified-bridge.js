@@ -1,6 +1,6 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from 'texlyre-busytex';
 import {runnerOptions} from './busytex-contract.mjs';
-import {ASSETS} from './unified-runtime-pins.mjs';
+import {validateBridgeReport} from './unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
 const origin=location.origin;
 const send=(type,data={},transfer=[])=>parent.postMessage({protocol:UNIFIED_PROTOCOL,type,...data},origin,transfer);
@@ -28,13 +28,12 @@ async function ready(){
  const options={cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)};
  const url='/texlyre/core/busytex/rhmath-chinese-overlay.json';
  const response=await fetch(url,options);
- if(!response.ok||!response.body)throw Error('统一中文资源包未安装');
+ if(response.status!==200||response.redirected||response.url!==origin+url||response.headers.has('Content-Range')||!response.body)throw Error('统一中文资源包未安装');
  const reader=response.body.getReader(),chunks=[];let total=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16*1024*1024)throw Error('中文资源清单过大');chunks.push(value)}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
  const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
  const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
- if(report.kind!=='rhmath-chinese-overlay'||report.resourceRoot!=='/texmf/texmf-dist/'||
- ['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].some(name=>report.assets?.[name]?.sha256!==ASSETS[name].sha256||report.assets?.[name]?.bytes!==ASSETS[name].bytes))throw Error('统一中文补充包版本不匹配');
+ validateBridgeReport(report);
  window.addEventListener('message',run);send('ready',{runtime:UNIFIED_RUNTIME});
 }
 ready().catch(error=>send('error',{message:String(error?.message||error).slice(0,2000)}));

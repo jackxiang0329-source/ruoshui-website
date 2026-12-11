@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {applyCatalogSqliteRelease as apply} from './catalog-sqlite-writer.mjs';
+import {compareCatalogReleases} from './catalog-release-diff.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=(fn,code)=>{assert.throws(fn,{code});n++};
+const item=(id,extra={})=>({source:'ruoshui-physics-bank',revision:'a'.repeat(40),sourceId:id,title:'合成测试',publishedAt:'2026-12-10T00:00:00Z',review:'human-approved',rights:'metadata-redistribution-approved',approvalRef:'test-'+id,...extra});
+const m=(...items)=>({schema:1,items}),digest=x=>compareCatalogReleases(x,x).nextDigest;
+const a=item('A'),b=item('B'),c=item('C'),b2={...b,title:'更新',approvalRef:'test-B2'},b3={...b2,title:'恢复',approvalRef:'test-B3'};
+const v0=m(),v1=m(a,b),v2=m(a,b2,c),v3=m(a,c),v4=m(a,b3,c);
+const args=(previous,next,expectedVersion)=>({previous,next,expectedVersion,expectedDigest:digest(previous)});
+const dir=mkdtempSync(join(tmpdir(),'rs-writer-')),path=join(dir,'test.sqlite');let db,other;
+const open=()=>{const d=new DatabaseSync(path);d.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=0');return d};
+const snapshot=()=>['rs_public_catalog','rs_catalog_releases','rs_catalog_events'].map(t=>db.prepare('SELECT * FROM '+t+' ORDER BY 1,2').all().map(x=>({...x})));
+try{
+ db=open();for(const file of ['0001_public_catalog.sql','0002_catalog_audit.sql'])db.exec(readFileSync(new URL('../cloudflare-rh/catalog-migrations/d1/'+file,import.meta.url),'utf8'));
+ eq(apply(db,args(v0,v0,0)).status,'unchanged');eq(snapshot().map(x=>x.length),[0,0,0]);
+ const first=apply(db,args(v0,v1,0));eq(first.status,'committed');eq(first.version,1);eq(first.digest,digest(v1));eq(snapshot().map(x=>x.length),[2,2,2]);
+ db.close();db=open();other=open();
+ const s1=snapshot();bad(()=>apply(other,args(v0,v1,0)),'stale-baseline');eq(snapshot(),s1);
+ db.exec('BEGIN IMMEDIATE');bad(()=>apply(other,args(v1,v2,1)),'transaction-unavailable');db.exec('ROLLBACK');eq(snapshot(),s1);
+ db.exec('BEGIN');bad(()=>apply(db,args(v1,v2,1)),'transaction-unavailable');db.exec('ROLLBACK');eq(snapshot(),s1);
+ bad(()=>apply(db,{...args(v1,v2,1),expectedDigest:'0'.repeat(64)}),'invalid-baseline');bad(()=>apply(db,args(v1,v0,1)),'empty-replacement');
+ db.exec('PRAGMA foreign_keys=OFF');bad(()=>apply(db,args(v1,v2,1)),'foreign-keys-disabled');db.exec('PRAGMA foreign_keys=ON');
+ db.exec("UPDATE rs_public_catalog SET title='漂移' WHERE id='physics-a'");bad(()=>apply(db,args(v1,v2,1)),'catalog-drift');db.exec("UPDATE rs_public_catalog SET title='合成测试' WHERE id='physics-a'");eq(snapshot(),s1);
+ bad(()=>apply(db,args(v1,m(a,{...b,title:'变更但审批未更新'}),1)),'approval-reuse');eq(snapshot(),s1);
+ db.exec("CREATE TRIGGER fixture_fail BEFORE INSERT ON rs_catalog_events WHEN NEW.id='physics-c' BEGIN SELECT RAISE(ABORT,'fixture failure'); END");bad(()=>apply(db,args(v1,v2,1)),'transaction-failed');eq(snapshot(),s1);db.exec('DROP TRIGGER fixture_fail');
+ eq(apply(db,args(v1,v2,1)).version,2);eq(snapshot().map(x=>x.length),[3,3,4]);eq(apply(db,args(v2,v3,2)).version,3);eq(snapshot()[0].find(x=>x.id==='physics-b').published,0);
+ const s3=snapshot();bad(()=>apply(db,args(v3,m(a,b,c),3)),'approval-reuse');eq(snapshot(),s3);
+ eq(apply(other,args(v3,v4,3)).version,4);eq(snapshot()[0].find(x=>x.id==='physics-b').title,'恢复');eq(snapshot()[2].at(-1).kind,'restored');eq(JSON.parse(snapshot()[2].at(-1).previous_json).approvalRef,b2.approvalRef);
+ const s4=snapshot();eq(apply(db,args(v4,v4,4)).status,'unchanged');eq(snapshot(),s4);bad(()=>apply(db,args(v3,v4,3)),'stale-baseline');
+ eq(db.prepare('PRAGMA foreign_key_check').all(),[]);eq(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+}finally{other?.close();db?.close();rmSync(dir,{recursive:true,force:true})}
+console.log('Catalog SQLite writer: '+n+' assertions passed (real temporary SQLite; no production database)');

@@ -164,3 +164,165 @@
 
 /network-lab-core.mjs
   Cache-Control: no-cache
+
+/gameanything.html
+  Cache-Control: no-cache
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything.mjs
+  Cache-Control: no-cache
+
+/gameanything-quiz.mjs
+  Cache-Control: no-cache
+/gameanything-quiz-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-story.mjs
+  Cache-Control: no-cache
+/gameanything-story-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-grid.mjs
+  Cache-Control: no-cache
+/gameanything-grid-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-maze-generator.mjs
+  Cache-Control: no-cache
+
+/gameanything-ai.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https:; media-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-ai-app.js
+  Cache-Control: no-cache
+/gameanything-ai-core.mjs
+  Cache-Control: no-cache
+
+/gameanything-projects.mjs
+  Cache-Control: no-cache
+
+/gameanything-native.mjs
+  Cache-Control: no-cache
+/gameanything-native-ui.mjs
+  Cache-Control: no-cache
+/gameanything-native-handoff.py
+  Content-Type: text/plain; charset=utf-8
+  Content-Disposition: attachment; filename="gameanything-native-handoff.py"
+  X-Content-Type-Options: nosniff
+
+/gameanything-status.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-status.mjs
+  Cache-Control: no-cache
+/gameanything-status-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-review.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; media-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-review.mjs
+  Cache-Control: no-cache
+/gameanything-review-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-explore.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-explore.mjs
+  Cache-Control: no-cache
+/gameanything-explore-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-maze-view.mjs
+  Cache-Control: no-cache
+
+/gameanything-voxel.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-voxel.mjs
+  Cache-Control: no-cache
+/gameanything-voxel-view.mjs
+  Cache-Control: no-cache
+/gameanything-voxel-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-voxel-editor.mjs
+  Cache-Control: no-cache
+
+/gameanything-voxel-webgl.mjs
+  Cache-Control: no-cache
+
+/gameanything-physics.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-physics.mjs
+  Cache-Control: no-cache
+/gameanything-physics-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-physics-view.mjs
+  Cache-Control: no-cache
+
+/gameanything-actor.mjs
+  Cache-Control: no-cache
+
+/gameanything-materials.mjs
+  Cache-Control: no-cache
+
+/gameanything-texture.mjs
+  Cache-Control: no-cache
+
+/gameanything-effects.mjs
+  Cache-Control: no-cache
+
+/gameanything-assets.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-glb.mjs
+  Cache-Control: no-cache
+/gameanything-glb-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-asset-library.mjs
+  Cache-Control: no-cache
+/gameanything-asset-library-ui.mjs
+  Cache-Control: no-cache
+
+/gameanything-scene-models.mjs
+  Cache-Control: no-cache
+
+/gameanything-player-model.mjs
+  Cache-Control: no-cache
+
+/gameanything-rig.mjs
+  Cache-Control: no-cache
+
+/gameanything-glb-skin.mjs
+  Cache-Control: no-cache
+
+/gameanything-asset-db.mjs
+  Cache-Control: no-cache
+
+/gameanything-snapshot-db.mjs
+  Cache-Control: no-cache
+/gameanything-project-db.mjs
+  Cache-Control: no-cache
+
+/public-catalog.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/public-catalog
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/public-catalog.mjs
+  Cache-Control: no-cache
+/public-catalog.css
+  Cache-Control: no-cache

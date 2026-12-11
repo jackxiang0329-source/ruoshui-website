@@ -1,6 +1,12 @@
 name: RHMath LaTeX browser acceptance
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Full acceptance or focused cold Lua six-font capacity investigation'
+        type: choice
+        options: [full, lua-font-stress]
+        default: full
   push:
     branches:
       - main
@@ -20,7 +26,7 @@ jobs:
   wasm:
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 120
     steps:
       - name: Verify browser runner OS
         run: |
@@ -41,9 +47,75 @@ jobs:
           node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs
           node cloudflare-rh/latex-workbench/quick/test-pdf-navigation.mjs
           node cloudflare-rh/latex-workbench/quick/test-project-profile.mjs
-      - name: Build independent compiler (no production credentials)
+      - name: Unit test and build isolated overlay-enabled editor
         working-directory: cloudflare-rh/latex-workbench
-        run: docker compose up --build -d
+        run: |
+          python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay test_stage_chinese_overlay
+          docker compose build --build-arg RHMATH_CHINESE_OVERLAY=1 latex
+          docker compose up -d --no-build --pull never latex
+          test -z "$(docker compose ps -q texlive)"
+          mkdir "$RUNNER_TEMP/base-loader"
+          cid="$(docker compose ps -q latex)"
+          for name in texlive-extra.js rhmath-runtime-provenance.json; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/base-loader/$name"
+          done
+      - name: Prepare Python and browser dependencies
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          python3 -m venv "$RUNNER_TEMP/overlay-venv"
+          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0 boto3==1.43.18 botocore==1.43.18
+      - name: Restore exact-version Chinese package cache
+        id: overlay_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
+            ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
+          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
+      - name: Extract targeted pinned Chinese dependencies and font index
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          python3 -B stage_chinese_overlay.py "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/overlay-native"
+          generator="$RUNNER_TEMP/overlay-native/build_font_index.py"
+          curl --fail --location --retry 3 --max-time 120 https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/d45c17bf9e9cff60b1092024730561b51777d453/scripts/build_font_index.py -o "$generator"
+          test "$(git hash-object "$generator")" = 347cc16945ec3ab24f787be9c2edd51aa8d01193
+          "$RUNNER_TEMP/overlay-venv/bin/python" "$generator" --texmf-dist "$RUNNER_TEMP/overlay-native/texmf-dist" --output "$RUNNER_TEMP/overlay-native/texmf-dist/busytex-fontindex.txt"
+      - name: Generate actual Chinese JS and data package with upstream packager
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
+      - name: Verify generated or cached assets and install into isolated editor
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          python3 -B - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from build_chinese_overlay import digest
+          from verify_chinese_overlay import validate_report
+          root=Path(sys.argv[1])
+          out=root/"overlay-output"
+          report=validate_report((out/"rhmath-chinese-overlay.json").read_bytes())
+          assert report["baseLoader"]==digest(root/"base-loader/texlive-extra.js")
+          for name,expected in report["assets"].items():
+              assert digest(out/name)==expected
+          print("PASS: built/cached overlay asset hashes and exact base loader identity")
+          PY
+          cid="$(docker compose ps -q latex)"
+          for name in texlive-rhmath-zh.js texlive-rhmath-zh.data rhmath-chinese-overlay.json; do
+            docker cp "$RUNNER_TEMP/overlay-output/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+          test -z "$(docker compose ps -q texlive)"
       - name: Install browser test environment
         id: install_browser
         run: |
@@ -52,17 +124,23 @@ jobs:
           /tmp/latex-e2e/bin/pip install playwright==1.56.0
           /tmp/latex-e2e/bin/playwright install --with-deps chromium
       - name: Independent three-engine WASM smoke acceptance
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress' }}
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
           /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
+      - name: Focused Lua six-font cold trials (not full acceptance)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'lua-font-stress' && steps.install_browser.outcome == 'success' }}
+        run: |
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
+          /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode chinese-fonts --engine lua --font-repetitions 3 --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Independent Chinese book, Biber and MakeIndex acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode book
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
+        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Independent editor acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode editor
       - name: Full WASM PDF acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode full
       - name: Stop isolated compiler
         if: always()
