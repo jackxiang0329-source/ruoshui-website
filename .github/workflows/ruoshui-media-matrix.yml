@@ -24,6 +24,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Isolate unused third-party Microsoft APT source
+        run: |
+          # Ubuntu provides all required packages. Disable only Microsoft-only
+          # source files on this disposable runner; keep Ubuntu signature checks.
+          for file in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$file" ] || continue
+            if grep -q 'packages.microsoft.com' "$file"; then
+              if grep -E '^[[:space:]]*(deb(-src)?[[:space:]]|URIs:)' "$file" | grep -v 'packages.microsoft.com' | grep -q .; then
+                echo "Mixed APT source, refusing to disable: $file" >&2
+                exit 1
+              fi
+              sudo mv "$file" "$file.rhmath-disabled"
+              echo "Disabled unused Microsoft APT source: $file"
+            fi
+          done
       - run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           node scripts/test-rhmath-media-dimensions.mjs
@@ -42,6 +57,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Isolate unused third-party Microsoft APT source
+        run: |
+          # Ubuntu provides all required packages. Disable only Microsoft-only
+          # source files on this disposable runner; keep Ubuntu signature checks.
+          for file in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$file" ] || continue
+            if grep -q 'packages.microsoft.com' "$file"; then
+              if grep -E '^[[:space:]]*(deb(-src)?[[:space:]]|URIs:)' "$file" | grep -v 'packages.microsoft.com' | grep -q .; then
+                echo "Mixed APT source, refusing to disable: $file" >&2
+                exit 1
+              fi
+              sudo mv "$file" "$file.rhmath-disabled"
+              echo "Disabled unused Microsoft APT source: $file"
+            fi
+          done
       - name: Prepare fixed browser and media runtime
         run: |
           npm install --prefix "$RUNNER_TEMP/rhmath-local-media" --no-save --no-package-lock playwright@1.57.0 @ffmpeg/ffmpeg@0.12.15 @ffmpeg/core@0.12.10
