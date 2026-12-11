@@ -114,7 +114,7 @@ export async function shortLinks(request,env,now=Date.now()){
   }
   if(p==='/api/short-links/resolve'&&request.method==='POST'){
    let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
-   if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
+   if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'ownerId')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
    const slug=x.slug;if(typeof slug!=='string'||!SLUG.test(slug))return fail(400,'短链标识无效');
    const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=? AND owner_id IS ?').bind(slug,owner).first();
    return row?json(200,{ok:true,item:row,active:row.revoked_at===null&&(row.expires_at===null||row.expires_at>now)&&(row.max_visits===null||row.visits<row.max_visits)}):fail(404,'短链接不存在');
@@ -122,7 +122,7 @@ export async function shortLinks(request,env,now=Date.now()){
   if(request.method!=='POST')return fail(405,'请求方法不允许');
   if(!['/api/short-links/create','/api/short-links/revoke'].includes(p))return fail(404,'接口不存在');
   let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
-  if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
+  if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'ownerId')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
   if(p.endsWith('/revoke')){
    if(typeof x.slug!=='string'||!SLUG.test(x.slug))return fail(400,'短链标识无效');
    const row=await db.prepare('UPDATE short_links SET revoked_at=? WHERE slug=? AND owner_id IS ? AND revoked_at IS NULL RETURNING slug').bind(now,x.slug,owner).first();
