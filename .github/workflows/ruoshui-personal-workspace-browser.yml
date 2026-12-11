@@ -38,10 +38,11 @@ jobs:
           node-version: '22'
       - name: Install isolated pinned browser tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0 esbuild@0.27.4
+          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0 esbuild@0.27.4 fflate@0.8.3
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/personal-browser/node_modules/playwright" node_modules/playwright
           ln -s "$RUNNER_TEMP/personal-browser/node_modules/esbuild" node_modules/esbuild
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/fflate" node_modules/fflate
           "$RUNNER_TEMP/personal-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Existing shared model contract regression
         run: node scripts/test-rhmath-shared-model.mjs
