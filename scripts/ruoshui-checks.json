@@ -341,6 +341,16 @@
         "scripts/test-rhmath-mdnice-sync.mjs"
       ],
       [
+        "scripts/test-rhmath-hosted-ai.mjs"
+      ],
+      [
+        "scripts/test-rhmath-hosted-profile.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-hosted-ai-budget.mjs"
+      ],
+      [
         "scripts/test-rhmath-mdnice-core.mjs"
       ],
       [
