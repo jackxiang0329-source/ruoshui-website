@@ -109,6 +109,47 @@ try{
  assert.equal(stored.title,'已在其他标签修改');assert.equal(stored.files.length,1);assert.deepEqual(Object.keys(stored.files[0]).sort(),['bytes','name','sha256']);
  assert.ok(!(JSON.stringify(await readState(page))).includes('原始资料'));
  console.log('统一文件引用真实浏览器：复用项目库、原件摘要、去重、检索、错件识别、版本冲突及无正文存储通过');
+
+ const tasks=['11111111111111111111111111111111','22222222222222222222222222222222'];
+ await page.evaluate(async ({id,tasks})=>{
+  const {openProjects,getProject,commitProject}=await import('/research-project-store.mjs');
+  const db=await openProjects();try{
+   let p=await getProject(db,id);
+   for(let i=0;i<tasks.length;i++)p=await commitProject(db,id,p.revision,{type:'add-task',task:{id:tasks[i],module:'math',title:'测试任务 '+(i+1),inputs:[p.files[0].sha256],dependsOn:i?[tasks[0]]:[]}});
+  }finally{db.close()}
+ },{id:projectId,tasks});
+ await page.locator('#fileRefLoad').click();await waitText(page,'fileRefStatus','本机项目列表已读取');
+ await page.locator('#fileRefProject').selectOption(projectId);await waitText(page,'fileRefSummary','版本 4');
+ await page.locator('#planGoal').fill('完成两项任务');
+ await page.locator('#planPrepare').click();await waitText(page,'planStatus','已生成本机规划请求');
+ const messages=JSON.parse(await page.locator('#planMessages').inputValue());
+ assert.equal(messages.length,2);assert.equal(JSON.parse(messages[1].content).tasks.length,2);
+ await page.locator('#planReply').fill(JSON.stringify({taskIds:[tasks[1]]}));
+ await page.locator('#planValidate').click();await waitText(page,'planStatus','候选计划不符合');
+ assert.equal(await page.locator('#planExport').isDisabled(),true);
+ await page.locator('#planReply').fill(JSON.stringify({taskIds:[tasks[1],tasks[0]]}));
+ await page.locator('#planValidate').click();await waitText(page,'planStatus','未执行任何任务');
+ const planDownload=page.waitForEvent('download');await page.locator('#planExport').click();
+ const planFile=await planDownload;
+ assert.deepEqual(JSON.parse(await readFile(await planFile.path(),'utf8')),{schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks});
+ await page.locator('#planGoal').fill('修改目标');assert.equal(await page.locator('#planExport').isDisabled(),true);
+ // Shared profile writes the exact existing key and never handles credentials or performs requests.
+ await page.locator('#modelEndpoint').fill('https://api.example.com/v1/chat/completions?key=fixture-secret');
+ await page.locator('#modelId').fill('test-model');
+ await page.locator('#modelProfileSave').click();await waitText(page,'modelProfileStatus','操作未完成');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath-model-profile-v1')),null);
+ await page.locator('#modelEndpoint').fill('https://api.example.com/v1/chat/completions');
+ page.once('dialog',d=>d.dismiss());await page.locator('#modelProfileSave').click();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath-model-profile-v1')),null);
+ page.once('dialog',d=>d.accept());await page.locator('#modelProfileSave').click();await waitText(page,'modelProfileStatus','已保存共享配置');
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('rhmath-model-profile-v1'))),{protocol:'openai',endpoint:'https://api.example.com/v1/chat/completions',model:'test-model'});
+ await second.locator('#modelProfileLoad').click();await waitText(second,'modelProfileStatus','已载入共享非密钥配置');
+ assert.equal(await second.locator('#modelId').inputValue(),'test-model');
+ page.once('dialog',d=>d.accept());await page.locator('#modelProfileClear').click();await waitText(page,'modelProfileStatus','已删除共享配置');
+ await waitText(second,'modelProfileStatus','其他标签页已修改共享配置');
+ assert.equal(await second.locator('#modelId').inputValue(),'');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath-model-profile-v1')),null);
+ console.log('统一模型及任务规划：共享非密钥配置、拒绝含密钥地址、确认与清除、依赖排序、候选清单导出及无自动执行通过');
  await page.locator('#categoryFilter').selectOption('科研');
  assert.equal(await page.locator('#workspaceDirectory article').count()>0,true);
  assert.equal(await page.locator('#workspaceDirectory article small').evaluateAll(nodes=>nodes.every(n=>n.textContent==='科研')),true);
