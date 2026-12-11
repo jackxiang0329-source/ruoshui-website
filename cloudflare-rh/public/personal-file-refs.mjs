@@ -18,9 +18,9 @@ export function initPersonalFileRefs(){
   $('planResumeFile').disabled=busy||!project;
   $('planResume').disabled=busy||!project;
  }
- function clearPlan(){proposal=null;resultBundle=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
- function clearSelections(){
-  clearPlan();
+ function clearPlan(keepResult=false){proposal=null;if(!keepResult)resultBundle=null;$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
+ function clearSelections(keepResult=false){
+  clearPlan(keepResult);
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
  }
  function render(){
@@ -38,14 +38,14 @@ export function initPersonalFileRefs(){
   try{await fn()}catch{status('本机操作未完成。请重新加载项目；检查权限、文件大小及项目版本。');project=null;clearSelections();render()}
   finally{busy=false;lock()}
  }
- async function refresh(preferred){
+ async function refresh(preferred,keepResult=false){
   const rows=await listProjects(db),select=$('fileRefProject');
   select.replaceChildren(node('option','请选择项目'));
   select.options[0].value='';
   for(const p of rows){const opt=node('option',p.title+' · v'+p.revision);opt.value=p.id;select.append(opt)}
   select.value=rows.some(p=>p.id===preferred)?preferred:'';
   project=select.value?await getProject(db,select.value):null;
-  loaded=true;clearSelections();render();
+  loaded=true;clearSelections(keepResult);render();
  }
  $('fileRefLoad').addEventListener('click',()=>run(async()=>{
   if(!db)db=await openProjects();
@@ -132,8 +132,8 @@ export function initPersonalFileRefs(){
     commit:(id,revision,command)=>commitProject(db,id,revision,command),
     onProgress:p=>runStatus('正在执行 '+(p.completed+1)+'/'+p.total+' 项：'+p.title)
    });
-   await refresh(snapshot.id);
    resultBundle=result.records.length?result:null;
+   try{await refresh(snapshot.id,true)}catch{project=null;clearSelections(true);render();runStatus('计算已返回 '+result.records.length+'/'+result.planned.length+' 项，但项目刷新失败。'+(resultBundle?'请先下载结果包，再重新加载项目。':'未生成结果包。'));return}
    runStatus('已提交 '+result.records.length+'/'+result.planned.length+' 项。'+(result.failure?'停止：'+result.failure.reason:'所选任务均已返回。')+(resultBundle?' 请明确下载结果包（可能含原始数据）。':' 未生成结果包。'));
   }catch{
    await refresh(snapshot.id);runStatus('执行未完成：请核对原件、格式、项目版本或取消状态；未获得结果包。');
