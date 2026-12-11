@@ -78,6 +78,10 @@ def smoke_matrix(browser):
             expect(page.locator("#compile")).to_be_enabled(timeout=30000)
             if isolated:
                 page.locator("#isolatedCompile").check()
+            # An unused dependency exercises byte-exact project preservation without changing TeX semantics.
+            attachment=b"\xef\xbb\xbfRHMath recovery fixture\r\nSecond line\r\n"
+            page.locator("#extras").set_input_files({"name":"recovery-fixture.txt","mimeType":"text/plain","buffer":attachment})
+            expect(page.locator("#files li").filter(has_text="recovery-fixture.txt")).to_have_count(1)
             for i,engine in enumerate(engines):
                 marker="RHMathProbe"+str(i)+engine
                 source=r"\documentclass{article}\begin{document}"+marker+r"\end{document}"
@@ -97,6 +101,7 @@ def smoke_matrix(browser):
                             button.click()
                         with zipfile.ZipFile(exported.value.path()) as z:
                             assert z.read("main.tex").decode()==source
+                            assert z.read("recovery-fixture.txt")==attachment
                             profiles=[name for name in z.namelist() if name.endswith(".json")]
                             assert len(profiles)==1
                             profile=json.loads(z.read(profiles[0]))
@@ -126,6 +131,12 @@ def smoke_matrix(browser):
                         expect(page.locator("#unifiedBusytex")).not_to_be_checked()
                         expect(page.locator("#source")).to_have_value(source)
                         expect(page.locator("#engine")).to_have_value(engine)
+                        expect(page.locator("#files li").filter(has_text="recovery-fixture.txt")).to_have_count(1)
+                        page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName===\u0027DETAILS\u0027)p.open=true}}")
+                        with page.expect_download(timeout=15000) as preserved:
+                            page.locator("#exportZip").click()
+                        with zipfile.ZipFile(preserved.value.path()) as z:
+                            assert z.read("recovery-fixture.txt")==attachment
                         print("PASS: manual BusyTeX recovery preserves source and engine; disables auto compile and rejects detached action",flush=True)
                         page.locator("#source").fill(source+"\n% edited after failed compile")
                         expect(button).to_have_count(0)
