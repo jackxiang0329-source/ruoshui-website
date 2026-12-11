@@ -13,6 +13,9 @@ from treemap import rectangles
 from safety_review import review
 from isolation_plan import preview
 from task_config import export_task
+from snapshot_dashboard import overview,search
+from risk_catalog import LABELS
+from history_backup import backup
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
@@ -57,6 +60,10 @@ class App:
         self.review_rows={}
         self.review_root=None
         self.detailed=tk.BooleanVar(value=False)
+        self.search_keyword=tk.StringVar()
+        self.search_risk=tk.StringVar(value="全部")
+        self.search_min=tk.StringVar(value="0")
+        self.search_page=None
         frame=ttk.Frame(window,padding=16)
         frame.pack(fill="both",expand=True)
         ttk.Label(frame,text="弱水 · 磁盘时光机",font=("Segoe UI",20,"bold")).pack(anchor="w")
@@ -97,6 +104,24 @@ class App:
         for title,callback in (("导出定时任务",self.export_schedule),("批量隔离预览",self.batch_review)):
             b=ttk.Button(advanced,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
+            self.buttons.append(b)
+        filters=ttk.Frame(frame)
+        filters.pack(fill="x",pady=(0,8))
+        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history)):
+            b=ttk.Button(filters,text=title,command=callback)
+            b.pack(side="left",padx=(0,8))
+            self.buttons.append(b)
+        ttk.Label(filters,text="路径").pack(side="left")
+        self.keyword_entry=ttk.Entry(filters,textvariable=self.search_keyword,width=15)
+        self.keyword_entry.pack(side="left",padx=3)
+        self.risk_box=ttk.Combobox(filters,textvariable=self.search_risk,values=["全部",*LABELS.values()],width=20,state="readonly")
+        self.risk_box.pack(side="left",padx=3)
+        ttk.Label(filters,text="≥ MiB").pack(side="left")
+        self.min_entry=ttk.Entry(filters,textvariable=self.search_min,width=5)
+        self.min_entry.pack(side="left",padx=3)
+        for title,callback in (("搜索",self.start_search),("上一页",lambda:self.page_search(-1)),("下一页",lambda:self.page_search(1))):
+            b=ttk.Button(filters,text=title,command=callback)
+            b.pack(side="left",padx=2)
             self.buttons.append(b)
         self.detail_toggle=ttk.Checkbutton(frame,text="深度扫描（存储量及硬链接，较慢）",variable=self.detailed)
         self.detail_toggle.pack(anchor="w",pady=(0,8))
@@ -156,6 +181,12 @@ class App:
             elif mode=="scheduled-report":
                 p=self.db_path.parent/"last-scheduled-run.json"
                 result=json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"status":"no_report"}
+            elif mode=="overview":
+                result=overview(db,root)
+            elif mode=="search":
+                result=search(db,root,**folder)
+            elif mode=="backup":
+                result=backup(self.db_path.resolve(),folder)
             elif mode=="review":
                 result=review(db,root,folder)
             elif mode=="batch-review":
@@ -199,6 +230,11 @@ class App:
         self.window.after(100,self.drain)
 
     def render(self,mode,root,result):
+        if mode!="search":
+            self.search_page=None
+        if mode=="backup":
+            self.message.set("历史库备份完成："+result["destination"]+"；"+format_bytes(result["bytes"]))
+            return
         if mode=="batch-review":
             self.show_batch_result(result)
             self.message.set("批量只读复核完成，未移动或删除文件。")
@@ -232,6 +268,25 @@ class App:
         self.view_root=None
         self.details.set("选择一行查看风险解释。")
         status=STATUS.get(result.get("status"),result.get("status","完成"))
+        if mode=="overview":
+            self.message.set(status+"。 快照逻辑大小："+format_bytes(result.get("logical_bytes"))+"；卷总量："+format_bytes(result.get("total_bytes"))+"；卷剩余："+format_bytes(result.get("free_bytes")))
+            for r in result["risk_groups"]:
+                self.table.insert("","end",values=(r["label"],format_bytes(r["logical_bytes"]),str(r["files"])+" 个文件",r["risk"]))
+            self.details.set(result.get("note",""))
+            return
+        if mode=="search":
+            if self.search_page is not None and "snapshot" in result:
+                self.search_page["snapshot"]=result["snapshot"]
+                self.search_page["matches"]=result["matches"]
+            self.message.set(status+f"。匹配 {result['matches']} 项；显示 {result.get('offset',0)+1 if result['files'] else 0}–{result.get('offset',0)+len(result['files'])} 项。")
+            self.review_root=root
+            for r in result["files"]:
+                detail=explain(os.path.join(root,r["path"]),r["risk"])
+                key=self.table.insert("","end",values=(r["path"],format_bytes(r["logical_bytes"]),detail["app"],detail["label"]))
+                self.review_rows[key]=r["path"]
+                self.row_details[key]=detail["advice"]
+            self.details.set(result.get("note",""))
+            return
         if mode=="directory":
             self.view_root=root
             self.view_folder=result.get("folder",".")
@@ -291,6 +346,37 @@ class App:
             self.row_details[key]=detail["advice"]
             if mode!="compare" or r.get("after") is not None:
                 self.review_rows[key]=r["path"]
+
+    def backup_history(self):
+        if self.busy:
+            return
+        target=filedialog.asksaveasfilename(parent=self.window,title="新建历史库备份（不覆盖）",defaultextension=".sqlite3")
+        if target:
+            self.run("backup",target)
+
+    def start_search(self):
+        if self.busy:
+            return
+        try:
+            min_bytes=int(self.search_min.get())*1024**2
+            if min_bytes<0:
+                raise ValueError
+        except ValueError:
+            self.message.set("最小容量请输入非负整数 MiB。")
+            return
+        risk=next((k for k,v in LABELS.items() if v==self.search_risk.get()),"")
+        self.search_page=dict(root=self.root.get().strip(),keyword=self.search_keyword.get(),risk=risk,min_bytes=min_bytes,offset=0,snapshot=None,matches=0)
+        self.page_search(0)
+
+    def page_search(self,step):
+        p=self.search_page
+        if self.busy or not p or p["root"]!=self.root.get().strip():
+            return
+        off=max(0,p["offset"]+step*100)
+        if step>0 and off>=p["matches"]:
+            return
+        p["offset"]=off
+        self.run("search",{k:p[k] for k in ("keyword","risk","min_bytes","offset","snapshot")})
 
     def export_schedule(self):
         if self.busy:
