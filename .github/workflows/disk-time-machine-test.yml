@@ -91,3 +91,26 @@ jobs:
             tools/disk-time-machine/dist/version.json
           if-no-files-found: error
           retention-days: 14
+
+  stress-history:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stress one million records per snapshot
+        run: |
+          set -o pipefail
+          python stress_history.py --records 1000000 | tee stress-history.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-million-records
+          path: tools/disk-time-machine/stress-history.json
+          if-no-files-found: error
+          retention-days: 14
