@@ -85,16 +85,20 @@ def trial(browser, engine, viewport, label, cancel_first=False):
             expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0,timeout=15000)
             expect(page.locator("#source")).to_have_value(source)
             expect(page.locator("#engine")).to_have_value(engine)
+            # Wait beyond the idle scheduler interval; do not accept a late PDF.
+            page.wait_for_timeout(4500)
+            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
             page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
             with page.expect_download() as cancelled_export:
                 page.locator("#exportZip").click()
             with zipfile.ZipFile(cancelled_export.value.path()) as archive:
                 assert archive.read("main.tex").decode("utf-8")==source
                 assert archive.read("child.tex")==child
-            # Wait beyond the idle scheduler interval; do not accept a late PDF.
-            page.wait_for_timeout(4500)
-            expect(page.locator("#status")).to_contain_text("编译已取消")
+            expect(page.locator("#status")).to_contain_text("已请求下载工程 ZIP")
             expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator("#autoCompile")).not_to_be_checked()
             expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
             finished.clear()
             print("PASS: actual WASM request cancelled; original ZIP preserved; no late PDF or bridge",flush=True)
