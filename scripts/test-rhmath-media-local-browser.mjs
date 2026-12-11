@@ -115,8 +115,15 @@ try{
   if(op==='compress')await page.locator('#quality').selectOption('small');
   const invalid=await page.locator('#localForm').evaluate(form=>Array.from(form.elements).filter(el=>el.willValidate&&!el.validity.valid).map(el=>({id:el.id,error:el.validationMessage})));
   assert.deepEqual(invalid,[],op+' invalid fixture controls');
-  const started=Date.now();console.log('WASM START:',op);await page.locator('#run').click();
-  await terminal(op,started);
+  const started=Date.now();console.log('WASM START:',op);
+  // 使用独立的 Node 心跳，区分页面协议卡死与正常转换等待。
+  let pending=false;
+  const heartbeat=setInterval(()=>{
+   if(pending){console.error('WASM HEARTBEAT: browser status pending',op,Date.now()-started);return}
+   pending=true;
+   page.evaluate(()=>({status:document.getElementById('status').textContent,busy:document.getElementById('localForm').getAttribute('aria-busy'),saveHidden:document.getElementById('save').hidden})).then(state=>console.log('WASM HEARTBEAT:',op,Date.now()-started,JSON.stringify(state)),error=>console.error('WASM HEARTBEAT ERROR:',op,String(error).slice(0,200))).finally(()=>{pending=false});
+  },15000);heartbeat.unref();
+  try{await page.locator('#run').click();console.log('WASM CLICK RETURNED:',op,Date.now()-started);await terminal(op,started)}finally{clearInterval(heartbeat)}
   const event=page.waitForEvent('download');await page.locator('#save').click();const download=await event;
   const path=join(tmp,download.suggestedFilename());await download.saveAs(path);
   const data=await readFile(path);console.log('WASM DOWNLOAD:',op,data.length,'bytes');return {path,data};
