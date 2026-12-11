@@ -82,6 +82,8 @@ jobs:
           "$hash  RuoshuiDiskTimeMachine.exe" | Set-Content -Encoding ascii ".\dist\SHA256SUMS.txt"
       - name: Generate version manifest
         run: python build_manifest.py dist/RuoshuiDiskTimeMachine.exe ${{ github.sha }} dist/version.json
+      - name: Verify preview binary against manifest
+        run: python verify_release.py dist/RuoshuiDiskTimeMachine.exe dist/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: ruoshui-disk-time-machine-windows-preview
