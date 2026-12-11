@@ -1,7 +1,7 @@
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
-import hashlib, json, os, pathlib, subprocess, tempfile, threading
+import hashlib, json, os, pathlib, re, subprocess, tempfile, threading
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -98,23 +98,54 @@ try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
-        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
+        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-local-absolute","xe-primitive-ttf-local-absolute")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
-            wasm_responses=[]
-            wasm_overflow=[False]
-            def capture_wasm(response):
-                if response.url==TARGET:
-                    if len(wasm_responses)<4:
-                        wasm_responses.append(response)
-                    else:
-                        wasm_overflow[0]=True
-            context.on('response',capture_wasm)
-            def browser_identity():
+            # Controlled CI transport, not passive observation: verify the exact
+            # response body before delivering those same decoded bytes to Chromium.
+            # Avoid Network.getResponseBody and its inspector-cache size limits.
+            wasm_records=[]
+            wasm_errors=[]
+            wasm_count=[0]
+            def capture_wasm(route):
+                wasm_count[0]+=1
                 try:
-                    return verify_browser_wasm(wasm_responses,runtime_identity['upstreamWasmSha256'],wasm_overflow[0])
+                    if wasm_count[0]>4 or route.request.method!="GET" or route.request.redirected_from is not None:
+                        raise ValueError("Unexpected WASM request")
+                    request_headers={**route.request.headers,"accept-encoding":"identity"}
+                    response=route.fetch(headers=request_headers,max_redirects=0,timeout=60000)
+                    headers=response.headers
+                    if response.url!=TARGET or response.status!=200 or "content-range" in headers:
+                        raise ValueError("Unexpected WASM response")
+                    length=headers.get("content-length")
+                    if length is not None and (not length.isascii() or not length.isdecimal() or len(length)>9 or not 8<=int(length)<=128*1024*1024):
+                        raise ValueError("Invalid WASM content length")
+                    encoding=headers.get("content-encoding","identity").strip().lower()
+                    if encoding not in ("identity","gzip","br","deflate","zstd"):
+                        raise ValueError("Unexpected WASM encoding")
+                    body=response.body()
+                    if not 8<=len(body)<=128*1024*1024 or body[:8]!=bytes.fromhex("0061736d01000000"):
+                        raise ValueError(f"Invalid WASM body: decodedBytes={len(body)}, headerBytes={length}, encoding={encoding}, prefix={body[:8].hex()}")
+                    if encoding=="identity" and length is not None and len(body)!=int(length):
+                        raise ValueError("WASM content length mismatch")
+                    actual=hashlib.sha256(body).hexdigest()
+                    if actual!=runtime_identity["upstreamWasmSha256"]:
+                        raise ValueError("WASM digest mismatch")
+                    # APIResponse.body() is decoded. Do not forward stale encoding,
+                    # transfer framing or compressed length to the browser.
+                    forwarded={k:v for k,v in headers.items() if k.lower() not in ("content-encoding","content-length","transfer-encoding","connection")}
+                    forwarded["content-length"]=str(len(body))
+                    route.fulfill(status=200,headers=forwarded,body=body)
+                    wasm_records.append({"bytes":len(body),"sha256":actual,"encoding":encoding})
                 except Exception as error:
-                    return {'status':'failed','reason':str(error)[:300],'observedResponses':len(wasm_responses),'overflow':wasm_overflow[0]}
+                    wasm_errors.append(str(error)[:300])
+                    route.abort()
+            context.route(TARGET,capture_wasm)
+            def browser_identity():
+                count=wasm_count[0]
+                if wasm_errors or not 1<=count<=4 or len(wasm_records)!=count:
+                    return {"status":"failed","reason":"; ".join(wasm_errors) or "Missing, incomplete or excessive intercepted WASM requests","observedResponses":count,"overflow":count>4}
+                return {"status":"verified","responses":list(wasm_records),"scope":"CI-intercepted response bytes verified before browser fulfillment; not passive network observation or compiled instance attestation"}
             page=context.new_page()
             events=[]
             def capture(kind,value):
@@ -130,8 +161,21 @@ try:
                 # bounded race and always destroy the context on timeout.
                 font_fixture=None
                 native_control=None
-                if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local"):
-                    is_ttf=fixture.endswith("ttf-local")
+                # MD5 here is a fixed-fixture readback diagnostic, not a security
+                # digest; SHA256 remains the transport/integrity gate.
+                def font_readback(log, expected_size, expected_md5):
+                    result = {}
+                    for key, expected in (("file-size",str(expected_size)),("file-md5",expected_md5)):
+                        observed = re.findall(r"(?m)^RHMATH-PROBE:"+key+r"=([^\r\n]*)$",log)
+                        values = sorted(set(value.strip().lower() for value in observed))
+                        state = ("missing" if not values else "ambiguous" if len(values)!=1 else
+                                 "unsupported" if values[0]=="unsupported" else
+                                 "match" if values[0]==expected else "mismatch")
+                        result[key]={"status":state,"observed":values,"expected":expected}
+                    return result
+                if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-local-absolute","xe-primitive-ttf-local-absolute"):
+                    absolute=fixture.endswith("-absolute")
+                    is_ttf="ttf-local" in fixture
                     name="rhmath-probe-native.ttf" if is_ttf else "rhmath-probe-native.otf"
                     marker="RHMathPrimitiveTTF" if is_ttf else "RHMathPrimitiveOTF"
                     font_path="/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf" if is_ttf else subprocess.check_output(["kpsewhich","lmroman10-regular.otf"],text=True,timeout=15).strip()
@@ -139,11 +183,17 @@ try:
                     raw=pathlib.Path(font_path).read_bytes()
                     assert 12<=len(raw)<=2*1024*1024 and raw[:4]==(b"\x00\x01\x00\x00" if is_ttf else b"OTTO")
                     digest=hashlib.sha256(raw).hexdigest()
+                    fixture_md5=hashlib.md5(raw,usedforsecurity=False).hexdigest()
                     source=page.evaluate("id=>window.rhmathDirectSdkLocalSource(id)",fixture)
                     with tempfile.TemporaryDirectory() as tmp:
                         work=pathlib.Path(tmp)
                         (work/name).write_bytes(raw)
-                        (work/"main.tex").write_text(source,encoding="utf-8")
+                        native_source=source
+                        if absolute:
+                            # Same bytes and path mode, different host root. Do not create /font on the runner.
+                            native_source=source.replace("/"+name,(work/name).as_posix())
+                            assert native_source!=source
+                        (work/"main.tex").write_text(native_source,encoding="utf-8")
                         subprocess.run(["xelatex","-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],cwd=work,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
                         native_pdf=(work/"main.pdf").read_bytes()
                         assert native_pdf.startswith(b"%PDF-") and native_pdf.rstrip().endswith(b"%%EOF")
@@ -152,6 +202,8 @@ try:
                         native_log=(work/"main.log").read_text(encoding="utf-8",errors="replace")
                         assert all("RHMATH-PROBE:"+stage in native_log for stage in ("before-font","after-font","after-shipout"))
                         assert hashlib.sha256((work/name).read_bytes()).hexdigest()==digest
+                        native_readback=font_readback(native_log,len(raw),fixture_md5)
+                        assert all(row["status"]=="match" for row in native_readback.values()), native_readback
                     font_fixture={"bytes":list(raw),"sha256":digest}
                     native_control={"fontFormat":"TTF" if is_ttf else "OTF","fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
@@ -160,6 +212,12 @@ try:
                 r["browserWasmIdentity"]=browser_identity()
                 if native_control:
                     r["nativeControl"]=native_control
+                    r["nativeControl"]["texReadback"]=native_readback
+                    r["nativeControl"]["pathMode"]="absolute-native-temp-root" if absolute else "relative-identical-source"
+                    r["browserFontPath"]="/"+name if absolute else "./"+name
+                    r["browserFileVisibility"]={stage:bool(re.search(r"(?m)^RHMATH-PROBE:"+stage+r"\s*$",r.get("log",""))) for stage in ("before-file-open","file-open-missing","file-open-visible","after-file-open")}
+                    r["browserTexReadback"]=font_readback(r.get("log",""),native_control["fontBytes"],fixture_md5)
+                    r["texReadbackScope"]="Fixed local font read by ordinary XeTeX file primitives before native font load; not font-library byte or SHA256 attestation."
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"
                 if fixture.startswith("xe-primitive-"):
                     stages=("before-font","after-font","after-shipout")
@@ -199,5 +257,12 @@ path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-s
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback not verified; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
-assert all(r.get("browserWasmIdentity",{}).get("status")=="verified" for r in out if r["id"] in required), "Browser WASM response identity not verified; see report"
+assert all(r.get("browserWasmIdentity",{}).get("status")=="verified" for r in out), "Browser WASM response identity not verified for every required and diagnostic fixture; see report"
+# Require the positive controls separately: otherwise a failed diagnostic may be
+# caused by the test environment rather than the native-font path under study.
+for control_id in ("pdf-default","xe-primitive-tfm"):
+    control=next(r for r in out if r["id"]==control_id)
+    assert control.get("success") and control.get("textVerified") and (control.get("finalState") or {}).get("phase")=="done", f"Positive control failed: {control_id}"
+    if control_id=="xe-primitive-tfm":
+        assert control.get("primitiveMilestones")==["before-font","after-font","after-shipout"], "TFM positive control milestones incomplete"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
