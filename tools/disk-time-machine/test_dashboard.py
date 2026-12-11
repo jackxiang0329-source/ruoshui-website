@@ -1,0 +1,53 @@
+import tempfile
+import unittest
+from pathlib import Path
+from disk_time_machine import open_db,scan
+from snapshot_dashboard import overview,search
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        base=Path(self.tmp.name)
+        self.root=base/"data"
+        self.root.mkdir()
+        self.dbpath=base/"history.sqlite3"
+        self.db=open_db(self.dbpath)
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def test_no_snapshot(self):
+        self.assertEqual(overview(self.db,self.root)["status"],"no_snapshot")
+        self.assertEqual(search(self.db,self.root)["matches"],0)
+
+    def test_overview_and_filters(self):
+        (self.root/"论文.tex").write_bytes(b"1234")
+        (self.root/"A%_资料.bin").write_bytes(b"abc")
+        (self.root/"Axx资料.bin").write_bytes(b"x")
+        scan(self.db,self.root,self.dbpath)
+        s=overview(self.db,self.root)
+        self.assertEqual((s["files"],s["logical_bytes"]),(3,8))
+        self.assertEqual(sum(r["logical_bytes"] for r in s["risk_groups"]),8)
+        self.assertEqual(search(self.db,self.root,"a%_资料")["matches"],1)
+        self.assertEqual(search(self.db,self.root,min_bytes=4)["matches"],1)
+        self.assertEqual(search(self.db,self.root,risk="protected")["matches"],1)
+        with self.assertRaises(ValueError):
+            search(self.db,self.root,risk="invalid")
+
+    def test_paging_stays_on_snapshot(self):
+        for i in range(105):
+            (self.root/f"file{i:03}.bin").write_bytes(b"x")
+        s=scan(self.db,self.root,self.dbpath)
+        a=search(self.db,self.root,limit=100)
+        (self.root/"extra.bin").write_bytes(b"zz")
+        scan(self.db,self.root,self.dbpath)
+        b=search(self.db,self.root,limit=100,offset=100,snapshot=s["snapshot"])
+        self.assertEqual(a["matches"],105)
+        self.assertEqual(b["matches"],105)
+        self.assertEqual(len(b["files"]),5)
+        self.assertFalse({r["path"] for r in a["files"]}&{r["path"] for r in b["files"]})
+        self.assertEqual(search(self.db,self.root)["matches"],106)
+
+if __name__=="__main__":
+    unittest.main()
