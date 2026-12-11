@@ -16,7 +16,7 @@ from task_config import export_task
 from snapshot_dashboard import overview,search
 from risk_catalog import LABELS
 from history_backup import backup
-from history_maintenance import inspect_history
+from history_maintenance import inspect_history,compact_copy
 from mft_index import probe
 from journal_tracker import poll
 from daily_scan import daily
@@ -25,7 +25,7 @@ import json
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
         "insufficient_history":"历史快照不足","incomplete_scan":"扫描存在遗漏",
-        "coverage_changed":"扫描覆盖变化","volume_changed":"磁盘身份或容量变化"}
+        "coverage_changed":"扫描覆盖变化","coverage_unknown":"旧快照覆盖范围未验证","volume_changed":"磁盘身份或容量变化"}
 
 def format_bytes(n):
     if n is None:
@@ -108,7 +108,7 @@ class App:
             self.buttons.append(b)
         filters=ttk.Frame(frame)
         filters.pack(fill="x",pady=(0,8))
-        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history),("历史库诊断",lambda:self.run("diagnostics"))):
+        for title,callback in (("磁盘概览",lambda:self.run("overview")),("备份历史库",self.backup_history),("历史库诊断",lambda:self.run("diagnostics")),("压缩备份",self.compact_history)):
             b=ttk.Button(filters,text=title,command=callback)
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
@@ -188,6 +188,8 @@ class App:
                 result=search(db,root,**folder)
             elif mode=="backup":
                 result=backup(self.db_path.resolve(),folder)
+            elif mode=="compact":
+                result=compact_copy(self.db_path.resolve(),folder)
             elif mode=="diagnostics":
                 result=inspect_history(self.db_path.resolve())
             elif mode=="review":
@@ -239,7 +241,7 @@ class App:
             self.message.set("历史库诊断："+result["status"]+"；数据库 "+format_bytes(result["database_bytes"])+"；可重用页 "+format_bytes(result["unused_page_bytes"]))
             self.details.set(f"快照 {result['snapshots']} 个，文件记录 {result['records']} 条。"+result["note"])
             return
-        if mode=="backup":
+        if mode in ("backup","compact"):
             self.message.set("历史库备份完成："+result["destination"]+"；"+format_bytes(result["bytes"]))
             return
         if mode=="batch-review":
@@ -353,6 +355,13 @@ class App:
             self.row_details[key]=detail["advice"]
             if mode!="compare" or r.get("after") is not None:
                 self.review_rows[key]=r["path"]
+
+    def compact_history(self):
+        if self.busy:
+            return
+        target=filedialog.asksaveasfilename(parent=self.window,title="新建压缩副本（保留原库）",defaultextension=".sqlite3")
+        if target:
+            self.run("compact",target)
 
     def backup_history(self):
         if self.busy:
