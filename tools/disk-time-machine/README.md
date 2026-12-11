@@ -31,5 +31,12 @@ py -3 -m unittest -v
 - 自动测试工作流包含 Windows/Linux 与 Python 3.10/3.13；单元测试使用临时文件与合成日志缓冲区，并不证明真实 NTFS 读取已通过。
 - 接口参考：[USN 日志查询](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_query_usn_journal)、[日志缓冲区解析](https://learn.microsoft.com/en-us/windows/win32/fileio/walking-a-buffer-of-change-journal-records)、[日志标识](https://learn.microsoft.com/en-us/windows/win32/fileio/using-the-change-journal-identifier)。
 
+
+## v0.3：中文桌面原型、风险目录库与日志检查点
+- Windows 安装含 Tkinter 的 Python 3.10+ 后，在本目录运行 `py -3 desktop.py`。选择磁盘或目录、建立快照，再查看近期修改或历史净增长；支持六个周期、文件明细与风险解释。扫描线程不阻塞界面；没有清理按钮，不需要联网。
+- `py -3 journal_tracker.py C:` 首次只记录当前日志游标；之后执行相同命令，读取有限批次并在同一 SQLite 事务中保存事件计数和新游标。不会保存 USN 记录中的文件名；普通扫描历史仍保存文件路径。日志失效、卷变化、未知记录或非法游标均不前移，且不自动重置。尚未配置定时轮询或恢复检查点界面。
+- 风险目录库识别 19 种目录模式，覆盖浏览器用户资料、微信 QQ、Docker、npm/pip、Gradle、本地模型、Steam、同步盘、个人资料等。规则只提供建议，命中保护规则优先；不保证识别所有软件版本。新快照应用新规则，旧快照保留当时分类，桌面展示重新解释当前路径。
+- 此版本没有 MFT 枚举、完整 USN 路径映射、物理分配大小统计、EXE 安装包，也未接入百宝箱网页。桌面界面需 Windows 人工验收；合成 USN 单元测试不能代替底层真机验证。
+
 ## 后续工作
 Windows 实机与大型目录性能测试，MFT/USN 监控、快照保留策略、磁盘分配大小、中文 GUI、白名单、官方维护工具清理入口、恢复机制。当前仅为独立本地命令行原型，不声称已集成网站或打包 EXE。
