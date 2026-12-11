@@ -1,3 +1,4 @@
+import {verifyShortChallenge,challengeFailure} from './short-links-turnstile.mjs';
 // Independent moderation privilege; no account or legacy-admin credential grants it.
 const SLUG=/^[A-Za-z0-9_-]{3,40}$/;
 const REASONS=new Set(['phishing','malware','spam','other']);
@@ -36,7 +37,9 @@ export async function moderation(request,env,now,{json,fail,body}){
   if(request.headers.has('Authorization'))return fail(400,'举报无需管理员凭据');
   const gate=await reportLimit(request,env);if(gate!==200)return fail(gate,gate===429?'举报过于频繁':'举报限流不可用');
   let x;try{x=await body(request)}catch{return fail(400,'举报格式错误')}
-  if(typeof x.slug!=='string'||!SLUG.test(x.slug)||!REASONS.has(x.reason)||Object.keys(x).some(k=>!['slug','reason'].includes(k)))return fail(400,'举报后缀或类别无效');
+  if(typeof x.slug!=='string'||!SLUG.test(x.slug)||!REASONS.has(x.reason)||Object.keys(x).some(k=>!['slug','reason','challengeToken'].includes(k)))return fail(400,'举报后缀或类别无效');
+  const challenge=await verifyShortChallenge(request,env,x.challengeToken,'short_report');
+  if(challenge!==200)return challengeFailure(challenge,fail);
   // No account ID, IP, or arbitrary user text persisted; identical response for missing slug.
   await db.prepare("INSERT INTO short_link_reports(slug,day,reason) SELECT slug,?,? FROM short_links WHERE slug=? ON CONFLICT(slug,day,reason) DO UPDATE SET count=min(count+1,1000),reviewed_at=NULL WHERE count<1000").bind(Math.floor(now/86400000),x.reason,x.slug).run();
   return json(202,{ok:true});
