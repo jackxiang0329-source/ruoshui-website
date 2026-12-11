@@ -56,7 +56,7 @@ origin = "http://127.0.0.1:" + str(server.server_port)
 def assert_landing(page):
     expect(page).to_have_url(origin + route)
     expect(page.get_by_role("heading", name="磁盘时光机", exact=True)).to_be_visible()
-    expect(page.locator("a.primary")).to_have_attribute("href", "https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48786701295/artifacts/16523162346")
+    expect(page.locator("a.primary")).to_have_attribute("href", "https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909/artifacts/16525095519")
     expect(page.locator("body")).to_contain_text("未签名")
     expect(page.locator("body")).to_contain_text("不自动删除")
     assert page.locator("script, iframe, form, input[type=file]").count() == 0
@@ -108,7 +108,11 @@ def run_case(browser, label, width, height, javascript=True):
         assert response.headers["referrer-policy"] == "no-referrer"
         assert_landing(page)
         page.locator("details summary").click()
-        expect(page.locator("details code")).to_be_visible()
+        expect(page.locator("details code")).to_have_count(2)
+        expect(page.locator("details code").nth(0)).to_have_text("72d6ab769dbd558063a1b990bde2e0e7c1e142f45c16b6ca933fa81502f99b88")
+        expect(page.locator("details code").nth(1)).to_have_text("0182d39a92fb2f51a58ff214987b5d9c2707631ef4b190e11c9dbbf48afc0f57")
+        expect(page.locator("details code").nth(0)).to_be_visible()
+        expect(page.locator("details code").nth(1)).to_be_visible()
         fit(page)
         page.screenshot(path=str(args.output/(label+"-download.png")),full_page=True)
         page.get_by_role("link", name="首次使用与验收").click()

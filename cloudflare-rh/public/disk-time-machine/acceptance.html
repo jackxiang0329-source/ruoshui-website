@@ -12,7 +12,8 @@
 <p class="lead">从一个小目录开始，确认数据与权限，再扫描整盘。</p>
 <p>当前为未签名候选版本。不要关闭安全软件或绕过系统警告。所有清理分类都是人工复核提示，不是删除许可。</p></section>
 <section class="notes"><h2>1. 核对下载来源</h2>
-<p>从项目已通过测试的 GitHub 构建下载 ZIP，解压后在 PowerShell 中进入解压目录，核对下列命令的结果是否与 SHA256SUMS.txt、version.json 一致。文件与清单一致不代表来源或签名可信。</p>
+<p>从已通过测试的 GitHub 构建下载外层 ZIP，先提取内层预览 ZIP。对照下载页的固定 ZIP 摘要，核验通过后再解压内层文件，在 PowerShell 中进入解压目录核对 EXE 摘要与 SHA256SUMS.txt、version.json。外层 GitHub ZIP 与内层预览 ZIP 的摘要不同。文件与清单一致不代表来源或签名可信。</p>
+<pre><code>Get-FileHash .\RuoshuiDiskTimeMachine-1.0.0-rc.13-windows.zip -Algorithm SHA256</code></pre>
 <pre><code>Get-FileHash .\RuoshuiDiskTimeMachine.exe -Algorithm SHA256</code></pre></section>
 <section class="notes"><h2>2. 建立第一份真实快照</h2><p>以普通用户运行程序，先选择独立的小型测试目录，观察文件数量、逻辑大小和跳过项。打开文件检索、目录分析、风险分类与矩形图，核对中文路径和容量。再根据需要选择整盘。遇到权限不足时不要为扫描而盲目提权。</p></section>
 <section class="notes"><h2>3. 理解历史分析</h2><p>六档周期需要真实历史快照。首次使用只能建立基线，修改时间筛选不能还原过去的文件大小。卷容量与路径级逻辑长度是不同指标；硬链接、稀疏文件及同步文件可能造成差异。</p></section>
