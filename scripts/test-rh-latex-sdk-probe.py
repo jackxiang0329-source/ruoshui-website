@@ -124,7 +124,7 @@ try:
                     if encoding not in ("identity","gzip","br","deflate","zstd"):
                         raise ValueError("Unexpected WASM encoding")
                     body=response.body()
-                    if not 8<=len(body)<=128*1024*1024 or body[:8]!=b"\\x00asm\\x01\\x00\\x00\\x00":
+                    if not 8<=len(body)<=128*1024*1024 or body[:8]!=bytes.fromhex("0061736d01000000"):
                         raise ValueError(f"Invalid WASM body: decodedBytes={len(body)}, headerBytes={length}, encoding={encoding}, prefix={body[:8].hex()}")
                     if encoding=="identity" and length is not None and len(body)!=int(length):
                         raise ValueError("WASM content length mismatch")
