@@ -47,6 +47,26 @@ class DiskTests(unittest.TestCase):
         scan(self.db,self.root,self.path)
         self.assertEqual(compare(self.db,self.root,7)["status"],"incomplete_scan")
 
+    def test_volume_delta_on_incomplete_scan(self):
+        first=scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE snapshots SET finished=finished-7*86400,errors=1 WHERE id=?",(first["snapshot"],))
+        second=scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE volume_samples SET device='test',total=1000,free=800 WHERE snapshot=?",(first["snapshot"],))
+            self.db.execute("UPDATE volume_samples SET device='test',total=1000,free=700 WHERE snapshot=?",(second["snapshot"],))
+        report=compare(self.db,self.root,7)
+        self.assertEqual(report["status"],"incomplete_scan")
+        self.assertEqual(report["volume_used_delta_bytes"],100)
+        self.assertNotIn("removed_bytes",report)
+
+    def test_coverage_change(self):
+        first=scan(self.db,self.root,self.path)
+        with self.db:
+            self.db.execute("UPDATE snapshots SET finished=finished-7*86400,skipped=999 WHERE id=?",(first["snapshot"],))
+        scan(self.db,self.root,self.path)
+        self.assertEqual(compare(self.db,self.root,7)["status"],"coverage_changed")
+
     def test_recent(self):
         (self.root/"notes.tex").write_text("abc",encoding="utf-8")
         scan(self.db,self.root,self.path)
