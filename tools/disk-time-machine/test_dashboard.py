@@ -68,13 +68,42 @@ class ManifestTests(unittest.TestCase):
             p=Path(tmp)/"sample.exe"
             p.write_bytes(b"test artifact")
             m=manifest(p,"a"*40)
-            self.assertEqual(m["version"],"1.0.0-rc.1")
+            self.assertEqual(m["version"],"1.0.0-rc.2")
             self.assertEqual(m["sha256"],hashlib.sha256(b"test artifact").hexdigest())
             self.assertEqual(m["size_bytes"],13)
             self.assertFalse(m["signed"])
             self.assertEqual(m["channel"],"preview")
             with self.assertRaises(ValueError):
                 manifest(p,"invalid")
+
+class MaintenanceTests(unittest.TestCase):
+    def test_compact_copy_keeps_source(self):
+        from history_maintenance import compact_copy,inspect_history
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            source=base/"history.sqlite3"
+            target=base/"compact.sqlite3"
+            root=base/"data"
+            root.mkdir()
+            (root/"one").write_bytes(b"abc")
+            db=open_db(source)
+            try:
+                scan(db,root,source)
+                before=source.read_bytes()
+                result=compact_copy(source,target)
+                self.assertEqual(result["status"],"ok")
+                self.assertEqual(source.read_bytes(),before)
+                self.assertEqual(inspect_history(target)["records"],1)
+                with self.assertRaises(FileExistsError):
+                    compact_copy(source,target)
+            finally:
+                db.close()
+
+    def test_synthetic_stress_fixture(self):
+        from stress_history import stress
+        result=stress(100)
+        self.assertEqual(result["total_rows"],200)
+        self.assertGreater(result["database_bytes"],0)
 
 if __name__=="__main__":
     unittest.main()
