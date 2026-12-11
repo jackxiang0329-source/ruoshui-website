@@ -2,3 +2,5 @@ button,select{font:inherit;color:var(--text);background:var(--panel);border:1px 
 #fileRefSearch,#fileRefProject,#fileRefInput,#fileRefOriginals{display:block;width:100%;max-width:100%;min-width:0;margin:6px 0 10px;font:inherit}#fileRefSearch{border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--panel);color:var(--text)}#fileRefList code,.file-ref-audit{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}#fileRefList{margin-bottom:12px}.file-ref-audit{font-size:14px}#fileRefStatus{min-height:1.5em}
 
 #modelProtocol,#modelEndpoint,#modelId{display:block;width:100%;min-width:0;max-width:100%;margin:6px 0 10px;font:inherit}#modelEndpoint,#modelId{border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--panel);color:var(--text)}
+
+#planGoal,#planMessages,#planReply{display:block;width:100%;max-width:100%;min-width:0;margin:6px 0 10px;padding:10px;font:inherit;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);resize:vertical}
