@@ -202,7 +202,11 @@ py -3 -m unittest -v
 
 ## RC13 发布产物真实复核
 
-开发分支仅触发 verify，草稿创建仍限手动 workflow_dispatch。实际工作流 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 成功从已通过的 RC13 构建获取二进制与两份验收报告，核验七组任务、来源、提交号、版本及摘要，生成13038272字节的独立预览 ZIP，上传 [复核产物](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。draft-release 正确跳过。下载仍为临时产物，未创建永久 Release，未部署生产站点。保持 EXE 版本 RC13，不另起版本号。
+首次开发分支 push 只触发 verify，草稿步骤跳过。实际工作流 [48789024453](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453) 成功从已通过的 RC13 构建获取二进制与两份验收报告，核验七组任务、来源、提交号、版本及摘要，生成13038272字节的独立预览 ZIP，上传 [复核产物](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789024453/artifacts/16523958596)。draft-release 正确跳过。下载仍为临时产物，未创建永久 Release，未部署生产站点。保持 EXE 版本 RC13，不另起版本号。
+
+## RC13 显式草稿请求及下载入口
+
+本轮通过专用提交触发固定 RC13 草稿请求（版本1.0.0-rc.13、来源构建48786691999、提交52fa885e3067d8459b23480602fcfaeba36259f2）。工作流再次核验真实构建并检查请求 JSON，创建时禁止覆盖已有版本、仅允许未公开草稿。普通提交不创建草稿，保留手动入口；不得视为自动公开发布。实际任务 [48789563909](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48789563909)，须核验结果。下载页补充已复核临时软件包及双层 ZIP 校验说明，不混用不同构建的摘要。
 
 ## 后续工作
 优先真实 Windows 10/11 用户设备验收、公开版本签名策略、生产百宝箱集成及预览草稿实际发布流程验证。完整 MFT/USN 容量快照及实际隔离恢复仍为独立实验功能，未纳入首发。
