@@ -11,7 +11,10 @@ const STATUS='/api/ai/v1/status';
 const caps={maxCalls:40,maxOutputTokens:65536,maxImages:8};
 export function pilotConfigured(env){
  const key=env.RHMATH_AI_PILOT_TOKEN;
- return env.RHMATH_AI_PILOT_ENABLED==='true'&&validPilotToken(key)&&typeof env.AI?.run==='function'&&typeof env.AI_PILOT_LIMIT?.limit==='function'&&typeof env.AI_PILOT_BUDGET?.prepare==='function';
+ const budget=env.AI_PILOT_BUDGET;
+ // Reject obvious runtime aliasing; distinct wrappers do not prove distinct physical D1 IDs.
+ if([env.DB,env.ACCOUNT_DB,env.CATALOG_DB,env.STUDY_DB].some(binding=>binding!=null&&binding===budget))return false;
+ return env.RHMATH_AI_PILOT_ENABLED==='true'&&validPilotToken(key)&&typeof env.AI?.run==='function'&&typeof env.AI_PILOT_LIMIT?.limit==='function'&&typeof budget?.prepare==='function';
 }
 // A dedicated D1 database, separate from RHMath production research data.
 // One atomic statement reserves a bounded attempt before invoking a provider.
