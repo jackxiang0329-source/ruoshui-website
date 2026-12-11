@@ -101,31 +101,50 @@ try:
         diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
-            # Read and hash completed responses before later compiler traffic can
-            # evict them from the Chromium inspector cache. Store digests, not bodies.
+            # Controlled CI transport, not passive observation: verify the exact
+            # response body before delivering those same decoded bytes to Chromium.
+            # Avoid Network.getResponseBody and its inspector-cache size limits.
             wasm_records=[]
             wasm_errors=[]
             wasm_count=[0]
-            def capture_wasm(request):
-                if request.url!=TARGET:
-                    return
+            def capture_wasm(route):
                 wasm_count[0]+=1
-                if wasm_count[0]>4:
-                    return
                 try:
-                    response=request.response()
-                    if response is None:
-                        raise ValueError('Completed WASM request has no response')
-                    result=verify_browser_wasm([response],runtime_identity['upstreamWasmSha256'])
-                    wasm_records.extend(result['responses'])
+                    if wasm_count[0]>4 or route.request.method!="GET" or route.request.redirected_from is not None:
+                        raise ValueError("Unexpected WASM request")
+                    response=route.fetch(max_redirects=0,timeout=60000)
+                    headers=response.headers
+                    if response.url!=TARGET or response.status!=200 or "content-range" in headers:
+                        raise ValueError("Unexpected WASM response")
+                    length=headers.get("content-length")
+                    if length is not None and (not length.isascii() or not length.isdecimal() or len(length)>9 or not 8<=int(length)<=128*1024*1024):
+                        raise ValueError("Invalid WASM content length")
+                    encoding=headers.get("content-encoding","identity").strip().lower()
+                    if encoding not in ("identity","gzip","br","deflate","zstd"):
+                        raise ValueError("Unexpected WASM encoding")
+                    body=response.body()
+                    if not 8<=len(body)<=128*1024*1024 or body[:8]!=b"\\x00asm\\x01\\x00\\x00\\x00":
+                        raise ValueError("Invalid WASM body")
+                    if encoding=="identity" and length is not None and len(body)!=int(length):
+                        raise ValueError("WASM content length mismatch")
+                    actual=hashlib.sha256(body).hexdigest()
+                    if actual!=runtime_identity["upstreamWasmSha256"]:
+                        raise ValueError("WASM digest mismatch")
+                    # APIResponse.body() is decoded. Do not forward stale encoding,
+                    # transfer framing or compressed length to the browser.
+                    forwarded={k:v for k,v in headers.items() if k.lower() not in ("content-encoding","content-length","transfer-encoding","connection")}
+                    forwarded["content-length"]=str(len(body))
+                    route.fulfill(status=200,headers=forwarded,body=body)
+                    wasm_records.append({"bytes":len(body),"sha256":actual,"encoding":encoding})
                 except Exception as error:
                     wasm_errors.append(str(error)[:300])
-            context.on('requestfinished',capture_wasm)
+                    route.abort()
+            context.route(TARGET,capture_wasm)
             def browser_identity():
                 count=wasm_count[0]
                 if wasm_errors or not 1<=count<=4 or len(wasm_records)!=count:
-                    return {'status':'failed','reason':'; '.join(wasm_errors) or 'Missing, incomplete or excessive browser WASM responses','observedResponses':count,'overflow':count>4}
-                return {'status':'verified','responses':list(wasm_records),'scope':'completed Chromium HTTP response bodies hashed at requestfinished; not compiled instance attestation'}
+                    return {"status":"failed","reason":"; ".join(wasm_errors) or "Missing, incomplete or excessive intercepted WASM requests","observedResponses":count,"overflow":count>4}
+                return {"status":"verified","responses":list(wasm_records),"scope":"CI-intercepted response bytes verified before browser fulfillment; not passive network observation or compiled instance attestation"}
             page=context.new_page()
             events=[]
             def capture(kind,value):
