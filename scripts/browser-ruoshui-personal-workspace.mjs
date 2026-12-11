@@ -50,7 +50,7 @@ try{
  const readState=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
  // Wait for the specific asynchronous dialog and its handler to finish.
  // A click alone does not await the IndexedDB lookup preceding confirm().
- async function confirmClick(p,selector,accept,expected){
+ async function confirmClick(p,selector,accept,expected,action=()=>p.locator(selector).click()){
   let listener,timer;
   const handled=new Promise((resolve,reject)=>{
    listener=async dialog=>{
@@ -60,7 +60,7 @@ try{
    p.once('dialog',listener);
    timer=setTimeout(()=>reject(Error('Expected confirm did not appear: '+expected)),10000);
   });
-  try{await Promise.all([handled,p.locator(selector).click()]);await p.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled)}
+  try{await Promise.all([handled,action()]);await p.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled)}
   finally{clearTimeout(timer);p.off('dialog',listener)}
  }
 
@@ -226,10 +226,23 @@ try{
   }finally{db.close()}
  },{id:executionId,bundle});
  assert.equal(verified,true);
+ // Reloading project metadata cannot silently discard a completed result.
+ await page.locator('#fileRefLoad').click();await waitText(page,'fileRefStatus','本机项目列表已读取');
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
+ await waitText(page,'planResultInfo',executionId+' · v9 · 3 项');
+ // Refuse a cross-project switch: preserve both selection and historical result.
+ await confirmClick(page,'#fileRefProject',false,'切换项目',()=>page.locator('#fileRefProject').selectOption(projectId));
+ assert.equal(await page.locator('#fileRefProject').inputValue(),executionId);
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
+ await confirmClick(page,'#planResultDiscard',false,'清除当前页面内存');
+ assert.equal(await page.locator('#planResultExport').isEnabled(),true);
  // A complete result is not a resumable partial result.
  await page.locator('#planResumeFile').setInputFiles({name:'full.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle))});
  await page.locator('#planResume').click();await waitText(page,'planRunStatus','未通过');
  assert.equal(await page.locator('#planRun').isDisabled(),true);
+ await confirmClick(page,'#planResultDiscard',true,'清除当前页面内存');
+ assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ await waitText(page,'planResultInfo','当前页面无待保存结果包');
  console.log('个人空间真实跨学科执行：全批原件预检拒绝、确认取消、数学/科研Worker与测量、三项真实回执、结果包重新核验通过');
  await page.locator('#categoryFilter').selectOption('科研');
  assert.equal(await page.locator('#workspaceDirectory article').count()>0,true);
