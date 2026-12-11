@@ -6,6 +6,13 @@ const challenge=makeShortChallenge('short_create',t=>$('challengeStatus').textCo
 $('createChallenge').addEventListener('click',()=>challenge.open());
 let busy=false,historyRows=[],batchRows=[];
 const status=t=>{$('status').textContent=t};
+async function riskConsent(){
+ const r=await fetch('/api/short-links/challenge',{credentials:'omit',cache:'no-store',redirect:'error'});
+ const config=await r.json();if(!r.ok||!config.ok||typeof config.reputationEnabled!=='boolean')throw Error(config.error||'信誉查询配置不可用');
+ $('reputationNotice').hidden=!config.reputationEnabled;
+ if(config.reputationEnabled&&!$('reputationConsent').checked)throw Error('请阅读并同意本次网址信誉查询后重新提交');
+ return config.reputationEnabled?{reputationConsent:true}:{};
+}
 async function api(action,data){
  const admin=$('accountMode').value==='admin',token=$('token').value;
  if(admin&&!token)throw Error('请输入短链接专用管理员令牌');
@@ -40,8 +47,8 @@ function renderHistory(){
 }
 $('create').addEventListener('submit',e=>{e.preventDefault();run(async()=>{
  $('result').hidden=true;
- const out=await api('create',{target:$('target').value.trim(),slug:$('slug').value.trim(),days:Number($('days').value),maxVisits:$('max').value?Number($('max').value):null,password:$('accessPassword').value,...($('accountMode').value==='admin'?{}:await challenge.take())});
- $('accessPassword').value='';
+ const out=await api('create',{target:$('target').value.trim(),slug:$('slug').value.trim(),days:Number($('days').value),maxVisits:$('max').value?Number($('max').value):null,password:$('accessPassword').value,...await riskConsent(),...($('accountMode').value==='admin'?{}:await challenge.take())});
+ $('accessPassword').value='';$('reputationConsent').checked=false;
  $('short').value=out.shortUrl;$('result').hidden=false;status('短链接生成成功');
 })});
 $('refresh').addEventListener('click',()=>run(async()=>{await refresh();status('已刷新')}));
@@ -61,13 +68,15 @@ $('batch').addEventListener('click',()=>run(async()=>{
  const targets=batchTargets($('batchInput').value),days=Number($('days').value),maxVisits=$('max').value?Number($('max').value):null;
  if($('accountMode').value==='admin'&&!$('token').value)throw Error('请输入短链接专用管理员令牌');
  if($('accountMode').value!=='admin'&&await challenge.config())throw Error('当前启用人机验证，普通用户请逐条验证后生成');
+ const consent=await riskConsent();
+ $('reputationConsent').checked=false;
  batchRows=[];$('batchCsv').disabled=true;$('batchResult').textContent='';
  const seen=new Set();
  for(const [i,target] of targets.entries()){
   status('正在处理 '+(i+1)+' / '+targets.length);
   const key=duplicateKey(target);
   if(seen.has(key)){batchRows.push([target,'','批内重复，已跳过']);}
-  else try{seen.add(key);const out=await api('create',{target,days,maxVisits});batchRows.push([target,out.shortUrl,'成功']);}
+  else try{seen.add(key);const out=await api('create',{target,days,maxVisits,...consent});batchRows.push([target,out.shortUrl,'成功']);}
   catch(e){batchRows.push([target,'',String(e.message||e)]);}
   $('batchResult').textContent=batchRows.map(row=>row[0]+' → '+(row[1]||row[2])).join('\n');
  }
@@ -124,7 +133,7 @@ $('qrSvg').addEventListener('click',()=>{if(currentQr)saveQrBlob(new Blob([qrSvg
 $('qrPng').addEventListener('click',()=>{if(currentQr)$('qrCanvas').toBlob(b=>saveQrBlob(b,'ruoshui-short-link.png'),'image/png')});
 
 function clearWorkspace(){
- challenge.clear();$('challengeStatus').textContent='';
+ challenge.clear();$('challengeStatus').textContent='';$('reputationConsent').checked=false;
  historyRows=[];batchRows=[];
  for(const id of ['list','topLinks','trend','resolveResult','batchResult'])$(id).replaceChildren();
  $('stats').textContent='刷新后显示当前空间摘要。';
