@@ -153,18 +153,18 @@ console.log('弱水短链接：真实账户会话、跨用户隔离、日统计�
 
 const modToken='m'.repeat(48),modEnv={...env,RUOSHUI_SHORT_LINK_MODERATION:'1',SHORT_LINK_MODERATOR_TOKEN:modToken,SHORT_LINK_REPORT_LIMITER:{limit:async()=>({success:true})}};
 const moderate=(action,data,e=modEnv,auth=modToken)=>call('/api/short-links/mod/'+action,data?'POST':'GET',data,false,e,now,{Authorization:'Bearer '+auth,...(data?{Origin:origin}:{})});
-const report=(slug,reason,e=modEnv,headers={})=>call('/api/short-links/report','POST',{slug,reason},false,e,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1',...headers});
+const submitReport=(slug,reason,e=modEnv,headers={})=>call('/api/short-links/report','POST',{slug,reason},false,e,now,{Origin:origin,'CF-Connecting-IP':'192.0.2.1',...headers});
 assert.equal((await moderate('reports',undefined,env)).status,404);
 assert.equal((await moderate('reports',undefined,modEnv,token)).status,401);
 assert.equal((await moderate('reports',undefined,{...modEnv,SHORT_LINK_MODERATOR_TOKEN:token},token)).status,401);
 assert.equal((await call('/api/short-links/list','GET',undefined,false,modEnv,now,{Authorization:'Bearer '+modToken})).status,401);
-assert.equal((await report('account-b','phishing',modEnv,{Origin:'https://evil.example'})).status,403);
-assert.equal((await report('account-b','phishing',{...modEnv,SHORT_LINK_REPORT_LIMITER:null})).status,503);
-assert.equal((await report('account-b','phishing',{...modEnv,SHORT_LINK_REPORT_LIMITER:{limit:async()=>({success:false})}})).status,429);
-assert.equal((await report('account-b','invalid')).status,400);
-assert.equal((await report('account-b','phishing')).status,202);
-assert.equal((await report('account-b','phishing')).status,202);
-assert.equal((await report('no-such-slug','spam')).status,202);
+assert.equal((await submitReport('account-b','phishing',modEnv,{Origin:'https://evil.example'})).status,403);
+assert.equal((await submitReport('account-b','phishing',{...modEnv,SHORT_LINK_REPORT_LIMITER:null})).status,503);
+assert.equal((await submitReport('account-b','phishing',{...modEnv,SHORT_LINK_REPORT_LIMITER:{limit:async()=>({success:false})}})).status,429);
+assert.equal((await submitReport('account-b','invalid')).status,400);
+assert.equal((await submitReport('account-b','phishing')).status,202);
+assert.equal((await submitReport('account-b','phishing')).status,202);
+assert.equal((await submitReport('no-such-slug','spam')).status,202);
 const reports=await (await moderate('reports')).json();assert.equal(reports.items.length,1);assert.equal(reports.items[0].count,2);assert.equal(reports.items[0].slug,'account-b');assert.ok(!JSON.stringify(reports).includes(b.id));
 assert.equal((await moderate('link',{slug:'account-b',blocked:true})).status,200);
 assert.equal((await call('/s/account-b','GET',undefined,false,modEnv)).status,404);
@@ -184,7 +184,7 @@ assert.equal((await moderate('domain',{domain:'example.com',blocked:false})).sta
 assert.equal((await call('/s/'+random.slug,'HEAD',undefined,false,modEnv)).status,302);
 assert.equal((await moderate('review',{slug:'account-b',day:Math.floor(now/86400000),reason:'phishing'})).status,200);
 assert.equal((await (await moderate('reports')).json()).items.length,0);
-assert.equal((await report('account-b','phishing')).status,202);
+assert.equal((await submitReport('account-b','phishing')).status,202);
 assert.equal((await (await moderate('reports')).json()).items[0].count,3);
 const audit=await (await moderate('audit')).json();assert.equal(audit.items.length,5);assert.ok(audit.items.some(x=>x.action==='link-block'));assert.ok(audit.items.some(x=>x.action==='domain-unblock'));assert.ok(audit.items.some(x=>x.action==='report-review'));
 console.log('弱水短链接：独立审核权限、举报限流、域名与链接封禁、审计回归通过');
