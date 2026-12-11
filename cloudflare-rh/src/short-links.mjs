@@ -3,6 +3,9 @@ import {authenticateAccount} from './account-core.mjs';
 import {accountSessionAuthorization} from './account-session-api.mjs';
 import {moderation,domainBlocked,hostOf,DOMAIN_MATCH} from './short-links-moderation.mjs';
 const DOMAIN_GUARD='NOT EXISTS(SELECT 1 FROM short_link_domain_rules WHERE '+DOMAIN_MATCH+')';
+// Stored targets are canonical HTTP(S) URLs, with an explicit slash after the hostname.
+const HOST_SQL="lower(rtrim(substr(substr(short_links.target,instr(short_links.target,'://')+3),1,instr(substr(short_links.target,instr(short_links.target,'://')+3),'/')-1),'.'))";
+const DOMAIN_STATUS='EXISTS(SELECT 1 FROM short_link_domain_rules WHERE '+DOMAIN_MATCH.replaceAll('?',HOST_SQL)+')';
 const MEMBER_DAILY_LIMIT=20,MEMBER_TOTAL_LIMIT=1000;
 const SLUG=/^[A-Za-z0-9_-]{3,40}$/;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
@@ -105,7 +108,7 @@ export async function shortLinks(request,env,now=Date.now()){
   }
   const dayStart=Math.floor(now/86400000)*86400000;
   if(p==='/api/short-links/stats'&&request.method==='GET'){
-   const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(blocked_at IS NULL AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links WHERE owner_id IS ?').bind(now,owner).first();
+   const row=await db.prepare('SELECT count(*) AS total,coalesce(sum(visits),0) AS visits,coalesce(sum(NOT '+DOMAIN_STATUS+' AND blocked_at IS NULL AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND (max_visits IS NULL OR visits<max_visits)),0) AS active,coalesce(sum(password_hash IS NOT NULL),0) AS protected FROM short_links WHERE owner_id IS ?').bind(now,owner).first();
    const top=await db.prepare('SELECT slug,visits FROM short_links WHERE owner_id IS ? ORDER BY visits DESC,slug LIMIT 10').bind(owner).all();
    const today=Math.floor(now/86400000);
    const daily=owner===null?await db.prepare('SELECT day,visits FROM short_link_daily_visits WHERE day BETWEEN ? AND ? ORDER BY day').bind(today-29,today).all():await db.prepare('SELECT day,visits FROM short_link_owner_daily_visits WHERE owner_id=? AND day BETWEEN ? AND ? ORDER BY day').bind(owner,today-29,today).all();
@@ -114,14 +117,14 @@ export async function shortLinks(request,env,now=Date.now()){
    return json(200,{ok:true,summary:row,top:top.results||[],trend,trendTimezone:'UTC',scope:owner===null?'legacy-admin':'member'});
   }
   if(p==='/api/short-links/list'&&request.method==='GET'){
-   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,blocked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE owner_id IS ? ORDER BY created_at DESC,slug LIMIT 200').bind(owner).all();
+   const rows=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,blocked_at,('+DOMAIN_STATUS+') AS domain_blocked,(password_hash IS NOT NULL) AS protected FROM short_links WHERE owner_id IS ? ORDER BY created_at DESC,slug LIMIT 200').bind(owner).all();
    return json(200,{ok:true,items:rows.results||[],limit:200});
   }
   if(p==='/api/short-links/resolve'&&request.method==='POST'){
    let x;try{x=await body(request)}catch{return fail(400,'JSON 请求无效或过大')}
    if(Object.hasOwn(x,'owner')||Object.hasOwn(x,'owner_id')||Object.hasOwn(x,'ownerId')||Object.hasOwn(x,'role'))return fail(400,'不允许客户端指定所有者或角色');
    const slug=x.slug;if(typeof slug!=='string'||!SLUG.test(slug))return fail(400,'短链标识无效');
-   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,blocked_at,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=? AND owner_id IS ?').bind(slug,owner).first();
+   const row=await db.prepare('SELECT slug,target,created_at,expires_at,max_visits,visits,revoked_at,blocked_at,('+DOMAIN_STATUS+') AS domain_blocked,(password_hash IS NOT NULL) AS protected FROM short_links WHERE slug=? AND owner_id IS ?').bind(slug,owner).first();
    return row?json(200,{ok:true,item:row,active:row.blocked_at===null&&!await domainBlocked(db,hostOf(row.target))&&row.revoked_at===null&&(row.expires_at===null||row.expires_at>now)&&(row.max_visits===null||row.visits<row.max_visits)}):fail(404,'短链接不存在');
   }
   if(request.method!=='POST')return fail(405,'请求方法不允许');
