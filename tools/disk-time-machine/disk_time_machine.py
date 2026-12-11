@@ -1,0 +1,193 @@
+"""弱水·磁盘时光机：只读扫描与 SQLite 历史对比。Python 3.10+。"""
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+import time
+
+PERIODS = (7, 15, 30, 90, 180, 365)
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS snapshots (
+ id INTEGER PRIMARY KEY, root TEXT NOT NULL, started INTEGER NOT NULL,
+ finished INTEGER, errors INTEGER NOT NULL DEFAULT 0,
+ skipped INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS files (
+ snapshot INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+ path TEXT NOT NULL, size INTEGER NOT NULL, modified INTEGER NOT NULL,
+ risk TEXT NOT NULL, PRIMARY KEY(snapshot,path)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS snapshots_root ON snapshots(root,finished);
+"""
+
+def classify(relative):
+    parts = tuple(p.casefold() for p in Path(relative).parts)
+    name = parts[-1] if parts else ""
+    ext = Path(name).suffix
+    if any(p in {".git", ".ssh", ".gnupg", "windows", "system32",
+                 "winsxs", "program files", "program files (x86)",
+                 "programdata", "system volume information"} for p in parts):
+        return "protected"
+    if name.startswith(".env") or ext in {".pem", ".key", ".pfx", ".kdbx",
+        ".docx", ".xlsx", ".pdf", ".tex", ".py", ".js", ".ts", ".sqlite",
+        ".db", ".jpg", ".png", ".zip", ".7z", ".vhdx", ".pst", ".sql"}:
+        return "protected"
+    # 仅标记待核验的可再生缓存候选；绝不执行删除。
+    for i in range(len(parts)-2):
+        if parts[i:i+3] == ("appdata", "local", "temp"):
+            return "review_temp"
+    if any(p in {"__pycache__", "node_modules", ".gradle", ".cache"} for p in parts[:-1]):
+        return "review_regenerable"
+    return "unknown"
+
+def is_reparse(s):
+    return stat.S_ISLNK(s.st_mode) or bool(
+        getattr(s, "st_file_attributes", 0) & 0x400)
+
+def root_key(path):
+    return os.path.normcase(os.path.abspath(path))
+
+def open_db(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("PRAGMA foreign_keys=ON")
+    db.executescript(SCHEMA)
+    return db
+
+def scan(db, root, db_path):
+    root = root_key(root)
+    s = os.lstat(root)
+    if not stat.S_ISDIR(s.st_mode) or is_reparse(s):
+        raise ValueError("扫描根必须是真实目录，不能是重解析点。")
+    excluded = {root_key(str(db_path) + suffix)
+                for suffix in ("", "-journal", "-wal", "-shm")}
+    errors, skipped, count, total = 0, 0, 0, 0
+    with db:
+        sid = db.execute("INSERT INTO snapshots(root,started) VALUES (?,?)",
+                         (root, int(time.time()))).lastrowid
+        stack = [root]
+        batch = []
+        while stack:
+            directory = stack.pop()
+            try:
+                with os.scandir(directory) as items:
+                    for item in items:
+                        if root_key(item.path) in excluded:
+                            skipped += 1
+                            continue
+                        try:
+                            st = item.stat(follow_symlinks=False)
+                            if is_reparse(st):
+                                skipped += 1
+                            elif stat.S_ISDIR(st.st_mode):
+                                stack.append(item.path)
+                            elif stat.S_ISREG(st.st_mode):
+                                rel = os.path.relpath(item.path, root)
+                                batch.append((sid, rel, st.st_size,
+                                              st.st_mtime_ns, classify(rel)))
+                                count += 1
+                                total += st.st_size
+                                if len(batch) >= 5000:
+                                    db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
+                                    batch.clear()
+                            else:
+                                skipped += 1
+                        except OSError:
+                            errors += 1
+            except OSError:
+                errors += 1
+        db.executemany("INSERT INTO files VALUES (?,?,?,?,?)", batch)
+        db.execute("UPDATE snapshots SET finished=?,errors=?,skipped=? WHERE id=?",
+                   (int(time.time()), errors, skipped, sid))
+    return {"snapshot":sid, "root":root, "files":count, "logical_bytes":total,
+            "errors":errors, "skipped":skipped, "partial":errors > 0,
+            "note":"逻辑文件长度；不含未读取区域；非原子快照、非物理占用。"}
+
+def timestamp(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
+
+def compare(db, root, days):
+    if days not in PERIODS:
+        raise ValueError("不支持的周期")
+    root = root_key(root)
+    latest = db.execute(
+        "SELECT id,finished,errors,skipped FROM snapshots WHERE root=? AND finished IS NOT NULL ORDER BY finished DESC,id DESC LIMIT 1",
+        (root,)).fetchone()
+    if not latest:
+        return {"status":"no_snapshot"}
+    target = latest[1] - days*86400
+    # 基线最多偏离目标一天；绝不把刚安装时的快照冒充一年前数据。
+    old = db.execute(
+        """SELECT id,finished,errors,skipped FROM snapshots
+           WHERE root=? AND finished IS NOT NULL AND id<>? AND finished<?
+             AND abs(finished-?)<=86400 ORDER BY abs(finished-?),id DESC LIMIT 1""",
+        (root, latest[0], latest[1], target, target)).fetchone()
+    info = {"requested_days":days, "latest":timestamp(latest[1])}
+    if not old:
+        return dict(info, status="insufficient_history")
+    info.update(baseline=timestamp(old[1]), actual_days=(latest[1]-old[1])/86400,
+                errors=[old[2],latest[2]], skipped=[old[3],latest[3]])
+    if old[2] or latest[2]:
+        return dict(info,status="incomplete_scan")
+    # 两个扫描范围一致，重命名按路径表现为新增和移除，而非推断移动。
+    rows = db.execute("""
+        SELECT a.path, a.size, b.size, a.risk FROM files a
+        LEFT JOIN files b ON b.snapshot=? AND b.path=a.path
+        WHERE a.snapshot=? AND (b.path IS NULL OR a.size<>b.size)
+        UNION ALL
+        SELECT b.path,NULL,b.size,b.risk FROM files b
+        LEFT JOIN files a ON a.snapshot=? AND a.path=b.path
+        WHERE b.snapshot=? AND a.path IS NULL
+    """, (old[0],latest[0],latest[0],old[0]))
+    groups, risks = {}, {}
+    counts = dict(added=0, removed=0, expanded=0, shrunk=0)
+    net = added = removed = growth = shrink = 0
+    for path, new, previous, risk in rows:
+        delta = (new or 0)-(previous or 0)
+        net += delta
+        if previous is None:
+            counts["added"] += 1
+            added += new
+        elif new is None:
+            counts["removed"] += 1
+            removed += previous
+        elif delta > 0:
+            counts["expanded"] += 1
+            growth += delta
+        else:
+            counts["shrunk"] += 1
+            shrink -= delta
+        p = Path(path)
+        key = str(p.parent.parts[0]) if p.parent.parts else "."
+        groups[key] = groups.get(key,0)+delta
+        if delta > 0:
+            risks[risk] = risks.get(risk,0)+delta
+    return dict(info,status="ok",net_bytes=net,added_bytes=added,
+                removed_bytes=removed,expanded_bytes=growth,shrunk_bytes=shrink,
+                counts=counts,positive_delta_by_risk=risks,
+                top_groups=sorted(groups.items(),key=lambda x:abs(x[1]),reverse=True)[:30],
+                note="路径级逻辑长度变化；不识别真实移动、硬链接或物理磁盘分配。")
+
+def main():
+    default = Path(os.environ.get("LOCALAPPDATA",str(Path.home()))) / "Ruoshui" / "DiskTimeMachine" / "history.sqlite3"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db",type=Path,default=default)
+    subs = parser.add_subparsers(dest="command",required=True)
+    subs.add_parser("scan").add_argument("root")
+    report = subs.add_parser("compare")
+    report.add_argument("root")
+    report.add_argument("--days",type=int,choices=PERIODS,default=30)
+    args = parser.parse_args()
+    path = args.db.resolve()
+    db = open_db(path)
+    try:
+        result = scan(db,args.root,path) if args.command=="scan" else compare(db,args.root,args.days)
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    main()
