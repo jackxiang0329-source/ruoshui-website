@@ -5,7 +5,8 @@ import threading
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog
-from disk_time_machine import open_db, scan, recent, compare, classify, PERIODS
+from disk_time_machine import open_db, scan, recent, compare, classify, PERIODS, trend
+from storage_metrics import add_protected
 from risk_catalog import explain
 
 STATUS={"ok":"完成","partial":"扫描不完整","no_snapshot":"请先扫描",
@@ -34,6 +35,7 @@ class App:
         self.message=tk.StringVar(value="选择目录，建立首个快照。所有操作均为只读。")
         self.results=queue.Queue()
         self.busy=False
+        self.detailed=tk.BooleanVar(value=False)
         frame=ttk.Frame(window,padding=16)
         frame.pack(fill="both",expand=True)
         ttk.Label(frame,text="弱水 · 磁盘时光机",font=("Segoe UI",20,"bold")).pack(anchor="w")
@@ -50,10 +52,12 @@ class App:
         buttons=ttk.Frame(frame)
         buttons.pack(fill="x",pady=12)
         self.buttons=[]
-        for title,mode in (("建立快照","scan"),("近期修改文件","recent"),("历史净增长","compare")):
+        for title,mode in (("建立快照","scan"),("近期修改文件","recent"),("历史净增长","compare"),("历史趋势","trend"),("保护所选目录","protect")):
             b=ttk.Button(buttons,text=title,command=lambda m=mode:self.run(m))
             b.pack(side="left",padx=(0,8))
             self.buttons.append(b)
+        self.detail_toggle=ttk.Checkbutton(frame,text="深度扫描（存储量及硬链接，较慢）",variable=self.detailed)
+        self.detail_toggle.pack(anchor="w",pady=(0,8))
         self.progress=ttk.Progressbar(buttons,mode="indeterminate")
         self.progress.pack(side="right",fill="x",expand=True)
         ttk.Label(frame,textvariable=self.message,wraplength=950).pack(anchor="w",pady=(0,10))
@@ -90,16 +94,20 @@ class App:
         self.busy=True
         self.message.set("正在执行只读操作……")
         self.progress.start(15)
-        for widget in [self.entry,self.pick,self.period_box,*self.buttons]:
+        for widget in [self.entry,self.pick,self.period_box,self.detail_toggle,*self.buttons]:
             widget.configure(state="disabled")
-        threading.Thread(target=self.worker,args=(mode,root,days),daemon=True).start()
+        threading.Thread(target=self.worker,args=(mode,root,days,self.detailed.get()),daemon=True).start()
 
-    def worker(self,mode,root,days):
+    def worker(self,mode,root,days,detailed):
         db=None
         try:
             db=open_db(self.db_path.resolve())
             if mode=="scan":
-                result=scan(db,root,self.db_path.resolve())
+                result=scan(db,root,self.db_path.resolve(),detailed)
+            elif mode=="trend":
+                result=trend(db,root,days)
+            elif mode=="protect":
+                result={"protected":add_protected(db,root)}
             elif mode=="recent":
                 result=recent(db,root,days)
             else:
@@ -119,7 +127,7 @@ class App:
         else:
             self.busy=False
             self.progress.stop()
-            for widget in [self.entry,self.pick,*self.buttons]:
+            for widget in [self.entry,self.pick,self.detail_toggle,*self.buttons]:
                 widget.configure(state="normal")
             self.period_box.configure(state="readonly")
             if error:
@@ -133,8 +141,18 @@ class App:
         self.row_details.clear()
         self.details.set("选择一行查看风险解释。")
         status=STATUS.get(result.get("status"),result.get("status","完成"))
+        if mode=="protect":
+            self.message.set("已保护目录及其子目录："+result["protected"]+"；下次扫描生效。")
+            return
+        if mode=="trend":
+            self.message.set(status+"。"+result.get("note",""))
+            self.show_trend(result.get("points",[]))
+            return
         if mode=="scan":
             self.message.set(f"快照 #{result['snapshot']}：{result['files']:,} 个文件，逻辑大小 {format_bytes(result['logical_bytes'])}；卷剩余 {format_bytes(result.get('volume_free_bytes'))}；错误 {result['errors']}，跳过 {result['skipped']}。")
+            if result.get("storage"):
+                s=result["storage"]
+                self.details.set(f"深度扫描：已识别对象的存储量 {format_bytes(s['known_unique_storage_bytes'])}；硬链接路径 {s['hardlink_paths']}；已识别 {s['identified_paths']}/{s['sampled_paths']}。非可释放容量。")
             return
         rows=result.get("top_changes",[]) if mode=="compare" else result.get("top_files",[])
         summary=status+"。"+result.get("note","")
@@ -153,6 +171,42 @@ class App:
                 detail["advice"]="仅表示此路径未出现在新快照中，可能已移除或改名，不代表可清理文件。"
             key=self.table.insert("","end",values=(r["path"],format_bytes(r.get("delta",r.get("logical_bytes"))),detail["app"],detail["label"]))
             self.row_details[key]=detail["advice"]
+
+    def show_trend(self,points):
+        if not points:
+            return
+        popup=tk.Toplevel(self.window)
+        popup.title("整卷已用空间趋势")
+        popup.geometry("780x400")
+        canvas=tk.Canvas(popup,bg="white",highlightthickness=0)
+        canvas.pack(fill="both",expand=True)
+        def draw(event=None):
+            canvas.delete("all")
+            w,h=canvas.winfo_width(),canvas.winfo_height()
+            samples=[p for p in points if p["used_bytes"] is not None]
+            if not samples or w<150 or h<100:
+                return
+            start,end=points[0]["epoch"],points[-1]["epoch"]
+            low=min(p["used_bytes"] for p in samples)
+            high=max(p["used_bytes"] for p in samples)
+            x=lambda t:65+(w-95)*(t-start)/max(1,end-start)
+            y=lambda b:h-50-(h-85)*(b-low)/max(1,high-low)
+            canvas.create_line(65,35,65,h-50,w-30,h-50,fill="#999999")
+            canvas.create_text(60,35,text=format_bytes(high),anchor="e")
+            canvas.create_text(60,h-50,text=format_bytes(low),anchor="e")
+            canvas.create_text(65,h-20,text=points[0]["time"][:10],anchor="w")
+            canvas.create_text(w-30,h-20,text=points[-1]["time"][:10],anchor="e")
+            prev=None
+            for p in points:
+                if p["used_bytes"] is None:
+                    prev=None
+                    continue
+                px,py=x(p["epoch"]),y(p["used_bytes"])
+                if prev and (prev["device"],prev["total_bytes"])==(p["device"],p["total_bytes"]):
+                    canvas.create_line(x(prev["epoch"]),y(prev["used_bytes"]),px,py,fill="#3878cd",width=2)
+                canvas.create_oval(px-3,py-3,px+3,py+3,fill="#3878cd",outline="")
+                prev=p
+        canvas.bind("<Configure>",draw)
 
     def select(self,event=None):
         selected=self.table.selection()
