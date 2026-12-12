@@ -377,9 +377,9 @@ jobs:
           node scripts/test-rh-capacity-pages-package.mjs
           mkdir "$RUNNER_TEMP/capacity-pages-package"
           cp "$RUNNER_TEMP/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json"
-          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json"
+          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json" "$RUNNER_TEMP/capacity-pages-package/proposed-production-plan.json"
           tar -czf "$RUNNER_TEMP/capacity-pages-package/pages-site.tar.gz" -C dist-rh .
-          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json complete-pages-tls.json > SHA256SUMS)
+          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json complete-pages-tls.json proposed-production-plan.json > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: capacity-pages-preview-package-not-release
