@@ -16,6 +16,12 @@ assert.ok(html.includes('readGlobalCatalog(guides,params'));
 assert.ok(html.includes('initialize();'));
 const research=await readFile(new URL('../public/open-math-research.js',import.meta.url),'utf8');
 for(const m of research.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing research HTML ID: '+m[1]);
+const collaboration=await readFile(new URL('../public/open-math-collaboration.js',import.meta.url),'utf8');
+assert.ok(js.includes('import {initializeCollaboration} from "/open-math-collaboration.js"'));
+assert.ok(ids.includes('omCollab'));
+for(const m of collaboration.matchAll(/\$\("([^"]+)"\)/g)){
+ assert.ok(ids.includes('omC'+m[1]),'missing collaboration HTML ID: '+m[1]);
+}
 const adminHtml=await readFile(new URL('../public/open-math-admin.html',import.meta.url),'utf8');
 const adminJs=await readFile(new URL('../public/open-math-admin.js',import.meta.url),'utf8');
 const adminIds=[...adminHtml.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -74,8 +80,11 @@ const routeSource=await readFile(new URL('../public/open-math-pages.js',import.m
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
-assert.equal(Object.keys(pages).length,25);
-assert.equal(new Set(Object.keys(pages).map(routePath)).size,25);
+assert.equal(Object.keys(pages).length,26);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,26);
+assert.equal(routePath('discovery'),'/open-math/discovery/');
+assert.deepEqual(pages.discovery.sections,['source-discovery']);
+assert.equal(pages.discovery.upstream,null);
 for(const [key,p] of Object.entries(pages)){
  assert.equal(routeFor(routePath(key)),key,key+': route');
  assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');
