@@ -1,7 +1,7 @@
 name: RHMath experimental full-byte local object transport audit
 on:
   pull_request:
-    branches: ['ruoshui/capacity-resource-delivery-evidence-20261211', 'ruoshui/integration-workspace-short-links-20261211']
+    branches: ['ruoshui/capacity-resource-delivery-evidence-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-project-planning-20261212']
     paths:
       - '.github/workflows/rhmath-capacity-local-transport-audit.yml'
       - 'cloudflare-rh/latex-workbench/audit_capacity_transport.py'
