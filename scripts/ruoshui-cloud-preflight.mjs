@@ -90,6 +90,13 @@ export function inspectCapacityPreviewMetadata(configs){
  }
  return result('candidate','metadata-only');
 }
+// Fail closed on malformed or unsafe preview configuration before production writes.
+export function verifyCapacityPreviewDeploymentGate(project){
+ if(project?.name!=='rhmath'||project?.production_branch!=='main'||project?.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ const audit=inspectCapacityPreviewMetadata(project.deployment_configs);
+ if(!['disabled','candidate'].includes(audit.status))throw Error('独立预览配置阻塞发布：'+audit.reason);
+ return {...audit,scope:'仅配置元数据；未验证远程资源、权限或预览编译，不启用内核'};
+}
 export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  if(!/^[0-9a-f]{32}$/i.test(account||'')||!uuid.test(database||'')||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户、只读令牌或目标数据库 UUID');
