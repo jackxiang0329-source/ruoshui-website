@@ -5,7 +5,8 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {stageBridge} from './stage-rh-unified-bridge.mjs';
 import {verifyPreviewStaticAsset} from './ruoshui-release-readback.mjs';
-import {inventoryPages,verifyPagesContract,verifyCompletePagesTls,verifyPreviewSite} from './verify-rh-capacity-pages-package.mjs';
+import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {inventoryPages,verifyPagesContract,verifyCompletePagesTls,verifyPreviewSite,verifyPreviewDelivery} from './verify-rh-capacity-pages-package.mjs';
 const checkout='a'.repeat(40),release={revision:checkout,openMathSchema:'0009',homepage:'ruoshui-toolbox',rhCollection:'retired'},routes={version:1,include:['/api/*','/texlyre/core/busytex/*'],exclude:[]},html='<input id="unifiedBusytex" type="checkbox">';
 verifyPagesContract({release,routes,html},checkout);
 for(const fixture of [{release:{...release,openMathSchema:'0006'},routes,html},{release:{...release,revision:'b'.repeat(40)},routes,html},{release,routes:{...routes,include:['/api/*']},html},{release,routes:{...routes,exclude:['/texlyre/*']},html},{release,routes,html:html.replace('>',' checked>')},{release,routes,html:html+html}]){
@@ -70,6 +71,30 @@ try{
   calls.length=0;await assert.rejects(()=>verifyPreviewSite({...args,...extra},fetcher));assert.equal(calls.length,0);
  }
  await writeFile(tlsPath,Buffer.concat([tlsBytes,Buffer.from(' ')]));calls.length=0;await assert.rejects(()=>verifyPreviewSite(args,fetcher),/TLS report mismatch/);assert.equal(calls.length,0);await writeFile(tlsPath,tlsBytes);
+ // Synthetic runtime receipt is injected only here; the CLI has no override.
+ const runtimeReceipt={release:CAPACITY_PREVIEW_RELEASE,totalBytes:Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,x)=>n+x.bytes,0),assets:16,wrapperRangeVerified:true};
+ calls.length=0;let runtimeCalls=0;
+ const fakeRuntime=async(url,fetchArg)=>{runtimeCalls++;assert.equal(url,origin);assert.equal(fetchArg,fetcher);assert.equal(calls.length,7);return runtimeReceipt;};
+ const delivery=await verifyPreviewDelivery(args,fetcher,fakeRuntime);
+ assert.equal(calls.length,14);assert.equal(runtimeCalls,1);assert.equal(delivery.staticBeforeAndAfter,true);
+ assert.deepEqual(delivery.runtime,runtimeReceipt);assert.equal(delivery.releaseReady,false);assert.equal(delivery.remoteWriteAllowed,false);
+ calls.length=0;runtimeCalls=0;
+ await assert.rejects(()=>verifyPreviewDelivery({...args,approvedSha:'0'.repeat(64)},fetcher,fakeRuntime),/inventory mismatch/);assert.equal(runtimeCalls,0);assert.equal(calls.length,0);
+ for(const wrong of [{...runtimeReceipt,release:'wrong'},{...runtimeReceipt,assets:15},{...runtimeReceipt,totalBytes:1},{...runtimeReceipt,wrapperRangeVerified:false}]){
+  calls.length=0;await assert.rejects(()=>verifyPreviewDelivery(args,fetcher,async()=>wrong),/Unexpected preview runtime receipt/);assert.equal(calls.length,7);
+ }
+ calls.length=0;const networkDrift=async(url,opts)=>{if(calls.length===7){calls.push(url);return new Response('wrong',{status:503});}return fetcher(url,opts);};
+ await assert.rejects(()=>verifyPreviewDelivery(args,networkDrift,async()=>runtimeReceipt));assert.equal(calls.length,8);
+ calls.length=0;
+ // Use the real fixed runtime verifier: successful manifest then first object missing.
+ await assert.rejects(()=>verifyPreviewDelivery(args,async(url,opts)=>{
+  if(!url.includes('/texlyre/core/busytex/'))return fetcher(url,opts);
+  calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');
+  const body=Buffer.from(JSON.stringify(capacityPreviewReport()));
+  const res=url.endsWith('rhmath-chinese-overlay.json')?new Response(body,{headers:{'Content-Type':'application/json','Content-Length':String(body.length)}}):new Response('missing',{status:503});
+  Object.defineProperty(res,'url',{value:url});return res;
+ }));assert.equal(calls.length,9);
+ console.log('PASS: joint preview readback ordering, fixed runtime receipt, after-read drift and real verifier failure; synthetic HTTP only');
  await writeFile(join(site,'_worker.js'),'changed private fixture');calls.length=0;await assert.rejects(()=>verifyPreviewSite(args,fetcher),/Local Pages inventory mismatch/);assert.equal(calls.length,0);
  for(const file of ['_worker.js','../latex.html','texlyre/core/busytex/busytex.js','texlyre/rhmath-bridge/texlyre-source.tar.gz'])await assert.rejects(()=>verifyPreviewStaticAsset(origin,file,Buffer.from('x'),()=>{throw Error('unexpected request')}),/Invalid isolated/);
  const original=Buffer.from(html);
