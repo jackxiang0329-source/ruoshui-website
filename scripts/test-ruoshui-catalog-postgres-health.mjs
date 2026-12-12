@@ -16,4 +16,13 @@ await bad(()=>probeCatalogPostgres({...config,connect:async()=>({query:async()=>
 let late,lateClosed=0;await bad(()=>probeCatalogPostgres({...config,timeoutMs:10,connect:()=>new Promise(r=>{late=r})}),/probe failed/);late({close:async()=>{lateClosed++}});await new Promise(r=>setTimeout(r,0));eq(lateClosed,1);
 let stalledClosed=0;await bad(()=>probeCatalogPostgres({...config,timeoutMs:10,connect:async()=>({query:()=>new Promise(()=>{}),close:async()=>{stalledClosed++}})}),/probe failed/);eq(stalledClosed,1);
 await bad(()=>probeCatalogPostgres({...config,timeoutMs:10,connect:async()=>({query:async(sql)=>({rows:sql.includes('pg_roles')?[valid]:[]}),close:()=>new Promise(()=>{})})}),/probe failed/);
+// Release is attempted once, including synchronous throw, rejected or delayed close.
+for(const closeImpl of [()=>{throw Error('secret')},()=>Promise.reject(Error('secret')),()=>new Promise(()=>{})]){
+ let count=0;await bad(()=>probeCatalogPostgres({...config,timeoutMs:20,connect:async()=>({query:async(sql)=>({rows:sql.includes('pg_roles')?[valid]:[]}),close(){count++;return closeImpl()}})}),/^Error: Catalog PostgreSQL probe failed$/);
+ await new Promise(r=>setTimeout(r,0));eq(count,1);
+}
+let finishClose,slowCount=0;
+await bad(()=>probeCatalogPostgres({...config,timeoutMs:20,connect:async()=>({query:async(sql)=>({rows:sql.includes('pg_roles')?[valid]:[]}),close(){slowCount++;return new Promise(r=>{finishClose=r})}})}),/probe failed/);
+finishClose();await new Promise(r=>setTimeout(r,0));eq(slowCount,1);
+let rejectLate;await bad(()=>probeCatalogPostgres({...config,timeoutMs:10,connect:()=>new Promise((_,r)=>{rejectLate=r})}),/probe failed/);rejectLate(Error('late secret'));await new Promise(r=>setTimeout(r,0));
 console.log('PostgreSQL health probe: '+n+' assertions passed (mock connection lifecycle)');

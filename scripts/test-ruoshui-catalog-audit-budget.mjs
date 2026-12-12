@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {assertCatalogAuditBudget as budget,verifyCatalogAudit as verify,CATALOG_AUDIT_LIMITS as limits} from './catalog-audit-verify.mjs';
+import {applyCatalogSqliteRelease as apply} from './catalog-sqlite-writer.mjs';
+import {compareCatalogReleases} from './catalog-release-diff.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=(f,code='history-budget')=>{assert.throws(f,{code});n++};
+const m={schema:1,items:[]},args={previous:m,next:m,expectedVersion:0,expectedDigest:compareCatalogReleases(m,m).nextDigest};
+const withDb=fn=>{const db=new DatabaseSync(':memory:');try{fn(db)}finally{db.close()}};
+const migrate=db=>{db.exec('PRAGMA foreign_keys=ON');for(const file of ['0001_public_catalog.sql','0002_catalog_audit.sql'])db.exec(readFileSync(new URL('../cloudflare-rh/catalog-migrations/d1/'+file,import.meta.url),'utf8'))};
+const rejection=db=>{bad(()=>budget(db));bad(()=>verify(db));bad(()=>apply(db,args));eq(db.isTransaction,false)};
+eq(Object.isFrozen(limits),true);eq(limits.bytes,16777216);
+withDb(db=>{migrate(db);eq(budget(db),undefined);eq(verify(db).active,0);eq(apply(db,args).status,'unchanged')});
+withDb(db=>{migrate(db);const q=db.prepare('INSERT INTO rs_catalog_releases VALUES(?,?,?,?)');let last=null;for(let v=0;v<=limits.releases;v++){const d=(v%2?'a':'b').repeat(64);q.run(v,d,v?v-1:null,last);last=d;if(v===limits.releases-1)eq(budget(db),undefined)}rejection(db);eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_releases').get().n,1001)});
+withDb(db=>{migrate(db);db.exec("INSERT INTO rs_public_catalog VALUES('physics-a','physics','合成测试',1,'2026-12-10T00:00:00Z'); INSERT INTO rs_catalog_releases VALUES(0,'"+'a'.repeat(64)+"',NULL,NULL)");const j=JSON.stringify({id:'physics-a',approvalRef:'ref-a',padding:'x'.repeat(20000)});db.prepare('INSERT INTO rs_catalog_events VALUES(?,?,?,?,?,?)').run(0,'physics-a','added','ref-a',null,j);rejection(db);eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_events').get().n,1)});
+// Deliberately incomplete fixture schema isolates budget behavior from release semantics.
+withDb(db=>{db.exec('CREATE TABLE rs_catalog_releases(version,digest,previous_version,previous_digest); CREATE TABLE rs_catalog_events(version,id,kind,approval_ref,previous_json,next_json); CREATE TABLE rs_public_catalog(id,subject,title,published,published_at)');const insert=db.prepare('INSERT INTO rs_catalog_events VALUES(0,?,\'added\',NULL,NULL,?)');for(let i=0;i<1000;i++)insert.run(String(i),'中'.repeat(6000));bad(()=>budget(db));bad(()=>verify(db));eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_events').get().n,1000)});
+withDb(db=>{db.exec('CREATE TABLE rs_catalog_releases(version,digest,previous_version,previous_digest); CREATE TABLE rs_catalog_events(version,id,kind,approval_ref,previous_json,next_json); CREATE TABLE rs_public_catalog(id,subject,title,published,published_at)');db.exec('WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<20001) INSERT INTO rs_public_catalog SELECT x,\'math\',\'x\',0,\'date\' FROM n');bad(()=>budget(db));bad(()=>verify(db))});
+withDb(db=>{bad(()=>budget(db),'history-drift');bad(()=>verify(db),'history-drift')});
+console.log('Catalog audit budget: '+n+' assertions passed (real in-memory SQLite)');

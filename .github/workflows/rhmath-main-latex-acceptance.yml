@@ -18,10 +18,26 @@ on:
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
       - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/test-rhmath-publication-fixture-transfer.py'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/src/short-links*.mjs'
+      - 'cloudflare-rh/short-links-migrations/**'
+      - 'cloudflare-rh/public/short-link-challenge*'
+      - 'scripts/browser-ruoshui-short-links.mjs'
+      - '.github/workflows/ruoshui-short-links-browser.yml'
+      - 'cloudflare-rh/public/personal-*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/ruoshui-model-profile.mjs'
+      - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -35,10 +51,15 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
+      - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/ruoshui-cloud-preflight.mjs'
+      - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
+      - 'scripts/ruoshui-release-readback.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/build-rh.mjs'
       - 'scripts/sync-rh-*.mjs'
@@ -53,7 +74,20 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'ruoshui/unified-bridge-handshake-20261210'
+      - 'ruoshui/integration-game-postgres-20261210'
+      - 'ruoshui/integration-disk-latex-recovery-20261211'
+      - 'ruoshui/integration-workspace-short-links-20261211'
+      - 'ruoshui/integration-capacity-evidence-20261211'
+      - 'ruoshui/integration-native-publication-isolation-20261211'
+      - 'ruoshui/integration-sdk-font-differential-20261211'
+      - 'ruoshui/integration-cloud-release-gates-20261212'
+      - 'ruoshui/integration-model-capability-20261212'
+      - 'ruoshui/integration-project-planning-20261212'
+      # Match current and future stacked integration targets, not only historical names.
+      - 'ruoshui/integration-*'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
@@ -68,10 +102,26 @@ on:
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
       - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/test-rhmath-publication-fixture-transfer.py'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/src/short-links*.mjs'
+      - 'cloudflare-rh/short-links-migrations/**'
+      - 'cloudflare-rh/public/short-link-challenge*'
+      - 'scripts/browser-ruoshui-short-links.mjs'
+      - '.github/workflows/ruoshui-short-links-browser.yml'
+      - 'cloudflare-rh/public/personal-*'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/ruoshui-model-profile.mjs'
+      - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
@@ -85,10 +135,15 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/rhmath_browser_wasm_identity.py'
+      - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/ruoshui-cloud-preflight.mjs'
+      - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
+      - 'scripts/ruoshui-release-readback.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/build-rh.mjs'
       - 'scripts/sync-rh-*.mjs'
@@ -110,6 +165,10 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  short-link-browser:
+    uses: ./.github/workflows/ruoshui-short-links-browser.yml
+  personal-workspace-browser:
+    uses: ./.github/workflows/ruoshui-personal-workspace-browser.yml
   preflight:
     name: preflight / ${{ matrix.check }}
     runs-on: ubuntu-24.04
@@ -185,6 +244,9 @@ jobs:
         if: matrix.check == 'asset-cache'
         working-directory: cloudflare-rh/latex-workbench
         run: python3 -m unittest -v test_elegant_archive
+      - name: Reject tampered or incomplete native publication transfers
+        if: matrix.check == 'deploy-contract-real'
+        run: python3 -B scripts/test-rhmath-publication-fixture-transfer.py --self-test
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
@@ -228,27 +290,20 @@ jobs:
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-xz-browser.py
       - name: Shared project local browser acceptance (no production credentials)
+        id: shared_project
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         env:
           RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
-      - name: Native Office roundtrip of actual shared project downloads
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        timeout-minutes: 10
-        env:
-          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: |
-          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk
-          python3 -u scripts/test-rhmath-project-office-native.py
-      - name: Native XeLaTeX compile of actual research project ZIP
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        timeout-minutes: 15
-        env:
-          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: |
-          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core
-          xelatex --version
-          python3 -u scripts/test-rhmath-project-tex-native.py
+      - name: Preserve verified actual project browser downloads for native clients
+        if: ${{ !cancelled() && steps.shared_project.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-project-publication-fixture
+          path: ${{ runner.temp }}/rhmath-publication-reference/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
       - name: AI exam browser fixture acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         env:
@@ -260,22 +315,117 @@ jobs:
       - name: Independent engine and lifecycle probes (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
-      - name: Independent direct SDK font and engine differential (no production credentials)
+      - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
+  sdk-font-differential:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Stage only the main-site LaTeX compiler
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: node scripts/build-rh-latex.mjs dist-rh-latex
+      - name: Install independent SDK and native font differential dependencies
+        id: sdk_dependencies
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-dejavu-core poppler-utils
+          xelatex --version
+          test -s "$(kpsewhich lmroman10-regular.otf)"
+          test -s /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf
+          python3 -m venv /tmp/rhmath-latex-e2e
+          /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
+          /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Independent direct SDK font and engine differential (no production credentials)
+        if: ${{ !cancelled() && steps.sdk_dependencies.outcome == 'success' }}
         run: |
           node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
           /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-sdk-probe.py
       - name: Preserve direct SDK diagnostic evidence
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk_dependencies.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: rhmath-sdk-font-differential
           path: ${{ runner.temp }}/rhmath-sdk-probe.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
-      - name: Real browser PDF and project acceptance (no production credentials)
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
+  native-publication:
+    # Even if the browser's unrelated engine probes fail, verify its actual exported
+    # fixtures in independent runners. Missing artifacts must fail, never skip.
+    needs: browser
+    if: ${{ !cancelled() }}
+    name: native-publication / ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [office, xelatex]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read actual browser downloads from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: rhmath-project-publication-fixture
+          path: ${{ runner.temp }}/rhmath-publication-reference
+      - name: Verify all exported files against their actual browser digests
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 -B scripts/test-rhmath-publication-fixture-transfer.py
+      - name: Install isolated native validation dependencies
+        timeout-minutes: 35
+        env:
+          NATIVE_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 update
+          case "$NATIVE_TARGET" in
+            office) packages=(libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk poppler-utils) ;;
+            xelatex) packages=(texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core poppler-utils) ;;
+            *) exit 1 ;;
+          esac
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 -o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 install -y "${packages[@]}"
+          case "$NATIVE_TARGET" in
+            office) libreoffice --version ;;
+            xelatex) xelatex --version ;;
+          esac
+          pdftotext -v
+      - name: Native Office roundtrip of actual shared project downloads
+        if: matrix.target == 'office'
+        timeout-minutes: 10
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 -u scripts/test-rhmath-project-office-native.py
+      - name: Native XeLaTeX compile of actual research project ZIP
+        if: matrix.target == 'xelatex'
+        timeout-minutes: 10
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 -u scripts/test-rhmath-project-tex-native.py
   full-site:
     # PR 与生产前置复用均完成全站构建，不执行生产认证、迁移或发布。
     needs: preflight

@@ -1,11 +1,12 @@
 import {createDeferredAction} from '../latex-workbench/quick/persistence.mjs';
 // Exact input comparison, not an incremental TeX engine. File/Blob objects are immutable.
 // Re-imported identical files intentionally miss the cache; no filename-only or timestamp-only matches.
-export function compileIdentity(prepared,files){
- return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,files:new Map(files)};
+export function compileIdentity(prepared,files,runtime='siglum'){
+ if(!['siglum','busytex'].includes(runtime))throw Error('未知编译运行时');
+ return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,runtime,files:new Map(files)};
 }
 export function sameCompileInput(a,b){
- if(!a||!b||a.doc!==b.doc||a.name!==b.name||a.engine!==b.engine||a.files.size!==b.files.size)return false;
+ if(!a||!b||a.doc!==b.doc||a.name!==b.name||a.engine!==b.engine||a.runtime!==b.runtime||a.files.size!==b.files.size)return false;
  for(const [path,file] of a.files)if(!b.files.has(path)||b.files.get(path)!==file)return false;
  return true;
 }

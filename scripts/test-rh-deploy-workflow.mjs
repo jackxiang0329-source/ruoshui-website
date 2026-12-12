@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { RELEASE_ASSETS, ORIGIN, verifyAsset, verifyAssetWithRetry } from './ruoshui-release-readback.mjs';
 
 export function verifyDeploymentWorkflow(source) {
   assert.equal(typeof source, 'string');
@@ -46,6 +47,9 @@ export function verifyDeploymentWorkflow(source) {
   assert.match(auth, /d\.result\?\.subdomain!=="rhmath\.pages\.dev"/,
     '必须核对正式站点域名');
 
+  const shortGate=source.indexOf('- name: Verify short link activation and isolated bindings before production writes');
+  assert.ok(shortGate>authStart&&shortGate<migrationStart,'短链只读检查必须在生产写入之前');
+  assert.match(source.slice(shortGate,migrationStart),/run: node scripts\/preflight-ruoshui-short-links-deploy\.mjs/);
   const migration = source.slice(migrationStart, publishStart);
   assert.match(migration, /ENABLE_OPEN_MATH_D1_MIGRATIONS/,
     'D1 迁移必须显式启用');
@@ -92,9 +96,56 @@ function deploymentMutations(source){
   change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
   change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
   change('迁移顺序或重复项错误','cloudflare-rh/migrations/0003_open_math_verification.sql','cloudflare-rh/migrations/0002_open_math.sql'),
+  change('删除短链预检','run: node scripts/preflight-ruoshui-short-links-deploy.mjs','run: echo skipped'),
   change('发布前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n          npx --yes wrangler@4 pages deploy','echo stale\n          npx --yes wrangler@4 pages deploy')
  ];
 }
+
+async function testReleaseReadback(){
+ const file='personal-workspace.html',expected=Buffer.from('fixed fixture'),calls=[];
+ const response=(body=expected,init={})=>new Response(body,{...init,headers:{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff',...init.headers}});
+ const redirect=location=>new Response(null,{status:308,headers:{location}});
+ const run=(...responses)=>async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'manual');assert.equal(opts.method,'GET');assert.ok(!opts.headers.Authorization);return responses.shift()};
+ assert.deepEqual(await verifyAsset(file,expected,run(response())),{file,bytes:expected.length});
+ calls.length=0;await verifyAsset(file,expected,run(redirect('/personal-workspace'),response()));
+ assert.deepEqual(calls,[ORIGIN+'/'+file,ORIGIN+'/personal-workspace']);
+ for(const target of ['https://other.example/personal-workspace','http://rhmath.pages.dev/personal-workspace','/personal-workspace?x=1','/personal-workspace#x','/other','/personal-workspace.html']){
+  calls.length=0;await assert.rejects(()=>verifyAsset(file,expected,run(redirect(target))),/redirect/);
+  assert.equal(calls.length,1,'must not follow rejected redirect');
+ }
+ await assert.rejects(()=>verifyAsset(file,expected,run(redirect('/personal-workspace'),redirect('/personal-workspace'))),/response/);
+ await assert.rejects(()=>verifyAsset('personal-workspace.mjs',expected,run(redirect('/personal-workspace'))),/redirect/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{status:206}))),/response/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-range':'bytes 0-1/2'}}))),/response/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-encoding':'gzip'}}))),/encoding/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected,{headers:{'content-length':'2'}}))),/length/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(Buffer.from('old fixture')))),/bytes|length/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(Buffer.concat([expected,expected])))),/bytes/);
+ await assert.rejects(()=>verifyAsset(file,expected,run(response(expected.subarray(0,2)))),/length/);
+ calls.length=0;await verifyAssetWithRetry(file,expected,run(response(Buffer.from('old')),response()),async()=>{});
+ assert.equal(calls.length,2);
+ calls.length=0;await assert.rejects(()=>verifyAssetWithRetry(file,expected,run(response(Buffer.from('old')),response(Buffer.from('old')),response(Buffer.from('old'))),async()=>{}),/readback failed/);
+ assert.equal(calls.length,3);
+ // Exact bytes alone cannot guarantee that a browser can load the asset.
+ const mime=(type,policy='nosniff')=>new Response(expected,{headers:{...(type===null?{}:{'content-type':type}),...(policy===null?{}:{'x-content-type-options':policy})}});
+ for(const [asset,type] of [[file,'text/html; charset=utf-8'],['personal-workspace.css','text/css'],['personal-workspace.mjs','application/javascript'],['toolbox/short-links.js','text/javascript'],['static/latex/math-worker.js','Text/JavaScript; charset=UTF-8']]){
+  assert.deepEqual(await verifyAsset(asset,expected,run(mime(type))),{file:asset,bytes:expected.length});
+ }
+ for(const [asset,type] of [[file,'application/octet-stream'],[file,null],['personal-workspace.css','text/plain'],['personal-workspace.mjs','text/html'],['toolbox/short-links.js','application/json'],['static/latex/math-worker.js','text/javascript, text/html']]){
+  await assert.rejects(()=>verifyAsset(asset,expected,run(mime(type))),/content type/);
+ }
+ for(const policy of [null,'invalid','nosniff, other'])await assert.rejects(()=>verifyAsset(file,expected,run(mime('text/html',policy))),/nosniff/);
+ const wrongRedirect=redirect('/personal-workspace');
+ Object.defineProperty(wrongRedirect,'url',{value:'https://other.example/personal-workspace.html'});
+ calls.length=0;await assert.rejects(()=>verifyAsset(file,expected,run(wrongRedirect)),/identity/);assert.equal(calls.length,1);
+ const followed=response();Object.defineProperty(followed,'redirected',{value:true});
+ await assert.rejects(()=>verifyAsset(file,expected,run(followed)),/identity/);
+ const followedCanonical=response();Object.defineProperty(followedCanonical,'redirected',{value:true});
+ await assert.rejects(()=>verifyAsset(file,expected,run(redirect('/personal-workspace'),followedCanonical)),/response/);
+ assert.equal(RELEASE_ASSETS.length,24);assert.equal(new Set(RELEASE_ASSETS).size,24);
+ console.log('正式资源读回契约：24 项固定资源、同域规范化、越域拒绝、字节错误、截断、MIME、nosniff、响应身份及重试模拟通过');
+}
+await testReleaseReadback();
 
 if (process.argv.includes('--self-test')) {
   const fixture = `on:
@@ -136,6 +187,8 @@ jobs:
             *) exit 1 ;;
           esac
           node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev")process.exit(1}'
+      - name: Verify short link activation and isolated bindings before production writes
+        run: node scripts/preflight-ruoshui-short-links-deploy.mjs
       - name: Verify and migrate explicitly bound production database
         run: |
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
@@ -164,22 +217,77 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('test -n "$CLOUDFLARE_API_TOKEN" || exit 1', 'echo token-check-removed')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;', '404) echo "::error::Missing project" ;;')));
   for(const [name,changed] of deploymentMutations(fixture))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
-  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 14 identity/order/gate negative cases');
+  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 15 identity/order/gate negative cases');
 } else {
   const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
   const source = await readFile(path, 'utf8');
   const result = verifyDeploymentWorkflow(source);
   for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
+  assert.match(source,/Verify deployed workspace and short link assets/);
+  assert.match(source,/run: node scripts\/ruoshui-release-readback\.mjs/);
+  for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html','static/latex/math-worker.js','static/latex/research-worker.js'])assert.ok(RELEASE_ASSETS.includes(file),file);
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
+  for(const path of ['scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs','scripts/preflight-ruoshui-short-links-deploy.mjs']){
+   assert.equal(acceptance.split("'"+path+"'").length-1,2,'push and PR trigger '+path);
+   assert.ok(source.includes("'"+path+"'"),'production push trigger '+path);
+  }
+  assert.ok(acceptance.includes("'ruoshui/integration-sdk-font-differential-20261211'"));
+  assert.ok(acceptance.includes("'ruoshui/integration-cloud-release-gates-20261212'"));
+  // A new stacked integration PR must not silently lose browser acceptance.
+  function verifyIntegrationTrigger(workflow){
+   const pr=workflow.match(/^  pull_request:\s*\n([\s\S]*?)(?=^\S)/m)?.[1]||'';
+   const branches=pr.match(/^    branches:\s*\n([\s\S]*?)(?=^    \w|(?![\s\S]))/m)?.[1]||'';
+   assert.match(branches,/^      - 'ruoshui\/integration-\*'\s*$/m,'integration target wildcard missing');
+   assert.doesNotMatch(branches,/^\s*- ['"]?!/m,'integration target exclusion');
+   const paths=pr.slice(pr.indexOf('    paths:'));
+   for(const file of ['.github/workflows/rhmath-main-latex-acceptance.yml','scripts/test-rh-deploy-workflow.mjs','scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs']){
+    assert.ok(paths.includes("'"+file+"'"),'missing PR acceptance path: '+file);
+   }
+  }
+  verifyIntegrationTrigger(acceptance);
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-obsolete'")));
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-*'\n      - '!ruoshui/integration-release-*'")));
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replaceAll("      - 'scripts/ruoshui-release-readback.mjs'\n","")));
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
+  assert.match(acceptance,/^  short-link-browser:\s*\n\s+uses: \.\/\.github\/workflows\/ruoshui-short-links-browser\.yml$/m);
+  const shortBrowser=await readFile(resolve('.github/workflows/ruoshui-short-links-browser.yml'),'utf8');
+  assert.match(shortBrowser,/^on:\s*\n\s+workflow_call:/m);
+  assert.match(shortBrowser,/run: node --experimental-sqlite scripts\/browser-ruoshui-short-links\.mjs/);
+  assert.doesNotMatch(shortBrowser,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
   assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
   for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);
   assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
+  // Native client jobs are isolated from browser engine errors and use the exact browser fixture.
+  const native=acceptance.slice(acceptance.indexOf('  native-publication:\n'),acceptance.indexOf('  full-site:\n'));
+  const browser=acceptance.slice(acceptance.indexOf('  browser:\n'),acceptance.indexOf('  sdk-font-differential:\n'));
+  assert.match(browser,/id: shared_project/);
+  assert.match(browser,/steps\.shared_project\.outcome == 'success'/);
+  assert.match(browser,/uses: actions\/upload-artifact@v4[\s\S]*?name: rhmath-project-publication-fixture[\s\S]*?if-no-files-found: error/);
+  assert.doesNotMatch(browser,/scripts\/test-rhmath-project-(office|tex)-native\.py/);
+  assert.match(native,/needs: browser/);
+  assert.match(native,/if: \$\{\{ !cancelled\(\) \}\}/);
+  assert.match(native,/target: \[office, xelatex\]/);
+  assert.match(native,/fail-fast: false/);
+  assert.match(native,/uses: actions\/download-artifact@v4[\s\S]*?name: rhmath-project-publication-fixture/);
+  assert.doesNotMatch(native,/run-id:|github-token:|continue-on-error:|secrets:/);
+  assert.match(native,/run: python3 -B scripts\/test-rhmath-publication-fixture-transfer\.py/);
+  assert.match(native,/DPkg::Lock::Timeout=180/);
+  assert.match(native,/if: matrix\.target == 'office'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-office-native\.py/);
+  assert.match(native,/if: matrix\.target == 'xelatex'[\s\S]*?run: python3 -u scripts\/test-rhmath-project-tex-native\.py/);
+  const sdk=acceptance.slice(acceptance.indexOf('  sdk-font-differential:\n'),acceptance.indexOf('  native-publication:\n'));
+  assert.match(sdk,/needs: preflight/);
+  assert.match(sdk,/id: sdk_dependencies/);
+  assert.match(sdk,/texlive-xetex/);
+  assert.match(sdk,/kpsewhich lmroman10-regular\.otf/);
+  assert.match(sdk,/test-rh-latex-sdk-probe\.py/);
+  assert.match(sdk,/if-no-files-found: error/);
+  assert.doesNotMatch(browser,/test-rh-latex-sdk-probe\.py/);
+  assert.doesNotMatch(sdk,/continue-on-error:|secrets:|CLOUDFLARE_API_TOKEN/);
   const staged=await readFile(resolve('.github/workflows/rhmath-latex-staged-acceptance.yml'),'utf8');
   assert.ok(staged.includes('workflow_call:\n    inputs:\n      release_gate:\n        type: boolean\n        required: true'));
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
   for(const name of ['Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Restore actual independent publication ZIPs in main site','Verify original Elegant publication fixtures in browser'])assert.ok(staged.includes('- name: '+name),name);
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
-  console.log('RHMath deployment workflow contract passed on actual file; 14 identity/order/gate mutations rejected.');
+  console.log('RHMath deployment workflow contract passed on actual file; 15 identity/order/gate mutations rejected.');
 }

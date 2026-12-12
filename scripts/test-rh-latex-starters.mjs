@@ -80,3 +80,13 @@ assert.match(chinese.files[0][1],/RHMathChineseBookMarker/);
 assert.match(chinese.files[0][1],/\\label\{eq:basic\}/);
 assert.match(chinese.main,/\\eqref\{eq:basic\}/);
 assert.notEqual(starter('ctexbook').files,chinese.files);
+
+// Regression: valid-looking PDF logs cannot override a capacity diagnostic.
+const capacityFault='Cannot enlarge memory, requested 603983872 bytes, but the limit is 603979776 bytes!';
+for(const args of [[clean+'\n'+capacityFault,'',''],[clean,'',capacityFault],[clean,capacityFault,'']]){
+ const quality=assessCompileLog(...args);
+ assert.equal(quality.reusable,false);
+ assert.ok(quality.warnings.includes('引擎内存或容量故障'));
+}
+assert.equal(assessCompileLog(clean,'Cannot enlarge memory, requested 603983872 bytes,','but the limit is 603979776 bytes!').warnings.includes('引擎内存或容量故障'),false);
+assert.equal(assessCompileLog(clean,'','normal progress').reusable,true);

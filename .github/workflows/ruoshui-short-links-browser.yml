@@ -1,0 +1,41 @@
+name: Ruoshui short links browser acceptance
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/src/short-links*.mjs'
+      - 'cloudflare-rh/src/account*.mjs'
+      - 'cloudflare-rh/src/api-security-gate.mjs'
+      - 'cloudflare-rh/short-links-migrations/**'
+      - 'cloudflare-rh/public/toolbox/short-links*'
+      - 'cloudflare-rh/public/toolbox/vendor/qrcode-generator.mjs'
+      - 'cloudflare-rh/public/short-link-challenge*'
+      - 'cloudflare-rh/public/_headers'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/browser-ruoshui-short-links.mjs'
+      - '.github/workflows/ruoshui-short-links-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  short-link-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/short-browser" --no-package-lock --ignore-scripts playwright@1.56.0
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/short-browser/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/short-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Install independent QR decoder and SVG rasterizer
+        run: sudo apt-get install -y zbar-tools librsvg2-bin
+      - name: Real HTTPS Chromium acceptance without production secrets
+        run: node --experimental-sqlite scripts/browser-ruoshui-short-links.mjs

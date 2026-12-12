@@ -550,3 +550,26 @@ assert.equal((await verifyProjectResultBundle(largeProject,asFile(largeEvidence)
 await assert.rejects(prepareProjectPublicationReference(largeProject,asFile(largeEvidence),[largeTask]),/超过80 KiB/);
 console.log('大表格原始归档仍可核验；出版参考预算超限时拒绝而非截断。');
 
+
+const {projectWorkflowView}=await import('../cloudflare-rh/public/research-project-core.mjs');
+const workflow=projectWorkflowView(clean,proposal);
+assert.equal(workflow.total,clean.tasks.length);assert.equal(workflow.selected,2);
+const nodes=workflow.levels.flat();
+assert.equal(nodes.length,clean.tasks.length);
+assert.deepEqual(nodes.filter(n=>n.selected).map(n=>n.id),allIds.slice(0,2));
+assert.equal(nodes.find(n=>n.id===allIds[1]).dependsOn.includes(nodes.find(n=>n.id===allIds[0]).number),true);
+assert.equal(nodes.find(n=>n.id===allIds[1]).ready,false);
+assert.equal(workflow.levels.every((level,i)=>level.every(n=>n.depth===i)),true);
+assert.throws(()=>projectWorkflowView(apply(clean,{type:'rename',title:'新版本'}),proposal),/当前项目版本/);
+assert.deepEqual(projectWorkflowView(newProject(id(240),'空项目')).levels,[]);
+assert.ok(!JSON.stringify(workflow).includes(mathRef.sha256));
+const completedWorkflow=projectWorkflowView(largeProject);
+assert.equal(completedWorkflow.direct,1);assert.equal(completedWorkflow.levels[0][0].receipt,'direct');
+console.log('任务依赖分层视图：同版本候选、前序编号、就绪与直接回执、空项目及摘要最小化合同通过');
+
+assert.equal(nodes.find(n=>n.id===allIds[1]).eligible,true);
+assert.equal(nodes.find(n=>n.id===allIds[1]).ready,false);
+const manualOnly=apply(newProject(id(241),'未接入模块'),{type:'add-task',task:{id:id(242),module:'assistant',title:'人工任务',inputs:[],dependsOn:[]}});
+assert.equal(projectWorkflowView(manualOnly).levels[0][0].eligible,false);
+assert.equal(projectWorkflowView(manualOnly).levels[0][0].ready,false);
+console.log('工作流选择资格与执行就绪分别判定合同通过');

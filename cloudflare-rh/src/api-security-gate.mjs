@@ -1,4 +1,4 @@
-import {isGoogleCallbackNavigation} from './google-login-api.mjs';
+import {isGoogleCallbackNavigation} from './google-callback-boundary.mjs';
 // Opt-in outer API boundary. Existing per-route authorization and body limits remain mandatory.
 const BINDINGS=Object.freeze({read:'RUOSHUI_READ_LIMITER',write:'RUOSHUI_WRITE_LIMITER',sensitive:'RUOSHUI_SENSITIVE_LIMITER'});
 function clientIp(v){
@@ -9,7 +9,7 @@ function clientIp(v){
 }
 export function apiClass(path,method){
  if(path!=='/api'&&!path.startsWith('/api/'))return null;
- if(/^\/api\/(?:admin|account|auth)(?:\/|$)/.test(path)||path.startsWith('/api/open-math/local/admin/')||/^\/api\/network-lab\/(?:download|upload|intel|rdap)$/.test(path))return 'sensitive';
+ if(/^\/api\/(?:admin|account|auth)(?:\/|$)/.test(path)||path.startsWith('/api/short-links/mod/')||path.startsWith('/api/open-math/local/admin/')||/^\/api\/network-lab\/(?:download|upload|intel|rdap)$/.test(path))return 'sensitive';
  return method==='GET'||method==='HEAD'?'read':'write';
 }
 function deny(status,error){return new Response(JSON.stringify({ok:false,error}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(status===429?{'Retry-After':'60'}:{})}})}

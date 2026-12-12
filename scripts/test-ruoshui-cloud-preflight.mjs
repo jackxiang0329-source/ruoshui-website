@@ -1,5 +1,6 @@
+import {RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -21,4 +22,94 @@ await rejects(()=>verifyCloudConfig(input,async()=>({ok:true,json:async()=>{thro
 await rejects(()=>verifyCloudConfig(input,async()=>({ok:true,json:async()=>({success:false,result:project})})),/响应无效/);
 const separate=await verifyCloudConfig(input,mock({...project,deployment_configs:{production:{d1_databases:{DB:{id:database}}}}}));
 eq(separate.previewSharesDatabase,false);eq(separate.adminSecretConfigured,false);eq(separate.strictAdminRateRequested,false);eq(separate.r2BindingCount,0);
+const status=(status,reason)=>({status,reason});
+const pinned={type:'plain_text',value:RELEASE};
+const prod={env_vars:{RHMATH_BUSYTEXT_RELEASE:pinned},r2_buckets:{RHMATH_BUSYTEXT_ASSETS:{name:'runtime-prod'},MEDIA:{name:'media-prod'}}};
+const preview={r2_buckets:{MEDIA:{name:'media-preview'}}};
+const inspect=(p=prod,v=preview)=>inspectUnifiedMetadata({production:p,preview:v}).production;
+eq(inspect(),status('candidate','metadata-only'));
+eq(inspectUnifiedMetadata({production:prod,preview}),{production:status('candidate','metadata-only'),preview:status('disabled','unified-not-configured')});
+eq(inspectUnifiedMetadata(),{production:status('unknown','environment-missing'),preview:status('unknown','environment-missing')});
+eq(inspect({}),status('disabled','unified-not-configured'));
+for(const value of [null,{type:'secret_text',value:RELEASE},{type:'plain_text',value:'old-release'},{type:'plain_text',value:RELEASE+'\n'}])eq(inspect({...prod,env_vars:{RHMATH_BUSYTEXT_RELEASE:value}}),status('blocked','release-not-pinned'));
+for(const value of [null,{name:'x'},{name:'UPPER'},{name:'bad-'},{name:'a'.repeat(64)},{name:'runtime-prod',jurisdiction:'invalid'},{name:'runtime-prod\n'}])eq(inspect({...prod,r2_buckets:{RHMATH_BUSYTEXT_ASSETS:value}}),status('blocked','runtime-bucket-invalid'));
+eq(inspect({...prod,fail_open:true}),status('blocked','configuration-fail-open'));
+eq(inspect({...prod,env_vars:[]}),status('unknown','configuration-invalid'));
+eq(inspect({...prod,r2_buckets:[]}),status('unknown','configuration-invalid'));
+eq(inspect(prod,null),status('unknown','other-environment-missing'));
+eq(inspect(prod,{r2_buckets:[]}),status('unknown','configuration-invalid'));
+eq(inspect({...prod,r2_buckets:{...prod.r2_buckets,MEDIA:{name:'runtime-prod',jurisdiction:'default'}}}),status('blocked','runtime-bucket-overlap'));
+for(const name of ['MEDIA','RHMATH_BUSYTEXT_ASSETS','PRIVATE'])eq(inspect(prod,{r2_buckets:{[name]:{name:'runtime-prod'}}}),status('blocked','runtime-bucket-overlap'));
+eq(inspect(prod,{r2_buckets:{MEDIA:{name:'runtime-prod',jurisdiction:'eu'}}}),status('candidate','metadata-only'));
+eq(inspect(prod,{r2_buckets:{MEDIA:{name:'invalid!'}}}),status('unknown','bucket-identity-unverified'));
+eq(inspect({...prod,r2_buckets:{...prod.r2_buckets,UNKNOWN:{}}}),status('unknown','bucket-identity-unverified'));
+const both={production:prod,preview:{...prod,r2_buckets:{RHMATH_BUSYTEXT_ASSETS:{name:'runtime-prod'}}}};
+eq(inspectUnifiedMetadata(both),{production:status('blocked','runtime-bucket-overlap'),preview:status('blocked','runtime-bucket-overlap')});
+const configured=await verifyCloudConfig(input,mock({...project,deployment_configs:{production:{...prod,d1_databases:{DB:{id:database}}},preview}}));
+eq(configured.unifiedMetadata,inspectUnifiedMetadata({production:prod,preview}));
+eq(configured.ok,true);
+eq(/runtime-prod|media-prod|media-preview|fixture-token/.test(JSON.stringify(configured)),false);
+eq(result.unifiedMetadata,{production:status('disabled','unified-not-configured'),preview:status('disabled','unified-not-configured')});
 console.log('生产云端配置只读预检：'+n+' 项模拟 API 断言通过（未访问生产）');
+
+const prodShort='22345678-1234-1234-1234-123456789abc',prevShort='32345678-1234-1234-1234-123456789abc';
+const shortInput={account,token,productionDatabase:prodShort,previewDatabase:prevShort};
+const flag={type:'plain_text',value:'1'},secret={type:'secret_text',value:'never-output'};
+const shortProject={...project,deployment_configs:{
+ production:{d1_databases:{DB:{id:database},SHORT_LINK_DB:{id:prodShort}},env_vars:{}},
+ preview:{d1_databases:{ACCOUNT_DB:{id:database},SHORT_LINK_DB:{id:prevShort}},env_vars:{
+ RUOSHUI_SHORT_LINKS:flag,RUOSHUI_API_GATE:flag,RUOSHUI_SHORT_LINK_MEMBERS:flag,RUOSHUI_ACCOUNT_SESSION_API:flag,RUOSHUI_SHORT_LINK_MODERATION:flag,RUOSHUI_SHORT_LINK_TURNSTILE:flag,RUOSHUI_SHORT_LINK_REPUTATION:flag,SHORT_LINK_ADMIN_TOKEN:secret,SHORT_LINK_MODERATOR_TOKEN:secret,SHORT_LINK_TURNSTILE_SECRET:secret,SHORT_LINK_TURNSTILE_SITE_KEY:{type:'plain_text',value:'test-site-key'},SHORT_LINK_WEB_RISK_KEY:secret
+ }}
+}};
+const shortCalls=[];
+const shortMock=(p=shortProject,badMetadata=false)=>async(url,opts)=>{shortCalls.push({url,opts});return {ok:true,json:async()=>({success:true,result:url.endsWith('/pages/projects/rhmath')?p:{uuid:badMetadata?database:url.split('/').at(-1)}})}};
+const shortResult=await verifyShortLinkCloudConfig(shortInput,shortMock());
+eq(shortResult.isolatedDatabases,true);eq(shortResult.production.enabled,false);eq(shortResult.preview.members,true);
+eq(shortCalls.length,3);eq(shortCalls.every(x=>x.opts.method==='GET'&&x.opts.redirect==='error'),true);
+eq(/never-output|fixture-token|12345678|test-site-key/.test(JSON.stringify(shortResult)),false);
+await rejects(()=>verifyShortLinkCloudConfig({...shortInput,previewDatabase:prodShort},()=>{throw Error('must not call')}),/独立生产及预览/);
+const edit=fn=>{const p=structuredClone(shortProject);fn(p);return p};
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.d1_databases.SHORT_LINK_DB.id=prodShort))),/绑定不符/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.production.d1_databases.ACCOUNT_DB={id:prevShort}))),/其他业务绑定重用/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_ADMIN_TOKEN))),/管理安全配置缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_TURNSTILE))),/成员开放门禁/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_TURNSTILE_SECRET))),/Turnstile 配置缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>delete p.deployment_configs.preview.env_vars.SHORT_LINK_WEB_RISK_KEY))),/Web Risk 密钥缺失/);
+await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(shortProject,true)),/D1 元数据身份不符/);
+console.log('短链 Cloudflare 只读预检：生产预览隔离、成员开放门禁、密钥不输出及数据库身份模拟断言通过');
+
+const disabledProject=edit(p=>{p.deployment_configs.preview.env_vars={};delete p.deployment_configs.preview.d1_databases.SHORT_LINK_DB;delete p.deployment_configs.production.d1_databases.SHORT_LINK_DB});
+const untouched=await verifyShortLinkDeploymentGate(disabledProject,{},()=>{throw Error('must not call')});
+eq(untouched.status,'disabled');eq(untouched.production,false);eq(untouched.preview,false);
+const activated=await verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock());
+eq(activated.status,'metadata-verified');eq(activated.preview,true);eq(activated.isolatedDatabases,true);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,{},shortMock()),/独立生产及预览/);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(disabledProject)),/元数据请求失败/);
+await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(edit(p=>p.deployment_configs.preview.fail_open=true))),/故障放行/);
+for(const v of [{type:'secret_text',value:'1'},{type:'plain_text',value:'true'},null]){
+ assert.throws(()=>shortLinkActivation(edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINKS=v)),/开关无法核验/);
+}
+assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview)),/元数据不完整/);
+assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINKS)),/主开关未启用/);
+console.log('短链发布前开关与独立数据库门禁模拟通过；未访问远程配置');
+
+ // A switch change must fail even when the aggregate active state is unchanged.
+ const noMembers=edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_MEMBERS={type:'plain_text',value:'0'});
+ eq(shortLinkActivation(noMembers),shortLinkActivation(shortProject));
+ await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(noMembers)),/元数据请求失败/);
+ const mainOnly=edit(p=>{const v=p.deployment_configs.preview.env_vars;for(const k of ['RUOSHUI_SHORT_LINK_MEMBERS','RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION'])v[k]={type:'plain_text',value:'0'};});
+ eq((await verifyShortLinkDeploymentGate(mainOnly,shortInput,shortMock(mainOnly))).status,'metadata-verified');
+ for(const key of ['RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION']){
+  const changed=structuredClone(mainOnly);changed.deployment_configs.preview.env_vars[key]=flag;
+  eq(shortLinkActivation(changed),shortLinkActivation(mainOnly));
+  await rejects(()=>verifyShortLinkDeploymentGate(mainOnly,shortInput,shortMock(changed)),/元数据请求失败/);
+ }
+ for(const invalid of [null,{}, {id:'invalid'}, {id:42}]){
+  await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.production.d1_databases.EXTRA=invalid))),/绑定身份无法核验/);
+ }
+ await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_MEMBERS={type:'secret_text',value:'1'}))),/开关无法核验/);
+ await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.d1_databases.SHORT_LINK_DB.id=42))),/绑定不符/);
+ // Missing and explicit zero both represent a disabled switch.
+ const zero=edit(p=>p.deployment_configs.production.env_vars.RUOSHUI_SHORT_LINKS={type:'plain_text',value:'0'});
+ eq((await verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(zero))).status,'metadata-verified');
+ console.log('短链逐项快照漂移与 D1 绑定身份回归通过：'+n+' 项累计计数');
