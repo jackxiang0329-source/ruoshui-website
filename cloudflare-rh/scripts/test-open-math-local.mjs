@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFile} from "node:fs/promises";
 import worker from "../src/worker.js";
+import {syncDiscovery} from "./sync-open-math-discovery.mjs";
 const sqlite=new DatabaseSync(":memory:");
 const migration=await readFile(new URL("../migrations/0002_open_math.sql",import.meta.url),"utf8");
 sqlite.exec(migration);sqlite.exec(migration);
@@ -199,6 +200,18 @@ try{
  await ok("admin/source-backoff",{source:"mo",seconds:120},admin);
  const deadline=(await ok("source-discovery")).backoff_until;
  await ok("admin/source-backoff",{source:"mo",seconds:1},admin);assert.equal((await ok("source-discovery")).backoff_until,deadline);
+ // Reuse real Worker and actual SQLite, mock ONLY the external MathOverflow response.
+ sqlite.exec("DELETE FROM om_source_backoff; DELETE FROM om_source_discovery; DELETE FROM om_source_cursor;");
+ const discoveryApi=(path,body)=>ok(path,body,body===undefined?undefined:admin,path==="admin/source-ingest"?201:200);
+ const clock=()=>seconds*1000,fetchPage=async(f,t)=>({has_more:false,quota_remaining:10,items:[{question_id:42,creation_date:f-1,last_activity_date:t}]});
+ const synced=await syncDiscovery(discoveryApi,fetchPage,{clock,maxWindows:2});
+ assert.equal(synced.windows,2);assert.equal(synced.accepted,2);assert.equal((await ok("source-discovery")).total,1);
+ const beforeBackoff=(await ok("source-discovery")).cursor.through_at;
+ const deferred=await syncDiscovery(discoveryApi,async()=>({has_more:false,quota_remaining:1,backoff:90,items:[]}),{clock});
+ assert.equal(deferred.state,"deferred");assert.equal(deferred.windows,0);
+ const blocked=await syncDiscovery(discoveryApi,async()=>{throw Error("active backoff must not fetch")},{clock});
+ assert.equal(blocked.state,"backoff-active");assert.equal((await ok("source-discovery")).cursor.through_at,beforeBackoff);
+ console.log("PASS actual Worker/SQLite collector two adaptive windows, deduplicated source and persisted backoff; external response fixture only");
  console.log("PASS: restored production discussion/follows/source discovery; actual SQLite migration and authorization");
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
