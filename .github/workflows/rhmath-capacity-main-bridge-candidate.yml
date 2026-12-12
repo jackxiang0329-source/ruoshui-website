@@ -8,6 +8,9 @@ on:
       - 'scripts/test-rh-capacity-preview-tls.py'
       - 'scripts/install-rh-capacity-preview-r2.py'
       - 'scripts/verify-rh-capacity-preview-handoff.py'
+      - 'scripts/verify-rh-capacity-pages-package.mjs'
+      - 'scripts/test-rh-capacity-pages-package.mjs'
+      - 'scripts/build-rh.mjs'
       - 'scripts/test-rh-capacity-preview-handoff.py'
       - 'scripts/test-rh-capacity-preview-r2.py'
       - 'scripts/install-rh-unified-r2.py'
@@ -266,7 +269,7 @@ jobs:
   verify-downloaded-handoff:
     needs: experimental-main-bridge
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -289,3 +292,55 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           "$RUNNER_TEMP/handoff-venv/bin/python" -B scripts/verify-rh-capacity-preview-handoff.py "$RUNNER_TEMP/downloaded-preview-handoff" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --manifest-sha256 "$HANDOFF_SHA256"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Checkout licensed formal-conjecture snapshot
+        if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: f606af160664c5a10952e9a957b100a1cd45bbeb
+          path: .formal-conjectures-upstream
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Download pinned UnsolvedMath metadata source
+        if: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' }}
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Build complete Pages candidate with verified bridge and unchanged default
+        env:
+          RHMATH_UNIFIED_DEFAULT: '0'
+          RHMATH_UNIFIED_BRIDGE_DIR: ${{ runner.temp }}/downloaded-preview-handoff/bridge
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+          OM_UNSOLVED_SOURCE_JSON: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' && format('{0}/unsolvedmath-problems.json', runner.temp) || '' }}
+          OM_FORMAL_SOURCE_ROOT: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' && format('{0}/.formal-conjectures-upstream', github.workspace) || '' }}
+        run: |
+          node scripts/build-rh.mjs
+          node scripts/verify-rh-latex-dist.mjs dist-rh
+      - name: Seal complete Pages preview candidate without remote credentials
+        env:
+          HANDOFF_SHA256: ${{ needs.experimental-main-bridge.outputs.handoff_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/test-rh-capacity-pages-package.mjs
+          mkdir "$RUNNER_TEMP/capacity-pages-package"
+          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json"
+          tar -czf "$RUNNER_TEMP/capacity-pages-package/pages-site.tar.gz" -C dist-rh .
+          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capacity-pages-preview-package-not-release
+          path: ${{ runner.temp }}/capacity-pages-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
