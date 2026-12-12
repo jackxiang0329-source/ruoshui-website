@@ -6,6 +6,7 @@ export const protocol='rhmath-latex-session-v1';
 // Freeze the real document selection for its lifetime, including cached PDFs.
 // A different profile requires a fresh navigation, not a history query change.
 const documentRuntime=typeof window==='undefined'?null:sessionRuntime(window.location);
+export const explicitCapacityPreview=()=>documentRuntime===CAPACITY_PREVIEW_RELEASE;
 export function compileInSession(payload,{signal,onProgress=()=>{},host=window,createFrame=()=>document.createElement('iframe'),mount=frame=>document.body.append(frame),startupMs=20000,runtime='siglum'}={}){
  if(!['siglum','busytex'].includes(runtime))throw Error('无效编译运行时');
  const unified=runtime==='busytex',expectedProtocol=unified?UNIFIED_PROTOCOL:protocol;
