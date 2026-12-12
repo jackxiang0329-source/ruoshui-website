@@ -48,7 +48,27 @@ def preview_plan(directory, pair, report, checkout, run):
             "releaseReady":False,"remoteWriteAllowed":False}
 
 
-def remote_target(env, plan, apply):
+def load_handoff_verifier():
+    # Lazy import: the independent verifier itself reuses preview_plan.
+    module_spec = importlib.util.spec_from_file_location("preview_handoff", ROOT / "scripts/verify-rh-capacity-preview-handoff.py")
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+def verified_remote_handoff(root, directory, pair, report, checkout, run, env):
+    sha = env.get("RHMATH_PREVIEW_R2_APPROVED_HANDOFF_SHA256", "")
+    if not root or not re.fullmatch(r"[0-9a-f]{64}", sha) or root.is_symlink():
+        raise RuntimeError("缺少可信完整移交审批")
+    root = root.resolve(strict=True)
+    # Remote mode can only consume the exact paths in the verified bundle.
+    if (directory.resolve(strict=True), pair.resolve(strict=True), report.resolve(strict=True)) != (
+            root / "runtime", root / "pair", root / "evidence/result.json"):
+        raise RuntimeError("远程安装必须使用同一已批准移交成品")
+    return load_handoff_verifier().verify_handoff(root, checkout, run, sha)
+
+
+def remote_target(env, plan, apply, handoff):
     # 只接受独立预览变量，不使用正式安装器的凭据或桶作为默认值。
     account = env.get("RHMATH_PREVIEW_R2_ACCOUNT","")
     bucket = env.get("RHMATH_PREVIEW_R2_BUCKET","")
@@ -58,7 +78,13 @@ def remote_target(env, plan, apply):
     origin = env.get("RHMATH_BUSYTEXT_PREVIEW_ORIGIN","")
     bucket_pattern = r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
     receipt = plan["receipt"]
-    if (plan["release"] != CANDIDATE_VERSION
+    if (not isinstance(handoff, dict)
+            or handoff.get("scope") != "reverified-preview-handoff-not-release"
+            or handoff.get("releaseReady") is not False or handoff.get("remoteWriteAllowed") is not False
+            or handoff.get("checkout") != receipt["checkout"] or handoff.get("workflowRun") != receipt["workflowRun"]
+            or not re.fullmatch(r"[0-9a-f]{64}", handoff.get("manifestSha256") or "")
+            or handoff["manifestSha256"] != env.get("RHMATH_PREVIEW_R2_APPROVED_HANDOFF_SHA256")
+            or plan["release"] != CANDIDATE_VERSION
             or not re.fullmatch(r"[0-9a-f]{32}", account)
             or not re.fullmatch(bucket_pattern, bucket)
             or not re.fullmatch(bucket_pattern, production) or bucket == production
@@ -81,12 +107,17 @@ def main():
     parser.add_argument("--checkout",required=True)
     parser.add_argument("--run",required=True)
     parser.add_argument("--output",type=Path,help="独立本地JSON计划，不覆盖现有文件")
+    parser.add_argument("--handoff",type=Path,help="远程模式必须提供已批准的完整移交目录")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--apply",action="store_true")
     mode.add_argument("--verify-remote",action="store_true")
     args=parser.parse_args()
     if args.output and (args.apply or args.verify_remote):
         parser.error("--output 只允许本地计划模式")
+    remote = args.apply or args.verify_remote
+    if remote != bool(args.handoff):
+        parser.error("远程模式必须提供 --handoff，本地计划模式不使用 --handoff")
+    handoff = verified_remote_handoff(args.handoff,args.directory,args.pair,args.report,args.checkout,args.run,os.environ) if remote else None
     directory=args.directory.resolve(strict=True)
     plan=preview_plan(directory,args.pair.resolve(strict=True),args.report.resolve(strict=True),args.checkout,args.run)
     if not (args.apply or args.verify_remote):
@@ -97,7 +128,7 @@ def main():
         else:
             print(json.dumps(plan,ensure_ascii=False))
         return
-    account,bucket,access,secret=remote_target(os.environ,plan,args.apply)
+    account,bucket,access,secret=remote_target(os.environ,plan,args.apply,handoff)
     import boto3
     from botocore.config import Config
     client=boto3.client("s3",endpoint_url="https://"+account+".r2.cloudflarestorage.com",region_name="auto",
