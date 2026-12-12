@@ -80,6 +80,21 @@ def handler(manifests):
                 if 300<=response.status<400:
                     self.send_error(502,"Redirect forbidden")
                     return
+                # Simulate the real Pages default-off HTML; all scripts and resources
+                # are the exact already-built bytes. Do not modify loopback fixtures.
+                if urlsplit(self.path).path=="/latex.html" and response.status==200 and self.command=="GET":
+                    raw=response.read(8*1024*1024+1)
+                    assert len(raw)<=8*1024*1024
+                    anchor=b'<input id="unifiedBusytex" type="checkbox" checked>'
+                    assert raw.count(anchor)==1
+                    body=raw.replace(anchor,b'<input id="unifiedBusytex" type="checkbox">')
+                    self.send_response(200)
+                    self.send_header("Content-Type","text/html; charset=utf-8")
+                    self.send_header("Content-Length",str(len(body)))
+                    self.send_header("Cache-Control","no-store")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 self.send_response(response.status)
                 for name,value in response.getheaders():
                     if name.lower() not in {"connection","transfer-encoding","server","date","set-cookie","keep-alive"}:
@@ -93,6 +108,35 @@ def handler(manifests):
             finally:
                 connection.close()
     return Proxy
+
+
+def verify_explicit_selection(browser):
+    network=PreviewNetwork()
+    context=browser.new_context(ignore_https_errors=True,service_workers="block")
+    network.bind(context)
+    attempted=[]
+    context.on("request",lambda req:attempted.append(req.url))
+    try:
+        page=context.new_page()
+        for query in ("",QUERY+"&x=1",QUERY):
+            page.goto(ORIGIN+"/latex.html"+query,wait_until="domcontentloaded",timeout=30000)
+            if query==QUERY:
+                expect(page.locator("#unifiedBusytex")).to_be_checked()
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+                page.locator("#unifiedBusytex").uncheck()
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
+                page.locator("#unifiedBusytex").check()
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+            else:
+                expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
+            expect(page.locator("#pdfActions")).to_be_hidden()
+        assert not any("/texlyre/core/busytex/" in url or "/texlyre/rhmath-bridge/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
+        network.verify()
+        print("PASS: default-off Pages HTML exact preview URL selects candidate; ordinary and ambiguous URLs stay off; no automatic compilation",flush=True)
+    finally:
+        context.close()
+        network.verify()
 
 
 def reject_old_manifest(browser):
@@ -151,6 +195,9 @@ def main():
             # The request allowlist additionally rejects every other HTTP(S)/WebSocket destination.
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
             with sync_playwright() as p:
+                browser=p.chromium.launch(args=launch_args)
+                try:verify_explicit_selection(browser)
+                finally:browser.close()
                 for label,engine,viewport in (("preview-xe","xelatex",{"width":1280,"height":900}),
                                              ("preview-lua","lualatex",{"width":390,"height":844})):
                     browser=p.chromium.launch(args=launch_args)
