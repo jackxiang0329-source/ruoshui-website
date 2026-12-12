@@ -94,6 +94,18 @@ def smoke_matrix(browser):
                 try:
                     result=compile_pdf(page,source,engine,check_runtime_lock=True)
                 except AssertionError:
+                    # Preserve the original Xe failure as a release blocker, but
+                    # exercise the next engine without manually resetting the
+                    # runtime in this switch row. Other rows still test handoff.
+                    if label=="shared-xe-to-pdf" and engine=="xelatex" and i==0 and "cannot read font names" in page.locator("#engineTrace").inner_text():
+                        failures.append(label+"/xelatex")
+                        print("FAIL "+label+"/xelatex: font initialization; probing next engine in unchanged context",flush=True)
+                        expect(page.locator("#source")).to_have_value(source)
+                        expect(page.locator("#engine")).to_have_value(engine)
+                        expect(page.locator("#compile")).to_be_enabled()
+                        expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+                        expect(page.locator("#pdfActions")).to_be_hidden()
+                        continue
                     if engine=="xelatex" and "cannot read font names" in page.locator("#engineTrace").inner_text():
                         button=page.locator("#fontFailureHandoff")
                         expect(button).to_be_enabled()
@@ -181,7 +193,12 @@ def smoke_matrix(browser):
                         print("PASS: native font failure local advanced ZIP handoff; original compiler failure retained",flush=True)
                     raise
                 check_text(result,marker)
-            print("PASS "+label,flush=True)
+                if label=="shared-xe-to-pdf" and engine=="pdflatex" and label+"/xelatex" in failures:
+                    expect(page.locator("#unifiedBusytex")).not_to_be_checked()
+                    expect(page.locator("#files li").filter(has_text="recovery-fixture.txt")).to_have_count(1)
+                    print("PASS diagnostic: pdfLaTeX recovered after Xe failure in unchanged context; Xe release blocker retained",flush=True)
+            if label+"/xelatex" not in failures:
+                print("PASS "+label,flush=True)
         except Exception as exc:
             failures.append(label)
             print("FAIL "+label+": "+str(exc)[:1500],flush=True)

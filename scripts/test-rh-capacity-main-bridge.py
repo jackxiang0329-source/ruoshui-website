@@ -110,6 +110,9 @@ def trial(browser, engine, viewport, label, cancel_first=False):
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         expect(page.locator("#status")).to_contain_text("PDF 已生成")
+        expect(page.locator("#engine")).to_have_value(engine)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        expect(page.locator("#source")).to_have_value(source)
         assert not re.search(r"容量故障|容量不足|底层字体初始化失败", page.locator("#compileAdvice").inner_text())
         with page.expect_download() as dl:
             page.locator("#pdfDownload").click()
@@ -159,10 +162,12 @@ def main():
               "retainedSource":retention,"checkout":checkout,
               "workflowRun":os.environ.get("GITHUB_RUN_ID","local"),
               "releaseReady":False,"remoteWriteAllowed":False,"complete":False,"trials":{}}
-    # Five independent Lua cold starts, plus Xe and cancellation/retry. No early
+    # Five independent Lua cold starts, three independent Xe cold starts, and cancellation/retry. No early
     # success or substitution of a new binary after any failing trial.
     trials=(
         ("desktop-xe","xelatex",{"width":1280,"height":900}),
+        ("mobile-xe","xelatex",{"width":390,"height":844}),
+        ("narrow-xe-cold","xelatex",{"width":320,"height":844}),
         ("desktop-lua","lualatex",{"width":1280,"height":900}),
         ("mobile-lua","lualatex",{"width":390,"height":844}),
         ("desktop-lua-cold-2","lualatex",{"width":1280,"height":900}),
