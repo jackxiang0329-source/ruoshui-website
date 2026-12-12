@@ -236,7 +236,7 @@ jobs:
   // A new stacked integration PR must not silently lose browser acceptance.
   function verifyIntegrationTrigger(workflow){
    const pr=workflow.match(/^  pull_request:\s*\n([\s\S]*?)(?=^\S)/m)?.[1]||'';
-   const branches=pr.match(/^    branches:\s*\n([\s\S]*?)(?=^    \w|$)/m)?.[1]||'';
+   const branches=pr.match(/^    branches:\s*\n([\s\S]*?)(?=^    \w|(?![\s\S]))/m)?.[1]||'';
    assert.match(branches,/^      - 'ruoshui\/integration-\*'\s*$/m,'integration target wildcard missing');
    assert.doesNotMatch(branches,/^\s*- ['"]?!/m,'integration target exclusion');
    const paths=pr.slice(pr.indexOf('    paths:'));
