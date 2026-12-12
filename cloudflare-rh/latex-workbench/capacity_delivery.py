@@ -8,16 +8,19 @@ import hashlib
 
 from capacity_candidate import candidate_identities, fixed_assets, identity
 
-CANDIDATE_VERSION = "texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v1"
+CANDIDATE_VERSION = "texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v2"
 BASELINE_VERSION = "texlyre-busytex-assets-v1.4.1-rhmath-zh-v1"
 PAIR = {
     "busytex.js": {"bytes": 271048, "sha256": "0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08"},
     "busytex.wasm": {"bytes": 32504998, "sha256": "9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c"},
 }
-NAMES = frozenset(("busytex_worker.js", "busytex_pipeline.js", "busytex.js", "busytex.wasm",
+BASELINE_NAMES = frozenset(("busytex_worker.js", "busytex_pipeline.js", "busytex.js", "busytex.wasm",
                    "texlive-basic.js", "texlive-basic.data", "texlive-recommended.js",
                    "texlive-recommended.data", "texlive-extra.js", "texlive-extra.data",
                    "biber.js", "biber.wasm", "biber.data", "texlive-rhmath-zh.js", "texlive-rhmath-zh.data"))
+
+PREVIEW_EXTRA = {"busytex_biber.js": {"bytes":3688,"sha256":"e1a3ff55a120e392d3a7ef27f1bff1978c7a9d5978999296e39e1cfeac01d923"}}
+NAMES = BASELINE_NAMES | frozenset(PREVIEW_EXTRA)
 
 def verified_retention_receipt(directory, pair):
     path = directory / "retention-receipt.json"
@@ -48,15 +51,15 @@ def verify_delivery(directory, pair_directory):
     if not directory.is_absolute() or not stat.S_ISDIR(directory.lstat().st_mode):
         raise ValueError("Expected a real absolute resource directory")
     fixed = fixed_assets()
-    if set(fixed) != NAMES:
+    if set(fixed) != BASELINE_NAMES:
         raise ValueError("Unexpected baseline resource names")
     pair = candidate_identities(pair_directory, fixed)
     if pair != PAIR:
         raise ValueError("Unexpected experimental pair identities")
     retention = verified_retention_receipt(pair_directory, pair)
-    pins = {**fixed, **pair}
+    pins = {**fixed, **pair, **PREVIEW_EXTRA}
     if {p.name for p in directory.iterdir()} != NAMES:
-        raise ValueError("Resource directory must contain exactly the 15 fixed files")
+        raise ValueError("Resource directory must contain exactly the 16 fixed files")
     entries = []
     for name, pin in sorted(pins.items()):
         path = directory / name
@@ -64,7 +67,7 @@ def verify_delivery(directory, pair_directory):
             raise ValueError("Resource identity mismatch: " + name)
         entries.append({"name": name, **pin,
                         "candidatePath": CANDIDATE_VERSION + "/" + pin["sha256"] + "/" + name,
-                        "baselinePath": BASELINE_VERSION + "/" + fixed[name]["sha256"] + "/" + name})
+                        "baselinePath": (BASELINE_VERSION + "/" + fixed[name]["sha256"] + "/" + name) if name in fixed else None})
     # Evidence only, deliberately no release/objects/key/customMetadata installer schema.
     if any(row["candidatePath"] == row["baselinePath"] for row in entries):
         raise ValueError("Candidate namespace overlaps baseline")
@@ -110,13 +113,13 @@ def verify_bridge_acceptance(report_path, pair_directory, checkout, run):
         return result
     report = json.loads(raw, object_pairs_hook=unique)
     fixed = fixed_assets()
-    if set(fixed) != NAMES:
+    if set(fixed) != BASELINE_NAMES:
         raise ValueError("Unexpected baseline resource names")
     pair = candidate_identities(pair_directory, fixed)
     if pair != PAIR:
         raise ValueError("Unexpected experimental pair")
     retention = verified_retention_receipt(pair_directory, pair)
-    pins = {**fixed, **pair}
+    pins = {**fixed, **pair, **PREVIEW_EXTRA}
     served = {"resources":len(pins),"bytes":sum(v["bytes"] for v in pins.values())}
     expected = {"schema":2,"scope":"experimental loopback main-site bridge",
                 "candidate":pair,"retainedSource":retention,"checkout":checkout,"workflowRun":run,
