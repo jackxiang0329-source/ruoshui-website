@@ -1,8 +1,10 @@
 """Local-only resource delivery evidence; deliberately incompatible with the R2 installer."""
 import argparse
 import json
+import re
 from pathlib import Path
 import stat
+import hashlib
 
 from capacity_candidate import candidate_identities, fixed_assets, identity
 
@@ -75,6 +77,78 @@ def verify_delivery(directory, pair_directory):
             "candidateVersion": CANDIDATE_VERSION, "baselineVersion": BASELINE_VERSION,
             "wasmDeclaredMaximumBytes": 1073741824, "releaseReady": False, "remoteWriteAllowed": False,
             "resources": entries, "totalBytes": sum(row["bytes"] for row in entries)}
+
+# Fixed acceptance matrix. A receipt never authorizes deployment or writes.
+BRIDGE_TRIALS = {
+    "desktop-xe": ("xelatex",1280,900,False),
+    "mobile-xe": ("xelatex",390,844,False),
+    "narrow-xe-cold": ("xelatex",320,844,False),
+    "desktop-lua": ("lualatex",1280,900,False),
+    "mobile-lua": ("lualatex",390,844,False),
+    "desktop-lua-cold-2": ("lualatex",1280,900,False),
+    "mobile-lua-cold-2": ("lualatex",390,844,False),
+    "narrow-lua-cold": ("lualatex",320,844,False),
+    "mobile-lua-cancel-retry": ("lualatex",390,844,True),
+}
+BRIDGE_FONTS = frozenset(("FandolSong-Regular","FandolSong-Bold","FandolHei-Regular",
+                         "FandolHei-Bold","FandolKai-Regular","FandolFang-Regular"))
+
+def verify_bridge_acceptance(report_path, pair_directory, checkout, run):
+    """Bind a real CI report to fixed bytes, checkout and exact trial matrix."""
+    if not re.fullmatch(r"[0-9a-f]{40}", checkout) or not re.fullmatch(r"[1-9][0-9]{0,19}", run):
+        raise ValueError("Invalid expected checkout or workflow run")
+    before = identity(report_path, 65536)
+    raw = report_path.read_bytes()
+    if len(raw) != before["bytes"] or hashlib.sha256(raw).hexdigest() != before["sha256"]:
+        raise ValueError("Bridge report changed while reading")
+    def unique(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("Duplicate bridge report key")
+            result[key] = value
+        return result
+    report = json.loads(raw, object_pairs_hook=unique)
+    fixed = fixed_assets()
+    if set(fixed) != NAMES:
+        raise ValueError("Unexpected baseline resource names")
+    pair = candidate_identities(pair_directory, fixed)
+    if pair != PAIR:
+        raise ValueError("Unexpected experimental pair")
+    retention = verified_retention_receipt(pair_directory, pair)
+    pins = {**fixed, **pair}
+    served = {"resources":len(pins),"bytes":sum(v["bytes"] for v in pins.values())}
+    expected = {"schema":2,"scope":"experimental loopback main-site bridge",
+                "candidate":pair,"retainedSource":retention,"checkout":checkout,"workflowRun":run,
+                "releaseReady":False,"remoteWriteAllowed":False,"complete":True,
+                "servedBefore":served,"servedAfter":served}
+    if not isinstance(report,dict) or set(report)!=set(expected)|{"trials"} or any(
+            json.dumps(report[k],sort_keys=True)!=json.dumps(v,sort_keys=True) for k,v in expected.items()):
+        raise ValueError("Bridge report identity, scope or resource coverage mismatch")
+    trials = report["trials"]
+    if not isinstance(trials,dict) or set(trials)!=set(BRIDGE_TRIALS):
+        raise ValueError("Incomplete bridge acceptance matrix")
+    for name,(engine,width,height,cancelled) in BRIDGE_TRIALS.items():
+        row = trials[name]
+        if not isinstance(row,dict) or set(row)!={"status","pdfBytes","pdfSha256","cancelledBeforeRetry","engine","viewport","elapsedMs","embeddedFonts"}:
+            raise ValueError("Invalid trial fields: "+name)
+        fonts = row["embeddedFonts"]
+        if (row["status"]!="pass" or row["engine"]!=engine or row["cancelledBeforeRetry"] is not cancelled
+                or json.dumps(row["viewport"],sort_keys=True)!=json.dumps({"width":width,"height":height},sort_keys=True)
+                or type(row["pdfBytes"]) is not int or not 8<row["pdfBytes"]<=256*1024*1024
+                or not isinstance(row["pdfSha256"],str) or not re.fullmatch(r"[0-9a-f]{64}",row["pdfSha256"])
+                or type(row["elapsedMs"]) is not int or not 0<row["elapsedMs"]<=3600000
+                or not isinstance(fonts,list) or not all(isinstance(v,str) for v in fonts)
+                or len(set(fonts))!=len(fonts) or not BRIDGE_FONTS<=set(fonts)):
+            raise ValueError("Bridge trial failed contract: "+name)
+    if identity(report_path,65536)!=before or candidate_identities(pair_directory,fixed)!=pair or verified_retention_receipt(pair_directory,pair)!=retention:
+        raise ValueError("Bridge evidence changed")
+    return {"schema":1,"scope":"verified-local-bridge-receipt-not-release",
+            "candidateVersion":CANDIDATE_VERSION,"rollbackVersion":BASELINE_VERSION,
+            "checkout":checkout,"workflowRun":run,"reportSha256":before["sha256"],
+            "retainedSource":retention,"trialCount":len(trials),"resources":served,
+            "candidatePins":pins,"rollbackPins":fixed,
+            "releaseReady":False,"remoteWriteAllowed":False}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

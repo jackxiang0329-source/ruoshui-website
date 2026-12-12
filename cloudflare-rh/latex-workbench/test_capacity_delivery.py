@@ -112,5 +112,61 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.verify()
 
+    def bridge_fixture(self):
+        pins = {**self.fixed, **self.pins}
+        served = {"resources":15,"bytes":sum(v["bytes"] for v in pins.values())}
+        return {"schema":2,"scope":"experimental loopback main-site bridge",
+                "candidate":self.pins,"retainedSource":m.verified_retention_receipt(self.pair,self.pins),
+                "checkout":"a"*40,"workflowRun":"12345","releaseReady":False,"remoteWriteAllowed":False,
+                "complete":True,"servedBefore":served,"servedAfter":served,
+                "trials":{name:{"status":"pass","pdfBytes":100,"pdfSha256":"b"*64,
+                   "cancelledBeforeRetry":cancelled,"engine":engine,"viewport":{"width":width,"height":height},
+                   "elapsedMs":100,"embeddedFonts":sorted(m.BRIDGE_FONTS)}
+                   for name,(engine,width,height,cancelled) in m.BRIDGE_TRIALS.items()}}
+
+    def verify_bridge(self, report):
+        path = Path(self.tmp.name)/"result.json"
+        path.write_text(json.dumps(report),encoding="utf-8")
+        return m.verify_bridge_acceptance(path,self.pair,"a"*40,"12345")
+
+    def test_bridge_receipt_valid(self):
+        report = self.bridge_fixture()
+        result = self.verify_bridge(report)
+        self.assertEqual(result["trialCount"],9)
+        self.assertEqual(result["rollbackPins"],self.fixed)
+        self.assertEqual(result["candidatePins"],{**self.fixed,**self.pins})
+        self.assertEqual(result["reportSha256"],meta((Path(self.tmp.name)/"result.json").read_bytes())["sha256"])
+        self.assertFalse(result["releaseReady"])
+        self.assertFalse(result["remoteWriteAllowed"])
+        self.assertNotIn("objects",result)
+
+    def test_bridge_receipt_wrong_identity(self):
+        for key,value in (("checkout","b"*40),("workflowRun","9"),("complete",False),
+                          ("releaseReady",True),("remoteWriteAllowed",0),("servedAfter",{}),
+                          ("candidate",{}),("schema",True),("retainedSource",{})):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                self.verify_bridge({**self.bridge_fixture(),key:value})
+
+    def test_bridge_receipt_missing_trial(self):
+        report=self.bridge_fixture()
+        del report["trials"]["mobile-xe"]
+        with self.assertRaisesRegex(ValueError,"matrix"):
+            self.verify_bridge(report)
+
+    def test_bridge_receipt_bad_trial(self):
+        for key,value in (("status","fail"),("engine","pdflatex"),("cancelledBeforeRetry",False),
+                          ("viewport",{}),("pdfBytes",True),("pdfSha256","wrong"),
+                          ("elapsedMs",0),("embeddedFonts",[])):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                report=self.bridge_fixture()
+                report["trials"]["mobile-lua-cancel-retry"][key]=value
+                self.verify_bridge(report)
+
+    def test_bridge_receipt_duplicate_keys(self):
+        path=Path(self.tmp.name)/"result.json"
+        path.write_text(json.dumps(self.bridge_fixture())[:-1]+',"complete":true}',encoding="utf-8")
+        with self.assertRaisesRegex(ValueError,"Duplicate"):
+            m.verify_bridge_acceptance(path,self.pair,"a"*40,"12345")
+
 if __name__ == "__main__":
     unittest.main()
