@@ -80,14 +80,22 @@ def main():
     parser.add_argument("report",type=Path)
     parser.add_argument("--checkout",required=True)
     parser.add_argument("--run",required=True)
+    parser.add_argument("--output",type=Path,help="独立本地JSON计划，不覆盖现有文件")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--apply",action="store_true")
     mode.add_argument("--verify-remote",action="store_true")
     args=parser.parse_args()
+    if args.output and (args.apply or args.verify_remote):
+        parser.error("--output 只允许本地计划模式")
     directory=args.directory.resolve(strict=True)
     plan=preview_plan(directory,args.pair.resolve(strict=True),args.report.resolve(strict=True),args.checkout,args.run)
     if not (args.apply or args.verify_remote):
-        print(json.dumps(plan,ensure_ascii=False))
+        if args.output:
+            with args.output.open("x",encoding="utf-8") as handle:
+                json.dump(plan,handle,ensure_ascii=False,indent=2)
+                handle.write("\n")
+        else:
+            print(json.dumps(plan,ensure_ascii=False))
         return
     account,bucket,access,secret=remote_target(os.environ,plan,args.apply)
     import boto3
