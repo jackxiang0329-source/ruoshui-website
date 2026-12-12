@@ -23,6 +23,17 @@ async function boundedText(request){
  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
 }
 const validEtag=v=>typeof v==='string'&&/^"[A-Za-z0-9_-]{1,128}"$/.test(v);
+async function verifiedSnapshot(object){
+ if(!Number.isSafeInteger(object.size)||object.size<1||object.size>MAX_BYTES||!validEtag(object.httpEtag)){
+  try{await object.body?.cancel()}catch{}
+  throw Error('invalid_stored_snapshot');
+ }
+ const bytes=await readExactBody(object);
+ const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+ const canonical=encodeLibrary(validateLibrary(raw));
+ if(new TextEncoder().encode(canonical).byteLength>MAX_BYTES)throw Error('invalid_stored_snapshot');
+ return {raw,canonical,etag:object.httpEtag};
+}
 export async function mdniceSync(request,env){
  const u=new URL(request.url),method=request.method,path=u.pathname;
  if(u.search||request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return reply(403,{error:'origin_or_query_rejected'});
@@ -39,9 +50,9 @@ export async function mdniceSync(request,env){
   const bucket=env.MDNICE_PRIVATE_BUCKET;
   if(method==='GET'){
    const object=await bucket.get(KEY);if(!object)return reply(404,{error:'no_snapshot'});
-   if(object.size>MAX_BYTES||!validEtag(object.httpEtag))return reply(502,{error:'invalid_stored_snapshot'});
-   const raw=encodeLibrary(validateLibrary(await object.text()));
-   return new Response(raw,{status:200,headers:{...headers,ETag:object.httpEtag}});
+   let snapshot;
+   try{snapshot=await verifiedSnapshot(object)}catch{return reply(502,{error:'invalid_stored_snapshot'})}
+   return new Response(snapshot.canonical,{status:200,headers:{...headers,ETag:snapshot.etag}});
   }
   const match=request.headers.get('If-Match'),none=request.headers.get('If-None-Match');
   if(!((validEtag(match)&&none===null)||(match===null&&none==='*')))return reply(428,{error:'conditional_write_required'});
@@ -53,7 +64,15 @@ export async function mdniceSync(request,env){
   const saved=await bucket.put(KEY,raw,{onlyIf:conditional,httpMetadata:{contentType:'application/json',cacheControl:'no-store'}});
   if(saved===null)return reply(412,{error:'snapshot_conflict'});
   if(!validEtag(saved.httpEtag))return reply(502,{error:'invalid_storage_response'});
-  return reply(200,{ok:true}, {ETag:saved.httpEtag});
+  // A different revision may win between PUT and GET. Never return its ETag
+  // as if it belonged to the caller's snapshot, and never retry the write.
+  const stored=await bucket.get(KEY);
+  if(!stored)return reply(502,{error:'snapshot_write_unconfirmed'});
+  let snapshot;
+  try{snapshot=await verifiedSnapshot(stored)}catch{return reply(502,{error:'snapshot_write_unconfirmed'})}
+  if(snapshot.etag!==saved.httpEtag)return reply(412,{error:'snapshot_conflict'});
+  if(snapshot.raw!==raw)return reply(502,{error:'snapshot_write_unconfirmed'});
+  return reply(200,{ok:true}, {ETag:snapshot.etag});
  }catch{return reply(503,{error:'sync_unavailable'})}
 }
 
@@ -82,7 +101,7 @@ function imageMeta(object){
 }
 // A hash-addressed public URL must describe the bytes actually served, not
 // just R2 custom metadata. Limit allocation before consuming the body.
-async function verifiedImageBody(object,sha){
+async function readExactBody(object){
  const reader=object.body?.getReader?.();
  if(!reader)throw Error('invalid_image_body');
  const bytes=new Uint8Array(object.size);let offset=0,complete=false;
@@ -97,7 +116,12 @@ async function verifiedImageBody(object,sha){
   if(!complete){try{await reader.cancel()}catch{}}
   reader.releaseLock();
  }
- if(offset!==bytes.length||!isBoundedJpeg(bytes)||await digestHex(bytes)!==sha)throw Error('invalid_image_identity');
+ if(offset!==bytes.length)throw Error('invalid_body_length');
+ return bytes;
+}
+async function verifiedImageBody(object,sha){
+ const bytes=await readExactBody(object);
+ if(!isBoundedJpeg(bytes)||await digestHex(bytes)!==sha)throw Error('invalid_image_identity');
  return bytes;
 }
 async function publishedImages(request,env,u){
