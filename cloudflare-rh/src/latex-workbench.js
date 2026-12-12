@@ -2276,7 +2276,7 @@ async function compileProject(force=false,signal=null){
   if(result.engineTrace&&(!result.success||compileFailureKind('','',result.engineTrace)!=='tex-failure')){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
   const failureKind=compileFailureKind(result.error,result.log,result.engineTrace);
-  const runtimePaused=pauseRuntimeAuto(failureKind);
+  const runtimePaused=job.runtimePaused=pauseRuntimeAuto(failureKind);
   if(!result.success){
    $('logDetails').open=true;
    status(failureKind==='runtime-capacity'?'编译失败：引擎内存或 TeX 容量不足；原稿不变，请查看日志。':failureKind==='native-font-runtime'?'编译失败：底层字体初始化失败；原稿不变，请查看日志。':'编译失败：'+latexProblem(result.error,result.log||''));
@@ -2288,8 +2288,8 @@ async function compileProject(force=false,signal=null){
   if(!runtimePaused)$('autoCompileInfo').textContent=quality.reusable?'真实引擎编译完成。':'PDF 可预览和下载，但日志待核验；不缓存为成功结果。';
   const warnings=quality.warnings;if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需核对：'+warnings.join('、')+'。'+(quality.reusable?'':'不覆盖上次成功 PDF，不复用本次结果。'):'PDF 已生成。请核对数学内容和排版。');
   return {kind:'pdf-produced',file:pdfFile,identity,generation:job.generation,quality};
- }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showLog(logText,p.doc,e?.message||String(e));showAdvice(e?.message||String(e),logText);pauseRuntimeAuto(compileFailureKind(e?.message||String(e),logText));status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
- finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile&&!$('autoCompileInfo').textContent.startsWith('引擎故障，已关闭自动编译'))$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
+ }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showLog(logText,p.doc,e?.message||String(e));showAdvice(e?.message||String(e),logText);job.runtimePaused=pauseRuntimeAuto(compileFailureKind(e?.message||String(e),logText))||job.runtimePaused;status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
+ finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile&&!job.runtimePaused)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
 }
 // AI requests stage validated projects through the existing import/confirmation pipeline.
 const aiNotice=message=>$('aiStatus').textContent=message;
