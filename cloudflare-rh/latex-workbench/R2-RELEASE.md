@@ -27,3 +27,11 @@ node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
 该命令的地址示例为正式站；正式站未配置时预期失败。预览环境使用其明确的 HTTPS origin，并核对全部字节。静态桥接必须使用对应候选验收产物，重新核对 installation.json 与全部文件，并通过全站构建及浏览器验收。现有生产部署仍受原有硬门禁约束；不得用 R2 安装成功替代浏览器验收或擅自切换默认内核。
 
 当前此流程为候选实现，尚无实际 R2 安装、环境配置或生产部署证据。
+
+## 1 GiB 独立预览入口（候选源码，非生产授权）
+
+预览部署须独立核对实际桶名、环境、账号及绑定，不能以 JavaScript 对象引用不等代替桶身份核对。Worker 使用明确的 HTTPS 预览 origin（例如 https://abc123.rhmath.pages.dev）、RHMATH_BUSYTEXT_PREVIEW_ORIGIN、RHMATH_BUSYTEXT_PREVIEW_RELEASE（固定实验版本 texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v1）以及 RHMATH_BUSYTEXT_PREVIEW_ASSETS 独立绑定。现有正式域名与其他 origin 仍使用原固定资源入口；匹配预览 origin 但错误版本或缺少绑定时不回退。
+
+在已经独立完成资源交付和预览配置的环境，访问该 origin 的 /latex.html?rhmath-runtime=capacity1g 并明确勾选 BusyTeX（或使用已验收的预览默认构建），前端会话和 iframe 必须一致确认固定实验版本后才传递原稿。版本选择在页面加载时固定，切换须重新导航，避免跨版本复用当前页面 PDF 缓存。旧清单、错误版本和混合结果均拒绝。不带参数的原有页面保留旧协议。不得将该示例域名当作已存在部署。
+
+此改动尚未提供实验资源的远程安装授权或预览部署流程；现有安装器仍只接受原固定版本，真实预览桶交付及全字节读回、浏览器完整验证必须另行完成。
