@@ -120,7 +120,30 @@ def handler(manifests,site=None,runtime=None):
                 if self.command=="GET":
                     try:
                         with target.open("rb") as handle:
-                            shutil.copyfileobj(handle,self.wfile,length=1024*1024)
+                            if not urlsplit(self.path).path.startswith(resource_prefix):
+                                shutil.copyfileobj(handle,self.wfile,length=1024*1024)
+                            else:
+                                # A successful socket write is server-side evidence only;
+                                # it does not substitute for Chromium requestfinished.
+                                count=0
+                                digest=hashlib.sha256()
+                                name=target.name
+                                try:
+                                    while chunk:=handle.read(1024*1024):
+                                        written=self.wfile.write(chunk)
+                                        if written!=len(chunk):
+                                            raise OSError("short socket write")
+                                        count+=written
+                                        digest.update(chunk)
+                                    self.wfile.flush()
+                                    assert {"bytes":count,"sha256":digest.hexdigest()}==pins[name],name
+                                    print("TLS_RESOURCE_SEND "+json.dumps({"name":name,"bytes":count,
+                                          "sha256":digest.hexdigest(),"state":"server-complete"}),flush=True)
+                                except (OSError,ssl.SSLError) as error:
+                                    print("TLS_RESOURCE_SEND "+json.dumps({"name":name,"bytes":count,
+                                          "expectedBytes":pins[name]["bytes"],"state":"server-interrupted",
+                                          "errorType":type(error).__name__}),flush=True)
+                                    raise
                     except (BrokenPipeError,ConnectionResetError,ssl.SSLError):
                         pass
                 return
