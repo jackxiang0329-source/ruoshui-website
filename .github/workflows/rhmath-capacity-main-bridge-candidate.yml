@@ -19,6 +19,7 @@ on:
       - 'scripts/test-rh-capacity-preview-handoff.py'
       - 'scripts/test-rh-capacity-preview-r2.py'
       - 'scripts/install-rh-unified-r2.py'
+      - 'scripts/test-rh-unified-r2-install.py'
       - 'cloudflare-rh/latex-workbench/capacity_delivery.py'
       - 'cloudflare-rh/latex-workbench/test_capacity_delivery.py'
       - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
@@ -354,7 +355,8 @@ jobs:
       - name: Actual complete Pages bytes in isolated HTTPS browser (no remote writes)
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/complete-pages-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime"
+          # Bound the browser command independently of the job so its partial log can be retained.
+          timeout --signal=TERM --kill-after=30s 20m "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/complete-pages-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime" 2>&1 | tee "$RUNNER_TEMP/complete-pages-tls.log"
           python3 -B - "$RUNNER_TEMP/complete-pages-tls.json" <<'PY'
           import hashlib,json,os,sys
           from pathlib import Path
@@ -369,19 +371,24 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: complete-pages-tls-browser-not-release
-          path: ${{ runner.temp }}/complete-pages-tls.json
+          path: |
+            ${{ runner.temp }}/complete-pages-tls.json
+            ${{ runner.temp }}/complete-pages-tls.log
           if-no-files-found: warn
           retention-days: 7
       - name: Real isolated production candidate versioned paths (never public DNS or Cloudflare)
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/production-candidate-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime" --production-candidate
+          # Bound the browser command independently of the job so its partial log can be retained.
+          timeout --signal=TERM --kill-after=30s 20m "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/production-candidate-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime" --production-candidate 2>&1 | tee "$RUNNER_TEMP/production-candidate-tls.log"
           node --input-type=module -e 'import {readFileSync} from "node:fs";import {createHash} from "node:crypto";import {verifyCompletePagesTls} from "./scripts/verify-rh-capacity-pages-package.mjs";verifyCompletePagesTls(JSON.parse(readFileSync(process.argv[1])),process.env.GITHUB_SHA,createHash("sha256").update(readFileSync("dist-rh/latex.html")).digest("hex"),{productionCandidate:true});console.log("PASS: isolated production candidate complete Pages evidence; no live deployment")' "$RUNNER_TEMP/production-candidate-tls.json"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: production-candidate-tls-not-release
-          path: ${{ runner.temp }}/production-candidate-tls.json
+          path: |
+            ${{ runner.temp }}/production-candidate-tls.json
+            ${{ runner.temp }}/production-candidate-tls.log
           if-no-files-found: warn
           retention-days: 7
       - name: Seal complete Pages preview candidate without remote credentials
