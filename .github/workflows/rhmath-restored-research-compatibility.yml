@@ -25,6 +25,8 @@ on:
       - 'cloudflare-rh/migrations/**'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/preflight-rh-research-d1.mjs'
+      - 'scripts/test-rh-research-d1.mjs'
       - 'scripts/verify-rh-capacity-pages-package.mjs'
       - 'scripts/test-rh-capacity-pages-package.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
@@ -65,6 +67,7 @@ jobs:
           node scripts/test-ruoshui-brand.mjs
           node cloudflare-rh/scripts/test-open-math.mjs
           node scripts/rh-deploy-identity.mjs --self-test
+          node --experimental-sqlite scripts/test-rh-research-d1.mjs
           node scripts/test-rh-deploy-workflow.mjs --self-test
           node scripts/test-rh-deploy-workflow.mjs
           node scripts/test-rh-capacity-pages-package.mjs
