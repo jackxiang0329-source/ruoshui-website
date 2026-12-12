@@ -189,6 +189,7 @@ function showAdvice(error,log,engineTrace=''){
  for(const item of compileAdvice(error,log,engineTrace)){
   const li=document.createElement('li');li.textContent=item.text;root.append(li);
   if(item.code==='native-font-runtime'){appendAdvancedHandoff(li,'fontFailureHandoff');appendManualBusytexRecovery(li)}
+  if(item.code==='capacity')appendAdvancedHandoff(li,'capacityFailureHandoff');
  }
 }
 function showAdvancedProfileBlock(message){
