@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {compileInSession,protocol} from '../cloudflare-rh/src/latex-session-client.js';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,UNIFIED_BRIDGE,unifiedSnapshot,unifiedOptions,unifiedResult} from '../cloudflare-rh/latex-workbench/quick/unified-compile.mjs';
-function fixture(runtime='siglum'){
+import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+function fixture(runtime='siglum',location={origin:'https://rhmath.example'}){
  const listeners=new Set(),sent=[],stages=[];let removed=0,frame;
- const host={location:{origin:'https://rhmath.example'},addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
+ const host={location,addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
  const source={postMessage:(data,origin)=>sent.push({data,origin})};
  frame={contentWindow:source,setAttribute(){},remove(){removed++}};
  const emit=(type,data={},origin=host.location.origin,from=source)=>{for(const fn of [...listeners])fn({source:from,origin,data:{protocol:runtime==='busytex'?UNIFIED_PROTOCOL:protocol,type,...data}})};
@@ -77,3 +78,18 @@ assert.equal(failedReceived.success,false);
 assert.equal(failedReceived.engineTrace,isolatedHardFaults[0][0]);
 assert.equal(failedReceived.pdf,undefined);
 console.log('Isolated legacy session preserves hard runtime callbacks through shared PDF quality gate.');
+
+// Explicit preview choice is bound to the same origin and expected version before source transfer.
+const previewLocation={origin:'https://abc123.rhmath.pages.dev',search:CAPACITY_PREVIEW_QUERY};
+assert.equal(sessionRuntime(previewLocation),CAPACITY_PREVIEW_RELEASE);
+for(const loc of [{...previewLocation,origin:'https://rhmath.pages.dev'},{...previewLocation,origin:'https://abc123.rhmath.pages.dev.evil.example'},{...previewLocation,search:''},{...previewLocation,search:CAPACITY_PREVIEW_QUERY+'&x=1'}])assert.equal(sessionRuntime(loc),UNIFIED_RUNTIME);
+const pv=fixture('busytex',previewLocation),pp=pv.run();
+assert.equal(pv.frame.src,UNIFIED_BRIDGE+CAPACITY_PREVIEW_QUERY);
+pv.emit('ready',{runtime:CAPACITY_PREVIEW_RELEASE});assert.equal(pv.sent.length,1);
+pv.emit('result',{result:{runtime:CAPACITY_PREVIEW_RELEASE,success:true,pdf:bytes}});assert.equal((await pp).runtime,CAPACITY_PREVIEW_RELEASE);
+const stale=fixture('busytex',previewLocation),sp=stale.run();stale.emit('ready',{runtime:UNIFIED_RUNTIME});await assert.rejects(sp,/版本不匹配/);assert.equal(stale.sent.length,0);
+const mixed=fixture('busytex',previewLocation),xp=mixed.run();mixed.emit('ready',{runtime:CAPACITY_PREVIEW_RELEASE});mixed.emit('result',{result:{runtime:UNIFIED_RUNTIME,success:true,pdf:bytes}});await assert.rejects(xp,/无效结果/);
+const prod=fixture('busytex',{origin:'https://rhmath.pages.dev',search:CAPACITY_PREVIEW_QUERY}),pr=prod.run();assert.equal(prod.frame.src,UNIFIED_BRIDGE);prod.emit('ready',{runtime:CAPACITY_PREVIEW_RELEASE});await assert.rejects(pr,/版本不匹配/);assert.equal(prod.sent.length,0);
+assert.equal((await unifiedResult({success:false},CAPACITY_PREVIEW_RELEASE)).runtime,CAPACITY_PREVIEW_RELEASE);
+await assert.rejects(unifiedResult({},'other'),/无效/);
+console.log('PASS: preview session version, origin, stale handshake and mixed result refusal (mock frame).');

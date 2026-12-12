@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {ASSETS,PREFIX,RELEASE,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {ASSETS,PREFIX,RELEASE,bridgeReport,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewReport,isCapacityPreviewOrigin} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import {verifyResponse,verifyUnifiedReadback} from './verify-rh-unified-readback.mjs';
 export async function verifyRemoteUnified(origin,fetcher=fetch){
  const u=new URL(origin);
@@ -24,7 +24,23 @@ export async function verifyRemoteUnified(origin,fetcher=fetch){
  }
  return {release:RELEASE,totalBytes:total,assets:Object.keys(ASSETS).length};
 }
+// Explicit preview readback never accepts production origin or the baseline manifest.
+export async function verifyCapacityPreviewRemote(origin,fetcher=fetch){
+ if(!isCapacityPreviewOrigin(origin))throw Error('仅支持明确独立Pages预览域名');
+ const body=Buffer.from(JSON.stringify(capacityPreviewReport()));
+ const manifest={bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+ await verifyResponse(origin+PREFIX+'rhmath-chinese-overlay.json',manifest,{fetcher,contentType:'application/json',timeoutMs:300000});
+ let totalBytes=0;
+ for(const [name,pin] of Object.entries(CAPACITY_PREVIEW_ASSETS)){
+  const contentType=name.endsWith('.wasm')?'application/wasm':name.endsWith('.js')?'application/javascript':'application/octet-stream';
+  const result=await verifyResponse(origin+PREFIX+name,pin,{fetcher,contentType,etag:'"'+pin.sha256+'"',timeoutMs:300000});
+  totalBytes+=result.bytes;
+  console.log('PASS: preview remote fixed asset',name,result.bytes,result.sha256);
+ }
+ return {release:CAPACITY_PREVIEW_RELEASE,totalBytes,assets:Object.keys(CAPACITY_PREVIEW_ASSETS).length};
+}
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- if(process.argv.length!==3)throw Error('用法: node scripts/verify-rh-unified-remote.mjs <同源地址>');
- console.log(await verifyRemoteUnified(process.argv[2]));
+ if(process.argv.length===4&&process.argv[2]==='--capacity-preview')console.log(await verifyCapacityPreviewRemote(process.argv[3]));
+ else if(process.argv.length===3)console.log(await verifyRemoteUnified(process.argv[2]));
+ else throw Error('用法: node scripts/verify-rh-unified-remote.mjs [--capacity-preview] <同源地址>');
 }
