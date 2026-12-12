@@ -5,7 +5,7 @@ import {lstat,readdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {verifyStagedBridge} from './stage-rh-unified-bridge.mjs';
-import {isCapacityPreviewOrigin,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {isCapacityPreviewOrigin,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,CAPACITY_PRODUCTION_RELEASE,capacityProductionObjectKey} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import {verifyCapacityPreviewRemote} from './verify-rh-unified-remote.mjs';
 import {verifyPreviewStaticAsset,isPreviewStaticAsset} from './ruoshui-release-readback.mjs';
 const MAX=25*1024*1024;
@@ -115,7 +115,7 @@ export async function verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,
 // Proposed immutable production namespace. This is deliberately NOT a runtime
 // selector, an installer, or a release authorization. The old and preview keys
 // stay unchanged, even for identical objects.
-export const PROPOSED_PRODUCTION_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-v1';
+export const PROPOSED_PRODUCTION_RELEASE=CAPACITY_PRODUCTION_RELEASE;
 export function buildProductionCandidatePlan(pages,handoff,verifiedRuntime){
  if(pages?.scope!=='complete-pages-preview-package-not-release'||pages.releaseReady!==false||pages.remoteWriteAllowed!==false
  ||handoff?.scope!=='verified-preview-handoff-not-release'||handoff.releaseReady!==false||handoff.remoteWriteAllowed!==false
@@ -127,7 +127,7 @@ export function buildProductionCandidatePlan(pages,handoff,verifiedRuntime){
  const objects=names.map(name=>{
   const pin=CAPACITY_PREVIEW_ASSETS[name],retained=handoff.files?.['runtime/'+name],actual=verifiedRuntime[name];
   if(!fields(retained,['bytes','sha256'])||!fields(actual,['bytes','sha256'])||retained.bytes!==pin.bytes||retained.sha256!==pin.sha256||actual.bytes!==pin.bytes||actual.sha256!==pin.sha256)throw Error('Production candidate resource identity mismatch: '+name);
-  return {name,key:PROPOSED_PRODUCTION_RELEASE+'/'+pin.sha256+'/'+name,bytes:pin.bytes,sha256:pin.sha256,
+  return {name,key:capacityProductionObjectKey(name),bytes:pin.bytes,sha256:pin.sha256,
    contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream',
    customMetadata:{sha256:pin.sha256,release:PROPOSED_PRODUCTION_RELEASE}};
  });
