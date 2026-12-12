@@ -1,4 +1,4 @@
-import {RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,CAPACITY_PREVIEW_RELEASE,isCapacityPreviewOrigin} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 // Production metadata only. No writes, SQL, resource creation or secret output.
 // Inspect the Pages API metadata, never infer live connectivity from configuration.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +65,31 @@ export function inspectUnifiedMetadata(configs){
  }
  return {production:inspect(configs?.production,configs?.preview),preview:inspect(configs?.preview,configs?.production)};
 }
+// The independent candidate has its own binding, not the old runtime binding.
+export function inspectCapacityPreviewMetadata(configs){
+ const result=(status,reason)=>({status,reason});
+ const keys=['RHMATH_BUSYTEXT_PREVIEW_ORIGIN','RHMATH_BUSYTEXT_PREVIEW_RELEASE'];
+ const binding='RHMATH_BUSYTEXT_PREVIEW_ASSETS';
+ const bucketName=x=>typeof x==='string'&&x.length>=3&&x.length<=63&&/^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(x);
+ const validBucket=x=>object(x)&&bucketName(x.name)&&[undefined,null,'default','eu','us','fedramp','fedramp-high'].includes(x.jurisdiction);
+ const prod=configs?.production,preview=configs?.preview;
+ if(!object(prod)||!object(preview))return result('unknown','environment-missing');
+ const pv=map(prod.env_vars),pb=map(prod.r2_buckets),vv=map(preview.env_vars),vb=map(preview.r2_buckets);
+ if(!pv||!pb||!vv||!vb)return result('unknown','configuration-invalid');
+ if(keys.some(k=>Object.hasOwn(pv,k))||Object.hasOwn(pb,binding))return result('blocked','preview-config-in-production');
+ if(!keys.some(k=>Object.hasOwn(vv,k))&&!Object.hasOwn(vb,binding))return result('disabled','capacity-preview-not-configured');
+ if(plain(vv[keys[1]])!==CAPACITY_PREVIEW_RELEASE)return result('blocked','preview-release-not-pinned');
+ if(!isCapacityPreviewOrigin(plain(vv[keys[0]])))return result('blocked','preview-origin-invalid');
+ if(preview.fail_open===true)return result('blocked','configuration-fail-open');
+ const target=vb[binding];
+ if(!validBucket(target))return result('blocked','preview-bucket-invalid');
+ for(const other of [...Object.values(pb),...Object.entries(vb).filter(([k])=>k!==binding).map(([,v])=>v)]){
+  if(!validBucket(other))return result('unknown','bucket-identity-unverified');
+  // Conservative: the installer also rejects equal names even in different jurisdictions.
+  if(other.name===target.name)return result('blocked','preview-bucket-overlap');
+ }
+ return result('candidate','metadata-only');
+}
 export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  if(!/^[0-9a-f]{32}$/i.test(account||'')||!uuid.test(database||'')||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户、只读令牌或目标数据库 UUID');
@@ -82,7 +107,7 @@ export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const d=await get('/d1/database/'+database);
  if(d.uuid!==database)throw Error('D1 元数据身份不符');
  const vars=prod.env_vars||{};
- return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:p.deployment_configs?.preview?.d1_databases?.DB?.id===database,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
+ return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:p.deployment_configs?.preview?.d1_databases?.DB?.id===database,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
 }
 
 // Separate short-link database preflight. Requires explicit preview and production IDs.
