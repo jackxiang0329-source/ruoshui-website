@@ -5,7 +5,8 @@ import {lstat,readdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {verifyStagedBridge} from './stage-rh-unified-bridge.mjs';
-import {isCapacityPreviewOrigin} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {isCapacityPreviewOrigin,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {verifyCapacityPreviewRemote} from './verify-rh-unified-remote.mjs';
 import {verifyPreviewStaticAsset,isPreviewStaticAsset} from './ruoshui-release-readback.mjs';
 const MAX=25*1024*1024;
 const sha=/^[a-f0-9]{64}$/;
@@ -111,11 +112,25 @@ export async function verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,
  }
  return {scope:'verified-preview-public-static-bytes-only',checkout,workflowRun:run,inventorySha256:approvedSha,assets:checked,releaseReady:false,remoteWriteAllowed:false};
 }
+// Check the same approved static package before AND after the complete runtime
+// readback. This detects observed deployment drift, not an atomic Cloudflare snapshot.
+export async function verifyPreviewDelivery(args,fetcher=fetch){
+ const before=await verifyPreviewSite(args,fetcher);
+ const runtime=await verifyCapacityPreviewRemote(args.origin,fetcher);
+ if(runtime.release!==CAPACITY_PREVIEW_RELEASE||runtime.assets!==Object.keys(CAPACITY_PREVIEW_ASSETS).length
+ ||runtime.totalBytes!==Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,x)=>n+x.bytes,0)||runtime.wrapperRangeVerified!==true)throw Error('Unexpected preview runtime receipt');
+ const after=await verifyPreviewSite(args,fetcher);
+ if(JSON.stringify(before)!==JSON.stringify(after))throw Error('Preview static receipt drift');
+ return {schema:1,scope:'verified-preview-static-and-runtime-http-bytes-only',origin:args.origin,
+  checkout:before.checkout,workflowRun:before.workflowRun,inventorySha256:before.inventorySha256,
+  staticAssets:before.assets,runtime,staticBeforeAndAfter:true,releaseReady:false,remoteWriteAllowed:false};
+}
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- if(process.argv[2]==='--verify-preview'){
-  if(process.argv.length!==10)throw Error('Usage: verifier --verify-preview <extracted site> <inventory> <TLS report> <approved inventory SHA256> <preview origin> <checkout> <run>');
+ if(['--verify-preview','--verify-preview-delivery'].includes(process.argv[2])){
+  if(process.argv.length!==10)throw Error('Usage: verifier --verify-preview[-delivery] <extracted site> <inventory> <TLS report> <approved inventory SHA256> <preview origin> <checkout> <run>');
   const [root,inventoryPath,tlsPath,approvedSha,origin,checkout,run]=process.argv.slice(3);
-  console.log(JSON.stringify(await verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,origin,checkout,run}),null,2));
+  const verify=process.argv[2]==='--verify-preview-delivery'?verifyPreviewDelivery:verifyPreviewSite;
+  console.log(JSON.stringify(await verify({root,inventoryPath,tlsPath,approvedSha,origin,checkout,run}),null,2));
  }else{
  if(process.argv.length!==9)throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <complete TLS report> <new inventory>');
  const [root,handoff,checkout,run,manifestSha,tlsPath,out]=process.argv.slice(2);
