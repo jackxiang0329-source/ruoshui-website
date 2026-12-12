@@ -3,6 +3,8 @@ import argparse
 import http.client
 import importlib.util
 import json
+import hashlib
+import mimetypes
 from pathlib import Path
 import shutil
 import ssl
@@ -10,7 +12,7 @@ import subprocess
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 
 ROOT=Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location("bridge",Path(__file__).with_name("test-rh-capacity-main-bridge.py"))
@@ -46,7 +48,36 @@ def reports():
     return [json.dumps(row,separators=(",",":")).encode() for row in json.loads(value)]
 
 
-def handler(manifests):
+def handler(manifests,site=None,runtime=None):
+    # In complete-site mode the exact built HTML and JS are served unchanged.
+    # R2 bytes come solely from the independently reverified handoff.
+    pins=bridge.fixed_assets()
+    pins.update(bridge.EXPECTED_PAIR)
+    resource_prefix="/texlyre/core/busytex/"
+    def local_file(raw):
+        path=unquote(urlsplit(raw).path,errors="strict")
+        if not path.startswith("/") or path.startswith("//") or any(c in path for c in ("\\","\x00")):
+            raise ValueError("Invalid static path")
+        parts=path[1:].split("/")
+        if any(p in (".","..") for p in parts):
+            raise ValueError("Invalid static path")
+        if path.startswith(resource_prefix):
+            name=path[len(resource_prefix):]
+            if name not in pins:
+                return None
+            target=runtime/name
+            base=runtime
+        else:
+            if path in ("/_worker.js","/_headers","/_routes.json") or path.startswith("/api/"):
+                return None
+            target=site.joinpath(*parts)
+            base=site
+            if path.endswith("/"):
+                target=target/"index.html"
+        if target.is_symlink() or not target.is_file() or not target.resolve().is_relative_to(base):
+            return None
+        return target
+
     class Proxy(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.0"
         def log_message(self,*args):
@@ -68,6 +99,29 @@ def handler(manifests):
                 self.end_headers()
                 if self.command=="GET":
                     self.wfile.write(body)
+                return
+            if site is not None:
+                try:
+                    target=local_file(self.path)
+                except (ValueError,UnicodeError):
+                    self.send_error(400)
+                    return
+                if target is None:
+                    self.send_error(404)
+                    return
+                content_type={".js":"application/javascript",".mjs":"application/javascript",".wasm":"application/wasm",".data":"application/octet-stream"}.get(target.suffix,mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+                self.send_response(200)
+                self.send_header("Content-Type",content_type)
+                self.send_header("Content-Length",str(target.stat().st_size))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.end_headers()
+                if self.command=="GET":
+                    try:
+                        with target.open("rb") as handle:
+                            shutil.copyfileobj(handle,self.wfile,length=1024*1024)
+                    except (BrokenPipeError,ConnectionResetError,ssl.SSLError):
+                        pass
                 return
             # All resources are streamed from the existing verified local nginx, not the public DNS name.
             connection=http.client.HTTPConnection("127.0.0.1",4173,timeout=120)
@@ -170,20 +224,39 @@ def reject_old_manifest(browser):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
+    parser.add_argument("--site",type=Path)
+    parser.add_argument("--runtime",type=Path)
     args=parser.parse_args()
+    if bool(args.site)!=bool(args.runtime):
+        parser.error("--site and --runtime must be supplied together")
+    site=args.site.resolve(strict=True) if args.site else None
+    runtime=args.runtime.resolve(strict=True) if args.runtime else None
+    identity=None
+    if site is not None:
+        assert site.is_dir() and runtime.is_dir()
+        assert not (site/"texlyre/core").exists()
+        html=(site/"latex.html").read_bytes()
+        assert html.count(b'<input id="unifiedBusytex" type="checkbox">')==1
+        assert b'<input id="unifiedBusytex" type="checkbox" checked>' not in html
+        release=json.loads((site/"open-math-release.json").read_bytes())
+        assert release["openMathSchema"]=="0009"
+        identity={"checkout":release["revision"],"htmlSha256":hashlib.sha256(html).hexdigest()}
+
     if not __debug__:
         raise RuntimeError("Assertions must remain enabled")
     old,new=reports()
     manifests=[new]
     result={"scope":"isolated-local-tls-preview-not-cloudflare","origin":ORIGIN,
             "releaseReady":False,"remoteWriteAllowed":False,"trials":{}}
+    if site is not None:
+        result.update(scope="isolated-complete-pages-tls-not-cloudflare",siteIdentity=identity)
     with tempfile.TemporaryDirectory() as folder:
         cert=Path(folder)/"cert.pem"
         key=Path(folder)/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
                         "-subj","/CN="+HOST,"-addext","subjectAltName=DNS:"+HOST,
                         "-keyout",str(key),"-out",str(cert)],check=True,capture_output=True,timeout=30)
-        server=ThreadingHTTPServer(("127.0.0.1",0),handler(manifests))
+        server=ThreadingHTTPServer(("127.0.0.1",0),handler(manifests,site,runtime))
         tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cert,key)
         server.socket=tls.wrap_socket(server.socket,server_side=True)
@@ -213,6 +286,9 @@ def main():
                     result["trials"]["reject-baseline"]={"status":"pass"}
                 finally:
                     browser.close()
+            if site is not None:
+                assert hashlib.sha256((site/"latex.html").read_bytes()).hexdigest()==identity["htmlSha256"]
+                print("PASS: exact complete Pages default-off HTML, no rewrite; fixed handoff runtime",flush=True)
             result["complete"]=True
         finally:
             server.shutdown()
