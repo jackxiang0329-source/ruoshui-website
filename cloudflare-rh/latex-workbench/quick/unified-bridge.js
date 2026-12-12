@@ -1,8 +1,8 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from 'texlyre-busytex';
 import {runnerOptions} from './busytex-contract.mjs';
-import {validateBridgeReport} from './unified-runtime-pins.mjs';
-import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
-const origin=location.origin;
+import {validateBridgeReport,sessionRuntime,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS} from './unified-runtime-pins.mjs';
+import {UNIFIED_PROTOCOL,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
+const origin=location.origin, runtime=sessionRuntime(location);
 const send=(type,data={},transfer=[])=>parent.postMessage({protocol:UNIFIED_PROTOCOL,type,...data},origin,transfer);
 let started=false;
 async function run(event){
@@ -17,9 +17,9 @@ async function run(event){
   send('progress',{stage:'compiling'});
   const classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
   const result=await new classes[snapshot.settings.engine](runner).compile(unifiedOptions(snapshot,origin));
-  const normalized=await unifiedResult(result);
+  const normalized=await unifiedResult(result,runtime);
   send('result',{result:normalized},normalized.success?[normalized.pdf.buffer]:[]);
- }catch(error){send('result',{result:{runtime:UNIFIED_RUNTIME,success:false,error:String(error?.message||error).slice(0,12000),log:''}})}
+ }catch(error){send('result',{result:{runtime,success:false,error:String(error?.message||error).slice(0,12000),log:''}})}
  finally{try{runner?.terminate()}catch{}}
 }
 async function ready(){
@@ -33,7 +33,9 @@ async function ready(){
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16*1024*1024)throw Error('中文资源清单过大');chunks.push(value)}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
  const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
  const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
- validateBridgeReport(report);
- window.addEventListener('message',run);send('ready',{runtime:UNIFIED_RUNTIME});
+ if(runtime===CAPACITY_PREVIEW_RELEASE){
+  if(validateBridgeReport(report,CAPACITY_PREVIEW_ASSETS,runtime)!=='fixed-runtime')throw Error('预览内核必须使用固定版本清单');
+ }else validateBridgeReport(report);
+ window.addEventListener('message',run);send('ready',{runtime});
 }
 ready().catch(error=>send('error',{message:String(error?.message||error).slice(0,2000)}));
