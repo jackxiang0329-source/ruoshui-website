@@ -20,7 +20,7 @@ export function verifyDeploymentWorkflow(source) {
     '部署安全测试、生产项目授权、数据库核验、部署必须按顺序执行');
   assert.match(source.slice(testStep, authStart), /run: node scripts\/test-rh-deploy-workflow\.mjs/,
     '部署前必须执行生产部署安全契约测试');
-  const gateContract = "  acceptance:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-main-latex-acceptance.yml\n  publication:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-latex-staged-acceptance.yml\n    with:\n      release_gate: true\n  deploy:\n    if: ${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' && needs.publication.result == 'success' }}\n    needs: [acceptance, publication]";
+  const gateContract = "  acceptance:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-main-latex-acceptance.yml\n  publication:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-latex-staged-acceptance.yml\n    with:\n      release_gate: true\n  research:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-restored-research-compatibility.yml\n  deploy:\n    if: ${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' && needs.publication.result == 'success' && needs.research.result == 'success' }}\n    needs: [acceptance, publication, research]";
   assert.ok(source.includes(gateContract+'\n'), '必须在同提交完整验收成功后才允许 main 部署，禁止继承生产密钥');
   assert.doesNotMatch(source.slice(source.indexOf('jobs:'),testStep), /continue-on-error:\s*true|secrets:\s*inherit/);
   assert.match(source.slice(0,testStep), /node scripts\/rh-deploy-identity\.mjs --checkout/,
@@ -71,6 +71,9 @@ export function verifyDeploymentWorkflow(source) {
     '0004_open_math_collaboration.sql',
     '0005_open_math_credits.sql',
     '0006_open_math_targets.sql',
+    '0007_open_math_discussion.sql',
+    '0008_open_math_follows.sql',
+    '0009_open_math_sources.sql',
   ];
   const loop = migration.match(/^\s*for file in ([^\n]+); do\s*\n\s+node scripts\/rh-deploy-identity\.mjs --fresh-release\s*\n\s+npx --yes wrangler@4 d1 execute "\$RHMATH_D1_DATABASE_ID" --remote --file "\$file"\s*\n\s+done\s*$/m);
   assert.ok(loop, '每个 D1 迁移前必须重新核验远端 main，且迁移命令不可跳过');
@@ -94,9 +97,11 @@ function deploymentMutations(source){
  };
  return [
   change('非 main 部署',"github.ref == 'refs/heads/main'","github.ref == 'refs/heads/preview'"),
-  change('省略完整验收依赖','needs: [acceptance, publication]','needs: []'),
+  change('省略完整验收依赖','needs: [acceptance, publication, research]','needs: []'),
   change('错误验收状态',"needs.acceptance.result == 'success'","needs.acceptance.result != 'success'"),
-  change('省略中文出版依赖','needs: [acceptance, publication]','needs: [acceptance]'),
+  change('省略中文出版依赖','needs: [acceptance, publication, research]','needs: [acceptance]'),
+  change('省略研究验收依赖','needs: [acceptance, publication, research]','needs: [acceptance, publication]'),
+  change('错误研究验收状态',"needs.research.result == 'success'","needs.research.result != 'success'"),
   change('错误中文出版状态',"needs.publication.result == 'success'","needs.publication.result != 'success'"),
   change('关闭中文出版完整矩阵','release_gate: true','release_gate: false'),
   change('替换中文出版验收','uses: ./.github/workflows/rhmath-latex-staged-acceptance.yml','uses: ./.github/workflows/untrusted.yml'),
@@ -106,6 +111,7 @@ function deploymentMutations(source){
   change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
   change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
   change('迁移顺序或重复项错误','cloudflare-rh/migrations/0003_open_math_verification.sql','cloudflare-rh/migrations/0002_open_math.sql'),
+  change('省略来源迁移',' cloudflare-rh/migrations/0009_open_math_sources.sql',''),
   change('删除公网schema门禁','run: node scripts/preflight-rh-public-schema.mjs --verify-production','run: echo skipped'),
   change('跳过公网schema门禁','- name: Verify live research schema cannot regress before production authorization','- name: Verify live research schema cannot regress before production authorization\n        if: false'),
   change('删除预览隔离预检','run: node scripts/preflight-rh-capacity-preview-deploy.mjs','run: echo skipped'),
@@ -210,7 +216,7 @@ jobs:
         run: |
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
           node -e 'const b={id:process.env.RHMATH_D1_DATABASE_ID};const id=process.env.RHMATH_D1_DATABASE_ID;if(b.id!==id)process.exit(1)'
-          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do
+          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql cloudflare-rh/migrations/0007_open_math_discussion.sql cloudflare-rh/migrations/0008_open_math_follows.sql cloudflare-rh/migrations/0009_open_math_sources.sql; do
             node scripts/rh-deploy-identity.mjs --fresh-release
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
@@ -325,5 +331,5 @@ jobs:
   assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("p.chromium.launch()","p.chromium")));
   assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("steps.browser_dependencies.outcome == 'success' && ","")));
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
-  console.log('RHMath deployment workflow contract passed on actual file; 18 identity/order/gate mutations rejected.');
+  console.log('RHMath deployment workflow contract passed on actual file; identity/order/gate mutations rejected.');
 }
