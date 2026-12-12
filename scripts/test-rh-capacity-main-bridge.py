@@ -88,6 +88,8 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         response = req.response()
         if req.method == "GET" and response is not None and response.status == 200:
             finished.add(req.url)
+            if req.url.startswith(prefix):
+                event("requestfinished",path=urlsplit(req.url).path,elapsedMs=round((time.monotonic()-started)*1000))
     context.on("requestfinished", complete)
     try:
         page = context.new_page()
@@ -162,6 +164,9 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
             assert archive.read("main.tex").decode("utf-8")==source
             assert archive.read("child.tex")==child
         assert page.locator(bridge_selector).count()==0
+        print("PDF_ZIP_VERIFIED "+json.dumps({"trial":label,"engine":engine,"pdfBytes":len(raw),
+              "pdfSha256":hashlib.sha256(raw).hexdigest(),"embeddedFonts":sorted(embedded),
+              "completedRequired":[name for name in PAIR+OVERLAY+('busytex_biber.js',) if prefix+name in finished]}),flush=True)
         for name in PAIR+OVERLAY+('busytex_biber.js',):
             assert prefix+name in finished, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
