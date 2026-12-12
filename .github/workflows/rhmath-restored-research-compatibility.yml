@@ -9,6 +9,7 @@ on:
       - 'scripts/test-rh-restored-research-browser.py'
       - 'scripts/serve-rh-restored-research.mjs'
       - 'cloudflare-rh/scripts/test-open-math-local.mjs'
+      - 'cloudflare-rh/scripts/sync-open-math-discovery.mjs'
       - 'cloudflare-rh/public/open-math*'
       - 'cloudflare-rh/src/worker.js'
       - 'cloudflare-rh/src/site-security.mjs'
@@ -34,6 +35,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Source discovery protocol regression (no external requests)
+        run: |
+          node cloudflare-rh/scripts/sync-open-math-discovery.mjs --self-test
+          node cloudflare-rh/scripts/sync-open-math-discovery.mjs
       - name: Actual SQLite migration and Worker endpoint regression
         run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
       - name: Verify schema structure and generated research directory
