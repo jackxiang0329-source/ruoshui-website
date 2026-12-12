@@ -114,9 +114,10 @@ export async function verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,
 }
 // Check the same approved static package before AND after the complete runtime
 // readback. This detects observed deployment drift, not an atomic Cloudflare snapshot.
-export async function verifyPreviewDelivery(args,fetcher=fetch){
+// The optional runtime reader is a unit-test seam only; CLI always uses the fixed verifier.
+export async function verifyPreviewDelivery(args,fetcher=fetch,readRuntime=verifyCapacityPreviewRemote){
  const before=await verifyPreviewSite(args,fetcher);
- const runtime=await verifyCapacityPreviewRemote(args.origin,fetcher);
+ const runtime=await readRuntime(args.origin,fetcher);
  if(runtime.release!==CAPACITY_PREVIEW_RELEASE||runtime.assets!==Object.keys(CAPACITY_PREVIEW_ASSETS).length
  ||runtime.totalBytes!==Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,x)=>n+x.bytes,0)||runtime.wrapperRangeVerified!==true)throw Error('Unexpected preview runtime receipt');
  const after=await verifyPreviewSite(args,fetcher);
