@@ -55,10 +55,13 @@ def verify_http(network, pins):
     print("PASS: full served byte identities", len(pins), flush=True)
     return {"resources":len(pins),"bytes":sum(pin["bytes"] for pin in pins.values())}
 
-def trial(browser, engine, viewport, label, cancel_first=False):
+def trial(browser, engine, viewport, label, cancel_first=False, *, network=None, origin=ORIGIN, preview=False):
     started=time.monotonic()
-    network = LocalPublicationNetwork(ORIGIN)
-    context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
+    network = network or LocalPublicationNetwork(ORIGIN)
+    prefix = origin + "/texlyre/core/busytex/"
+    query = "?rhmath-runtime=capacity1g" if preview else ""
+    bridge_selector = 'iframe[src="/texlyre/rhmath-bridge/bridge.html'+query+'"]'
+    context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True, ignore_https_errors=preview)
     network.bind(context)
     attempted, finished = [], set()
     context.on("request", lambda req: attempted.append(req.url))
@@ -69,7 +72,8 @@ def trial(browser, engine, viewport, label, cancel_first=False):
     context.on("requestfinished", complete)
     try:
         page = context.new_page()
-        page.goto(ORIGIN+"/latex.html", wait_until="domcontentloaded", timeout=30000)
+        page.goto(origin+"/latex.html"+query, wait_until="domcontentloaded", timeout=30000)
+        assert page.evaluate("location.origin")==origin
         expect(page.locator("#unifiedBusytex")).to_be_checked()
         source = source_for(engine)
         child = b"RHMathCapacityChild\n"
@@ -79,7 +83,7 @@ def trial(browser, engine, viewport, label, cancel_first=False):
         page.locator("#engine").select_option(engine)
         if cancel_first:
             # Cancel a real started WASM load, not a fabricated compile failure.
-            with context.expect_event("request", predicate=lambda req: req.method=="GET" and req.url==PREFIX+"busytex.wasm", timeout=120000):
+            with context.expect_event("request", predicate=lambda req: req.method=="GET" and req.url==prefix+"busytex.wasm", timeout=120000):
                 page.locator("#compile").click()
             expect(page.locator("#cancel")).to_be_enabled(timeout=10000)
             page.locator("#cancel").click()
@@ -87,14 +91,14 @@ def trial(browser, engine, viewport, label, cancel_first=False):
             expect(page.locator("#compile")).to_be_enabled(timeout=15000)
             expect(page.locator("#autoCompile")).not_to_be_checked()
             expect(page.locator("#pdfActions")).to_be_hidden()
-            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0,timeout=15000)
+            expect(page.locator(bridge_selector)).to_have_count(0,timeout=15000)
             expect(page.locator("#source")).to_have_value(source)
             expect(page.locator("#engine")).to_have_value(engine)
             # Wait beyond the idle scheduler interval; do not accept a late PDF.
             page.wait_for_timeout(4500)
             expect(page.locator("#status")).to_contain_text("编译已取消")
             expect(page.locator("#pdfActions")).to_be_hidden()
-            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
+            expect(page.locator(bridge_selector)).to_have_count(0)
             page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
             with page.expect_download() as cancelled_export:
                 page.locator("#exportZip").click()
@@ -104,7 +108,7 @@ def trial(browser, engine, viewport, label, cancel_first=False):
             expect(page.locator("#status")).to_contain_text("已请求下载工程 ZIP")
             expect(page.locator("#pdfActions")).to_be_hidden()
             expect(page.locator("#autoCompile")).not_to_be_checked()
-            expect(page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]')).to_have_count(0)
+            expect(page.locator(bridge_selector)).to_have_count(0)
             finished.clear()
             print("PASS: actual WASM request cancelled; original ZIP preserved; no late PDF or bridge",flush=True)
         page.locator("#compile").click()
@@ -135,9 +139,9 @@ def trial(browser, engine, viewport, label, cancel_first=False):
         with zipfile.ZipFile(exported.value.path()) as archive:
             assert archive.read("main.tex").decode("utf-8")==source
             assert archive.read("child.tex")==child
-        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        assert page.locator(bridge_selector).count()==0
         for name in PAIR+OVERLAY:
-            assert PREFIX+name in finished, "No completed HTTP GET: "+name
+            assert prefix+name in finished, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
