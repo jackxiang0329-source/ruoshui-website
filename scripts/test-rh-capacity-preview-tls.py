@@ -83,7 +83,13 @@ def handler(manifests,site=None,runtime=None):
         return target
 
     class Proxy(BaseHTTPRequestHandler):
-        protocol_version="HTTP/1.0"
+        # Complete Pages uses length-framed HTTP/1.1, avoiding a TLS shutdown
+        # immediately after each large data response. The nginx proxy fixture
+        # remains HTTP/1.0 because upstream framing is not always preserved.
+        protocol_version="HTTP/1.1" if site is not None else "HTTP/1.0"
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(120)
         def log_message(self,*args):
             pass
 
@@ -147,8 +153,8 @@ def handler(manifests,site=None,runtime=None):
                                           "expectedBytes":pins[name]["bytes"],"state":"server-interrupted",
                                           "errorType":type(error).__name__}),flush=True)
                                     raise
-                    except (BrokenPipeError,ConnectionResetError,ssl.SSLError):
-                        pass
+                    except (BrokenPipeError,ConnectionResetError,ssl.SSLError,TimeoutError):
+                        self.close_connection=True
                 return
             # All resources are streamed from the existing verified local nginx, not the public DNS name.
             connection=http.client.HTTPConnection("127.0.0.1",4173,timeout=120)
@@ -189,6 +195,38 @@ def handler(manifests,site=None,runtime=None):
             finally:
                 connection.close()
     return Proxy
+
+
+def verify_tls_framing(port,cert):
+    # Pin the ephemeral local CA. The connection is to loopback only, with
+    # a fixed Host header; the browser separately checks the isolated origin.
+    trust=ssl.create_default_context(cafile=str(cert))
+    trust.check_hostname=False
+    connection=http.client.HTTPSConnection("127.0.0.1",port,context=trust,timeout=15)
+    try:
+        headers={"Host":HOST,"Accept-Encoding":"identity"}
+        connection.request("GET",MANIFEST,headers=headers)
+        response=connection.getresponse()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert int(response.headers["Content-Length"])>0
+        assert len(response.read())==int(response.headers["Content-Length"])
+        sock=connection.sock
+        assert sock is not None
+        path=MANIFEST.removesuffix("rhmath-chinese-overlay.json")+"busytex_biber.js"
+        connection.request("HEAD",path,headers=headers)
+        response=connection.getresponse()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert int(response.headers["Content-Length"])==3688 and response.read()==b""
+        assert connection.sock is sock
+        connection.request("GET",path,headers=headers)
+        response=connection.getresponse()
+        body=response.read()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert len(body)==3688 and hashlib.sha256(body).hexdigest()==bridge.PREVIEW_EXTRA["busytex_biber.js"]["sha256"]
+        assert connection.sock is sock
+        print("PASS: actual local TLS HTTP/1.1 manifest/HEAD/GET framing and persistent socket, fixed wrapper bytes",flush=True)
+    finally:
+        connection.close()
 
 
 def verify_explicit_selection(browser):
@@ -301,6 +339,8 @@ def main():
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
+            if site is not None:
+                verify_tls_framing(port,cert)
             # Chromium's fixed host resolver sends the named HTTPS origin solely to local TLS.
             # The request allowlist additionally rejects every other HTTP(S)/WebSocket destination.
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
