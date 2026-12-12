@@ -152,7 +152,9 @@ jobs:
         id: browser_ready
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
-          sudo apt-get install -y poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
       - name: Build actual main-site static editor
         id: recovery_build
         working-directory: .
@@ -342,7 +344,9 @@ jobs:
           "$RUNNER_TEMP/handoff-venv/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/handoff-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
       - name: Actual complete Pages bytes in isolated HTTPS browser (no remote writes)
         run: |
           set -euo pipefail
