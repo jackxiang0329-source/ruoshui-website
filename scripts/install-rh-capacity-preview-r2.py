@@ -41,7 +41,7 @@ def preview_plan(directory, pair, report, checkout, run):
                          contentType="application/javascript" if name.endswith(".js") else
                          "application/wasm" if name.endswith(".wasm") else "application/octet-stream",
                          customMetadata={"sha256":pin["sha256"],"release":CANDIDATE_VERSION}))
-    if len(rows) != 15 or {row["name"] for row in rows} != set(profile["pins"]):
+    if len(rows) != 16 or {row["name"] for row in rows} != set(profile["pins"]):
         raise ValueError("预览资源数量异常")
     return {"schema":1,"scope":"local-preview-plan-not-authorization","release":CANDIDATE_VERSION,
             "objects":rows,"totalBytes":delivery["totalBytes"],"receipt":receipt,
