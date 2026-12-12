@@ -101,3 +101,21 @@ export function validateBridgeReport(report,assets=ASSETS,release=RELEASE){
  if(!keys(report,['schema','kind','status','nativeImage','resourceRoot','baseLoader','packageDatabaseSha256','packages','files','required','assets'])||report.status!=='candidate-not-compiled'||!identity(report.baseLoader,assets['texlive-extra.js']))throw Error('统一候选资源清单或基础加载器版本不匹配');
  return 'candidate-build';
 }
+
+// Local build reports are evidence of packaging only. A publicly served session
+// must not accept a candidate build report without the exact fixed runtime.
+export function validateSessionBridgeReport(report,location){
+ const runtime=sessionRuntime(location);
+ const mode=runtime===CAPACITY_PREVIEW_RELEASE
+  ?validateBridgeReport(report,CAPACITY_PREVIEW_ASSETS,runtime)
+  :validateBridgeReport(report);
+ if(mode==='fixed-runtime')return runtime;
+ let loopback=false;
+ try{
+  const url=new URL(location?.origin);
+  loopback=url.origin===location.origin&&['http:','https:'].includes(url.protocol)
+   &&['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+ }catch{}
+ if(runtime!==RELEASE||!loopback)throw Error('公网或独立预览必须使用固定内核版本清单；本地构建清单不得用于发布');
+ return runtime;
+}
