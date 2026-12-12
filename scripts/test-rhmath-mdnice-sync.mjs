@@ -59,7 +59,7 @@ test('public JPEG slots are disabled by default, bounded and never overwritten',
  env.MDNICE_IMAGES_ENABLED='1';env.MDNICE_IMAGE_LIMIT={limit:async()=>({success:true})};
  env.MDNICE_PUBLIC_IMAGES={
   head:async key=>objects.get(key)||null,
-  get:async key=>objects.get(key)||null,
+  get:async key=>{const o=objects.get(key);return o?{...o,body:new Blob([o.body]).stream()}:null},
   put:async(key,bytes,opts)=>{
    assert.equal(opts.onlyIf.get('If-None-Match'),'*');if(objects.has(key))return null;
    const object={size:bytes.byteLength,body:bytes,httpMetadata:opts.httpMetadata,customMetadata:opts.customMetadata};objects.set(key,object);return object;
@@ -82,6 +82,37 @@ test('public JPEG slots are disabled by default, bounded and never overwritten',
  assert.deepEqual(new Uint8Array(await image.arrayBuffer()),jpeg);
  assert.equal((await mdniceSync(req('images/1/'+'0'.repeat(64)+'.jpg'),env)).status,404);
  assert.equal((await mdniceSync(req('images/1','DELETE'),env)).status,405);
+});
+
+test('hash-addressed image GET verifies the actual bounded R2 stream, not metadata alone',async()=>{
+ const {env}=setup();
+ env.MDNICE_IMAGES_ENABLED='1';env.MDNICE_IMAGE_LIMIT={limit:async()=>({success:true})};
+ const jpeg=Uint8Array.from([255,216,255,224,0,2,255,217]);
+ const sha=createHash('sha256').update(jpeg).digest('hex');
+ const path='images/1/'+sha+'.jpg';
+ let meta={size:jpeg.length,httpMetadata:{contentType:'image/jpeg'},customMetadata:{sha256:sha}},chunks=[jpeg],cancelled=0;
+ const stream=()=>new ReadableStream({start(controller){for(const chunk of chunks)controller.enqueue(chunk);controller.close()},cancel(){cancelled++}});
+ env.MDNICE_PUBLIC_IMAGES={head:async()=>meta,get:async()=>({...meta,body:stream()})};
+ const good=await mdniceSync(req(path),env);
+ assert.equal(good.status,200);assert.deepEqual(new Uint8Array(await good.arrayBuffer()),jpeg);
+ const head=await mdniceSync(req(path,'HEAD'),env);
+ assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(jpeg.length));assert.equal(await head.text(),'');
+ for(const bad of [Uint8Array.from([255,216,255,224,1,2,255,217]),jpeg.slice(0,-1),new Uint8Array(27001),Uint8Array.from([0,0,0,0,0,0,0,0])]){
+  chunks=[bad];
+  const result=await mdniceSync(req(path),env);
+  assert.equal(result.status,502);assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await result.json(),{error:'invalid_stored_image'});
+ }
+ chunks=[jpeg.slice(0,3),jpeg.slice(3)];
+ assert.equal((await mdniceSync(req(path),env)).status,200);
+ for(const size of [NaN,-1,4.5,27001,'8']){
+  meta={...meta,size};
+  assert.equal((await mdniceSync(req(path),env)).status,404);
+ }
+ meta={...meta,size:jpeg.length};
+ env.MDNICE_PUBLIC_IMAGES.get=async()=>({...meta,body:new ReadableStream({start(c){c.enqueue(new Uint8Array(27001))},cancel(){cancelled++}})});
+ assert.equal((await mdniceSync(req(path),env)).status,502);
+ assert.equal(cancelled,1);
 });
 
 test('conditional POST works through unchanged outer gate; cross-site and PUT denied',async()=>{
