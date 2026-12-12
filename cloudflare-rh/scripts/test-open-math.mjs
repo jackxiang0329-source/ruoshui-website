@@ -419,3 +419,26 @@ console.log("Source identity deduplication and source-category filtering passed"
 assert.ok(combinedIndex.rows.find(r=>r.id==="source-erdos-1").aliasIds.includes("source-unsolved-1"));
 assert.ok(linkIndex.rows.find(r=>r.id==="source-mo-123").aliasIds.includes("source-link-mo-123"));
 console.log("Existing cross-source alias preservation passed");
+
+ 
+// The production context review is a historical source audit, not equivalence proof.
+{
+ const raw=await readFile(new URL('../vendor/research-text-context-review.json',import.meta.url));
+ const review=JSON.parse(raw.toString('utf8'));
+ assert.equal(review.schema,1);
+ assert.equal(review.revision,'8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93');
+ assert.equal(review.scope,'Source-context review, not formal equivalence proof. No deletion is authorized.');
+ // Exact reviewed source snapshot: updating this pin requires a reviewed replacement.
+ assert.equal(createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex'),'e072267de854a9789ed621a863ab021c7fc43005');
+ assert.equal(review.decisions.length,55);
+ const groups=new Set(),records=new Set();
+ for(const group of review.decisions){
+  assert.match(group.id,/^[a-f0-9]{24}$/);assert.ok(!groups.has(group.id));groups.add(group.id);
+  assert.equal(group.decision,'retain-pending-equivalence');
+  assert.ok(typeof group.noteZh==='string'&&/[\u3400-\u9fff]/.test(group.noteZh));
+  assert.ok(Array.isArray(group.records)&&group.records.length>=2);
+  for(const record of group.records){assert.match(record,/^oeis:A\d{6}$/);assert.ok(!records.has(record));records.add(record)}
+ }
+ assert.equal(records.size,125);
+ console.log('生产数学上下文审校：55组、125条原始来源记录完整保留；未认证数学等价或授权删除');
+}
