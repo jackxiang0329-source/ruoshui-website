@@ -49,3 +49,7 @@ node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
 ## 完整候选资源移交（待新版 CI 验证）
 
 成功完成九轮回环实编、完整安装计划和隔离 HTTPS 双引擎/错误版本拒绝后，工作流额外输出 `capacity-preview-handoff-not-release`（7日保留）。包含 runtime/（15项真实资源）、pair/（固定内核及保留收据）、evidence/（原始九轮、验收收据、安装计划、TLS报告）、bridge/（真实构建桥接及对应源码）、handoff.json（实际 checkout、run、全部文件长度与SHA-256）。重新移交前从实际字节重算安装计划并与原计划逐字节比较；仅全部通过才上传该成品。原诊断产物仍保留。该产物不具备远程写入授权；受信发布环境必须独立核实 GitHub run 成功及 artifact 身份、重算摘要并经明确审批，禁止直接将 handoff.json 当作签名或启用生产。完整网站仍须在目标提交下构建，并显式传入桥接目录；此产物不是 Pages 全站部署包。
+
+## 远程安装强制绑定完整移交成品
+
+远程模式（`--apply` 与 `--verify-remote`）必须额外提供 `--handoff <已下载的完整移交目录>` 及由受信管理员独立核实的 `RHMATH_PREVIEW_R2_APPROVED_HANDOFF_SHA256`。原 runtime、pair、result.json 参数必须指向该目录内固定路径。连接 R2 前独立重算完整文件清单、九轮凭证、HTTPS 双引擎与旧清单拒绝报告、桥接成品及安装计划；校验失败不创建远程客户端。原审批 checkout/run/report SHA 与桶隔离门禁继续保留。本地计划模式不受影响。该摘要是审批绑定，不是签名，管理员仍须确认 GitHub 成功 run 和 artifact 身份。无远程凭据或审批时不得安装。
