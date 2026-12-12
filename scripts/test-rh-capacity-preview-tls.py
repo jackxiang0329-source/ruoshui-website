@@ -246,6 +246,12 @@ def verify_tls_framing(port,cert):
         connection.close()
 
 
+def phase(name):
+    # Flush before each potentially blocking browser API; usable even if the
+    # outer command deadline terminates the process before its final report.
+    print("TLS_BROWSER_PHASE "+json.dumps({"phase":name}),flush=True)
+
+
 def worker_network_differential(browser):
     """Read the same immutable bytes in a dedicated Worker with two routing modes.
 
@@ -257,18 +263,22 @@ def worker_network_differential(browser):
     pin=bridge.fixed_assets()[name]
     outcomes=[]
     for mode in ("intercept-all","intercept-denied-only"):
+        phase("worker-"+mode+"-context")
         network=PreviewNetwork(selective=mode=="intercept-denied-only")
         context=browser.new_context(ignore_https_errors=True,service_workers="block")
         finished=[]
         failed=[]
         try:
+            phase("worker-"+mode+"-bind")
             network.bind(context)
             context.on("requestfinished",lambda req:finished.append(req.url) if req.url==url else None)
             context.on("requestfailed",lambda req:failed.append(req.failure) if req.url==url else None)
             page=context.new_page()
             # A fixed same-origin JSON document avoids running any site scripts.
+            phase("worker-"+mode+"-navigate")
             page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
             assert page.evaluate("location.origin")==ORIGIN
+            phase("worker-"+mode+"-xhr")
             observed=page.evaluate("""({url,bytes,sha256})=>new Promise((resolve,reject)=>{
                 const script=`
                 self.onmessage=async({data})=>{
@@ -302,6 +312,7 @@ def worker_network_differential(browser):
             network.verify()
             outcomes.append({"mode":mode,"observed":observed,"completedEvents":len(finished),"failedEvents":failed})
         finally:
+            phase("worker-"+mode+"-close-context")
             context.close()
             network.verify()
     print("WORKER_NETWORK_DIFFERENTIAL "+json.dumps({"scope":"diagnostic-only-not-compiler-acceptance","outcomes":outcomes}),flush=True)
@@ -310,17 +321,23 @@ def worker_network_differential(browser):
 def verify_selective_blocking(browser):
     # Exercise the same network policy used by the complete-site compiler.
     # Deliberately denied requests stay in this separate negative-test context.
+    phase("selective-negative-context")
     network=PreviewNetwork(selective=True)
     context=browser.new_context(ignore_https_errors=True,service_workers="block")
+    phase("selective-negative-bind")
     network.bind(context)
     denied=[]
     context.on("requestfailed",lambda req:denied.append(req.url))
     try:
+        phase("selective-negative-new-page")
         page=context.new_page()
+        phase("selective-negative-navigate")
         page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
         assert page.evaluate("location.origin")==ORIGIN
+        phase("selective-negative-http")
         assert page.evaluate("""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""")
         assert "https://blocked.invalid/resource" in denied
+        phase("selective-negative-websocket")
         assert page.evaluate("""()=>new Promise(resolve=>{
             const socket=new WebSocket('wss://'+location.host+'/blocked-test');
             const timer=setTimeout(()=>{socket.close();resolve(false)},5000);
@@ -336,6 +353,7 @@ def verify_selective_blocking(browser):
             raise AssertionError("Denied network attempts were not reported")
         print("PASS: selective network blocks nonlocal HTTPS and same-origin WebSocket; negative context only",flush=True)
     finally:
+        phase("selective-negative-close-context")
         context.close()
 
 
@@ -456,26 +474,41 @@ def main():
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
             with sync_playwright() as p:
                 if site is not None:
+                    phase("diagnostic-browser-launch")
                     browser=p.chromium.launch(args=launch_args)
                     try:
+                        phase("selective-negative-start")
                         verify_selective_blocking(browser)
+                        phase("worker-differential-start")
                         worker_network_differential(browser)
-                    finally:browser.close()
+                    finally:
+                        phase("diagnostic-browser-close")
+                        browser.close()
+                phase("explicit-selection-browser-launch")
                 browser=p.chromium.launch(args=launch_args)
-                try:verify_explicit_selection(browser)
-                finally:browser.close()
+                try:
+                    phase("explicit-selection-start")
+                    verify_explicit_selection(browser)
+                finally:
+                    phase("explicit-selection-browser-close")
+                    browser.close()
                 print("COMPILER_NETWORK_MODE "+("intercept-denied-only" if site is not None else "intercept-all"),flush=True)
                 for label,engine,viewport in (("preview-xe","xelatex",{"width":1280,"height":900}),
                                              ("preview-lua","lualatex",{"width":390,"height":844})):
+                    phase(label+"-browser-launch")
                     browser=p.chromium.launch(args=launch_args)
                     try:
+                        phase(label+"-compiler-start")
                         result["trials"][label]=bridge.trial(browser,engine,viewport,label,
                             network=PreviewNetwork(selective=site is not None),origin=ORIGIN,preview=True,production_candidate=args.production_candidate)
                     finally:
+                        phase(label+"-browser-close")
                         browser.close()
                 manifests[0]=new if args.production_candidate else old
+                phase("wrong-manifest-browser-launch")
                 browser=p.chromium.launch(args=launch_args)
                 try:
+                    phase("wrong-manifest-start")
                     reject_old_manifest(browser)
                     result["trials"]["reject-baseline"]={"status":"pass"}
                 finally:
@@ -485,6 +518,7 @@ def main():
                 print("PASS: exact complete Pages default-off HTML, no rewrite; fixed handoff runtime",flush=True)
             result["complete"]=True
         finally:
+            phase("tls-server-shutdown")
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
