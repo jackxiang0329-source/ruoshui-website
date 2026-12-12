@@ -81,6 +81,18 @@ export const capacityPreviewObjectKey=name=>{
  if(!Object.hasOwn(CAPACITY_PREVIEW_ASSETS,name))throw Error('未知预览资源');
  return CAPACITY_PREVIEW_RELEASE+'/'+CAPACITY_PREVIEW_ASSETS[name].sha256+'/'+name;
 };
+// Proposed production resources have their own immutable namespace and URL prefix.
+// No existing session selector or public route is activated by these declarations.
+export const CAPACITY_PRODUCTION_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-v1';
+export const CAPACITY_PRODUCTION_PREFIX=PREFIX+'capacity1g-v1/';
+export const CAPACITY_PRODUCTION_ASSETS=CAPACITY_PREVIEW_ASSETS;
+export function capacityProductionObjectKey(name){
+ if(!Object.hasOwn(CAPACITY_PRODUCTION_ASSETS,name))throw Error('未知正式候选资源');
+ return CAPACITY_PRODUCTION_RELEASE+'/'+CAPACITY_PRODUCTION_ASSETS[name].sha256+'/'+name;
+}
+export function capacityProductionReport(){
+ return {...bridgeReport(),runtime:CAPACITY_PRODUCTION_RELEASE};
+}
 export const CAPACITY_PREVIEW_QUERY='?rhmath-runtime=capacity1g';
 export const isCapacityPreviewOrigin=origin=>typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.rhmath\.pages\.dev$/.test(origin);
 export function sessionRuntime(location){
