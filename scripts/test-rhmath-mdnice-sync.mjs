@@ -110,9 +110,10 @@ test('hash-addressed image GET verifies the actual bounded R2 stream, not metada
   assert.equal((await mdniceSync(req(path),env)).status,404);
  }
  meta={...meta,size:jpeg.length};
+ const priorCancelled=cancelled;
  env.MDNICE_PUBLIC_IMAGES.get=async()=>({...meta,body:new ReadableStream({start(c){c.enqueue(new Uint8Array(27001))},cancel(){cancelled++}})});
  assert.equal((await mdniceSync(req(path),env)).status,502);
- assert.equal(cancelled,1);
+ assert.equal(cancelled,priorCancelled+1);
 });
 
 test('conditional POST works through unchanged outer gate; cross-site and PUT denied',async()=>{
