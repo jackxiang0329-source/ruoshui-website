@@ -197,6 +197,55 @@ jobs:
       - name: Real browser HTTPS preview handshake with fixed local assets only
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-tls.json"
+      - name: Assemble portable verified preview handoff (no credentials)
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/capacity-preview-handoff"
+          mkdir "$root"
+          mv "$RUNNER_TEMP/preview-runtime" "$root/runtime"
+          mkdir "$root/pair" "$root/evidence"
+          for name in busytex.js busytex.wasm retention-receipt.json; do
+            cp "$RUNNER_TEMP/capacity-candidate-input/$name" "$root/pair/$name"
+          done
+          for name in result.json verified-bridge-receipt.json preview-install-plan.json preview-tls.json; do
+            cp "$RUNNER_TEMP/capacity-main-bridge-evidence/$name" "$root/evidence/$name"
+          done
+          node ../../scripts/stage-rh-unified-bridge.mjs ../../dist-rh-latex/texlyre/rhmath-bridge "$root/bridge"
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-capacity-preview-r2.py "$root/runtime" "$root/pair" "$root/evidence/result.json" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --output "$root/recomputed-plan.json"
+          cmp "$root/evidence/preview-install-plan.json" "$root/recomputed-plan.json"
+          rm "$root/recomputed-plan.json"
+          python3 -B - "$root" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          tls=json.loads((root/"evidence/preview-tls.json").read_text())
+          assert tls["scope"]=="isolated-local-tls-preview-not-cloudflare"
+          assert tls["complete"] is True and tls["releaseReady"] is False and tls["remoteWriteAllowed"] is False
+          assert set(tls["trials"])=={"preview-xe","preview-lua","reject-baseline"}
+          assert all(row["status"]=="pass" for row in tls["trials"].values())
+          files={}
+          for path in sorted(root.rglob("*")):
+              assert not path.is_symlink()
+              if path.is_dir(): continue
+              assert path.is_file() and path.stat().st_size>0
+              with path.open("rb") as handle:
+                  files[path.relative_to(root).as_posix()]={"bytes":path.stat().st_size,"sha256":hashlib.file_digest(handle,"sha256").hexdigest()}
+          report={"schema":1,"scope":"verified-preview-handoff-not-release","checkout":os.environ["GITHUB_SHA"],
+                  "workflowRun":os.environ["GITHUB_RUN_ID"],"releaseReady":False,"remoteWriteAllowed":False,
+                  "files":files,"totalBytes":sum(v["bytes"] for v in files.values())}
+          with (root/"handoff.json").open("x",encoding="utf-8") as handle:
+              json.dump(report,handle,indent=2)
+              handle.write("\n")
+          print("PASS: portable preview handoff",len(files),"files",report["totalBytes"],"bytes")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: capacity-preview-handoff-not-release
+          path: ${{ runner.temp }}/capacity-preview-handoff/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
