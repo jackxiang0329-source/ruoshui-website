@@ -6,9 +6,9 @@ import {sampleVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
 let n=0;const ok=v=>{assert.ok(v);n++},eq=(a,b)=>{assert.deepEqual(a,b);n++};
 const nodes=new Map(),doc={getElementById(id){if(!nodes.has(id))nodes.set(id,{value:'',disabled:false,textContent:'',children:[],replaceChildren(){this.children=[];this.value=''},append(o){this.children.push(o);if(this.children.length===1)this.value=o.value}});return nodes.get(id)},createElement(){return {value:'',textContent:''}}};
 const $=id=>doc.getElementById('gaProject'+id),first=createProject('first','旧工程','voxel',sampleVoxel,1);
-let data=encodeProjectSnapshot([first]),active=false,allow=true,restored=[],downloads=[],serial=0,channel={postMessage(){serial++}},deferRead=null,stamp=2,id=0;
-const read=async()=>{if(deferRead)await deferRead;return data};
-const write=async(next,expected)=>{if(expected!==data.raw)throw Error('冲突');data=encodeProjectSnapshot(next);return data};
+let data=encodeProjectSnapshot([first]),active=false,allow=true,restored=[],downloads=[],serial=0,channel={postMessage(){serial++}},deferRead=null,deferWrite=null,readFailure=false,stamp=2,id=0;
+const read=async()=>{if(deferRead)await deferRead;if(readFailure)throw Error('读取故障');return data};
+const write=async(next,expected)=>{if(expected!==data.raw)throw Error('冲突');data=encodeProjectSnapshot(next);const committed=data;if(deferWrite)await deferWrite;return committed};
 const ui=mountGameProjects({getCurrent:()=>({kind:'voxel',game:sampleVoxel}),canOperate:()=>!active,restore:(kind,game)=>restored.push({kind,game}),download:(...args)=>downloads.push(args),read,write,doc,makeChannel:()=>channel,listen:()=>{},approve:()=>allow,newId:()=> 'new'+(++id),now:()=>stamp++});
 ok($('New').disabled);await $('Refresh').onclick();ok(!$('New').disabled);
 $('List').value='first';$('List').onchange();ok(!$('Restore').disabled);await $('Restore').onclick();eq(restored.length,1);
@@ -20,4 +20,23 @@ let release;deferRead=new Promise(r=>{release=r});const pending=$('Restore').onc
 await $('Refresh').onclick();const old=data;data=encodeProjectSnapshot([...data.projects,createProject('other','并发工程','voxel',sampleVoxel,10)]);await $('Save').onclick();eq(data.projects.length,3);eq(data.projects[1].versions.length,old.projects[1].versions.length);ok($('Save').disabled);
 await $('Refresh').onclick();$('Import').files=[{size:500,text:async()=>exportProject(first)}];await $('Import').onchange();eq(data.projects.length,4);eq($('List').value,'new2');eq(data.projects[3].versions,first.versions);
 await $('Delete').onclick();eq(data.projects.length,3);eq(restored.length,1);
+// Read failure must invalidate a previously loaded snapshot.
+readFailure=true;await $('Refresh').onclick();
+ok($('New').disabled&&$('Save').disabled&&$('Import').disabled);
+readFailure=false;await $('Refresh').onclick();ok(!$('New').disabled);
+// A local commit completes while a newer cross-tab notification is pending.
+let releaseWrite;deferWrite=new Promise(r=>{releaseWrite=r});
+const saving=$('New').onclick(),committed=data;
+data=encodeProjectSnapshot([...committed.projects,createProject('external2','另一标签页','voxel',sampleVoxel,20)]);
+channel.onmessage();releaseWrite();await saving;deferWrite=null;
+ok($('New').disabled&&$('Save').disabled&&$('Import').disabled);
+ok($('Status').textContent.includes('已提交')&&$('Status').textContent.includes('重新读取'));
+eq(data.projects.at(-1).id,'external2');
+await $('Refresh').onclick();ok(!$('New').disabled);ok($('List').children.some(x=>x.value==='external2'));
+// A completed commit whose UI epoch was invalidated is also not reusable.
+deferWrite=new Promise(r=>{releaseWrite=r});
+const savingDuringAi=$('New').onclick();active=true;ui.update();
+releaseWrite();await savingDuringAi;deferWrite=null;active=false;ui.update();
+ok($('New').disabled&&$('Import').disabled);ok($('Status').textContent.includes('已提交'));
+await $('Refresh').onclick();ok(!$('New').disabled);
 console.log('GameAnything 工程异步控制器：'+n+'项断言通过');
