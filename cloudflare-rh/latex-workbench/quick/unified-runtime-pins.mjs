@@ -68,6 +68,20 @@ export function bridgeReport(){
  return {schema:1,kind:'rhmath-chinese-overlay',resourceRoot:'/texmf/texmf-dist/',runtime:RELEASE,assets:Object.fromEntries(['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].map(name=>[name,ASSETS[name]]))};
 }
 
+// Isolated candidate profile, never a production release selector.
+export const CAPACITY_PREVIEW_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v1';
+export const CAPACITY_PREVIEW_ASSETS=Object.freeze({...ASSETS,
+ 'busytex.js':Object.freeze({bytes:271048,sha256:'0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08'}),
+ 'busytex.wasm':Object.freeze({bytes:32504998,sha256:'9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c'})
+});
+export const capacityPreviewObjectKey=name=>{
+ if(!Object.hasOwn(CAPACITY_PREVIEW_ASSETS,name))throw Error('未知预览资源');
+ return CAPACITY_PREVIEW_RELEASE+'/'+CAPACITY_PREVIEW_ASSETS[name].sha256+'/'+name;
+};
+export function capacityPreviewReport(){
+ return {...bridgeReport(),runtime:CAPACITY_PREVIEW_RELEASE};
+}
+
 // 握手仅认证清单格式和固定标识，不证明实际下载字节或编译成功。
 export function validateBridgeReport(report,assets=ASSETS,release=RELEASE){
  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
