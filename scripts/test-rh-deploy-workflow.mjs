@@ -233,6 +233,21 @@ jobs:
   }
   assert.ok(acceptance.includes("'ruoshui/integration-sdk-font-differential-20261211'"));
   assert.ok(acceptance.includes("'ruoshui/integration-cloud-release-gates-20261212'"));
+  // A new stacked integration PR must not silently lose browser acceptance.
+  function verifyIntegrationTrigger(workflow){
+   const pr=workflow.match(/^  pull_request:\s*\n([\s\S]*?)(?=^\S)/m)?.[1]||'';
+   const branches=pr.match(/^    branches:\s*\n([\s\S]*?)(?=^    \w|$)/m)?.[1]||'';
+   assert.match(branches,/^      - 'ruoshui\/integration-\*'\s*$/m,'integration target wildcard missing');
+   assert.doesNotMatch(branches,/^\s*- ['"]?!/m,'integration target exclusion');
+   const paths=pr.slice(pr.indexOf('    paths:'));
+   for(const file of ['.github/workflows/rhmath-main-latex-acceptance.yml','scripts/test-rh-deploy-workflow.mjs','scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs']){
+    assert.ok(paths.includes("'"+file+"'"),'missing PR acceptance path: '+file);
+   }
+  }
+  verifyIntegrationTrigger(acceptance);
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-obsolete'")));
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-*'\n      - '!ruoshui/integration-release-*'")));
+  assert.throws(()=>verifyIntegrationTrigger(acceptance.replaceAll("      - 'scripts/ruoshui-release-readback.mjs'\n","")));
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  short-link-browser:\s*\n\s+uses: \.\/\.github\/workflows\/ruoshui-short-links-browser\.yml$/m);
   const shortBrowser=await readFile(resolve('.github/workflows/ruoshui-short-links-browser.yml'),'utf8');
