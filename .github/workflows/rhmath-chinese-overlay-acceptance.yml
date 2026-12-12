@@ -31,6 +31,9 @@ on:
       - 'scripts/stage-rh-unified-bridge.mjs'
       - 'scripts/test-rh-unified-bridge-stage.mjs'
       - 'scripts/verify-rh-unified-remote.mjs'
+      - 'scripts/test-rh-unified-local-r2.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'cloudflare-rh/src/worker.js'
       - 'scripts/build-rh-latex.mjs'
       - 'cloudflare-rh/public/_headers'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
@@ -150,6 +153,11 @@ jobs:
             docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/unified-runtime/$name"
           done
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
+      - name: Real local workerd R2 delivery and main-site PDF acceptance
+        working-directory: .
+        run: |
+          npm install --prefix "$RUNNER_TEMP/r2-emulator" --no-audit --no-fund --save-exact miniflare@4.20260730.0
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python"
           rm -rf "$RUNNER_TEMP/unified-runtime"
       - uses: actions/upload-artifact@v4
         with:

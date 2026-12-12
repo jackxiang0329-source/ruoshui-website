@@ -1,5 +1,7 @@
 // 对实际部署的同源资源逐个流式核验：不能用R2元数据替代完整字节。
 import {createHash} from 'node:crypto';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {ASSETS,PREFIX,RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 export async function verifyRemoteUnified(origin,fetcher=fetch){
  const u=new URL(origin);
@@ -22,4 +24,7 @@ export async function verifyRemoteUnified(origin,fetcher=fetch){
  }
  return {release:RELEASE,totalBytes:total,assets:Object.keys(ASSETS).length};
 }
-if(process.argv[2])console.log(await verifyRemoteUnified(process.argv[2]));
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ if(process.argv.length!==3)throw Error('用法: node scripts/verify-rh-unified-remote.mjs <明确同源地址>');
+ console.log(await verifyRemoteUnified(process.argv[2]));
+}

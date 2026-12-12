@@ -1,9 +1,11 @@
 """Real same-origin main editor to existing BusyTeX bridge. No production data."""
-import subprocess
+import os, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-ORIGIN="http://127.0.0.1:4173"
+ORIGIN=os.environ.get("RHMATH_UNIFIED_TEST_ORIGIN","http://127.0.0.1:4173")
+if ORIGIN not in ("http://127.0.0.1:4173","http://127.0.0.1:4180"):
+    raise ValueError("Local CI origin only")
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
     ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
