@@ -167,3 +167,17 @@ await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>{throw Er
 await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>({ok:true,json:async()=>({success:false})})),/响应无效/);
 await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>({ok:true,json:async()=>({success:true,result:{...gateProject(),name:'other'}})})),/项目身份/);
 console.log('独立预览云端只读审计模拟断言通过');
+
+const target={bucket:'capacity-preview',productionBucket:'runtime-prod',origin:'https://abc123.rhmath.pages.dev'};
+const targetFetch=p=>async(url,opts)=>{
+ eq(opts.method,'GET');eq(opts.redirect,'error');
+ return {ok:true,json:async()=>({success:true,result:p})};
+};
+const verifiedTarget=await verifyCapacityCloudMetadata({account,token,previewTarget:target},targetFetch(gateProject()));
+eq(verifiedTarget.previewTargetVerified,true);
+eq(/capacity-preview|runtime-prod|abc123|fixture-token/.test(JSON.stringify(verifiedTarget)),false);
+for(const bad of [null,{}, {...target,bucket:'wrong'}, {...target,productionBucket:'wrong'}, {...target,origin:'https://other.rhmath.pages.dev'}])
+ await rejects(()=>verifyCapacityCloudMetadata({account,token,previewTarget:bad},targetFetch(gateProject())),/实际桶绑定/);
+for(const project of [gateProject(prod,{}),gateProject(prod,{...candidatePreview,r2_buckets:{...candidatePreview.r2_buckets,RHMATH_BUSYTEXT_PREVIEW_ASSETS:{name:'capacity-preview',jurisdiction:'eu'}}}),gateProject({...prod,r2_buckets:{...prod.r2_buckets,RHMATH_BUSYTEXT_ASSETS:{name:'runtime-prod',jurisdiction:'eu'}}}),gateProject({...prod,r2_buckets:{MEDIA:{name:'capacity-preview'}}})])
+ await rejects(()=>verifyCapacityCloudMetadata({account,token,previewTarget:target},targetFetch(project)),/实际桶绑定/);
+console.log('实际Pages目标绑定只读模拟回归通过；不返回桶名或凭据');
