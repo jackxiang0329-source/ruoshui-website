@@ -29,8 +29,13 @@ async function ready(){
  const url=runtimeResourcePrefix(runtime)+'rhmath-chinese-overlay.json';
  const response=await fetch(url,options);
  if(response.status!==200||response.redirected||response.url!==origin+url||response.headers.has('Content-Range')||!response.body)throw Error('统一中文资源包未安装');
- const reader=response.body.getReader(),chunks=[];let total=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16*1024*1024)throw Error('中文资源清单过大');chunks.push(value)}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
+ const reader=response.body.getReader(),chunks=[];let total=0,complete=false;
+ try{for(;;){const {done,value}=await reader.read();if(done){complete=true;break}total+=value.byteLength;if(total>16*1024*1024)throw Error('中文资源清单过大');chunks.push(value)}}finally{
+  // EOF is already a completed transfer. Cancel only incomplete/error reads,
+  // not a successful manifest stream. Keep the lock cleanup on both paths.
+  if(!complete){try{await reader.cancel()}catch{}}
+  reader.releaseLock();
+ }
  const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
  const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  if(validateSessionBridgeReport(report,location)!==runtime)throw Error('统一引擎版本不匹配');
