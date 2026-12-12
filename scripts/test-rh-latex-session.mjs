@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {compileInSession,protocol} from '../cloudflare-rh/src/latex-session-client.js';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,UNIFIED_BRIDGE,unifiedSnapshot,unifiedOptions,unifiedResult} from '../cloudflare-rh/latex-workbench/quick/unified-compile.mjs';
-import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime,validateSessionBridgeReport,bridgeReport,capacityPreviewReport,ASSETS} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 function fixture(runtime='siglum',location={origin:'https://rhmath.example'}){
  const listeners=new Set(),sent=[],stages=[];let removed=0,frame;
  const host={location,addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
@@ -93,3 +93,22 @@ const prod=fixture('busytex',{origin:'https://rhmath.pages.dev',search:CAPACITY_
 assert.equal((await unifiedResult({success:false},CAPACITY_PREVIEW_RELEASE)).runtime,CAPACITY_PREVIEW_RELEASE);
 await assert.rejects(unifiedResult({},'other'),/无效/);
 console.log('PASS: preview session version, origin, stale handshake and mixed result refusal (mock frame).');
+
+// Actual bridge validation helper: unsigned local build reports never authorize
+// a public same-origin session. No resource requests or source transfer in these unit cases.
+const fixed=bridgeReport();
+const localBuild={schema:fixed.schema,kind:fixed.kind,resourceRoot:fixed.resourceRoot,assets:fixed.assets,
+ status:'candidate-not-compiled',nativeImage:'fixture',baseLoader:ASSETS['texlive-extra.js'],
+ packageDatabaseSha256:'0'.repeat(64),packages:[],files:[],required:[]};
+for(const origin of ['http://127.0.0.1:4173','http://localhost:4173','https://[::1]:4173']){
+ assert.equal(validateSessionBridgeReport(localBuild,{origin,search:''}),UNIFIED_RUNTIME);
+}
+for(const origin of ['https://rhmath.pages.dev','https://abc123.rhmath.pages.dev','https://127.0.0.1.example','https://localhost.evil.example','https://example.com','null','http://127.0.0.1:4173/path']){
+ assert.throws(()=>validateSessionBridgeReport(localBuild,{origin,search:''}),/固定内核版本清单/);
+}
+assert.equal(validateSessionBridgeReport(fixed,{origin:'https://rhmath.pages.dev',search:CAPACITY_PREVIEW_QUERY}),UNIFIED_RUNTIME);
+assert.equal(validateSessionBridgeReport(capacityPreviewReport(),previewLocation),CAPACITY_PREVIEW_RELEASE);
+assert.throws(()=>validateSessionBridgeReport(localBuild,previewLocation),/固定内核版本清单/);
+assert.throws(()=>validateSessionBridgeReport(fixed,previewLocation),/版本不匹配/);
+assert.throws(()=>validateSessionBridgeReport(capacityPreviewReport(),{origin:previewLocation.origin,search:''}),/版本不匹配/);
+console.log('PASS: loopback-only candidate build reports; production/preview fixed version required (unit contract).');
