@@ -77,8 +77,28 @@ async function imageBytes(request){
 }
 function imageMeta(object){
  const sha=object?.customMetadata?.sha256;
- if(!/^[a-f0-9]{64}$/.test(sha||'')||object.size<4||object.size>IMAGE_LIMIT||object.httpMetadata?.contentType!=='image/jpeg')return null;
+ if(!/^[a-f0-9]{64}$/.test(sha||'')||!Number.isSafeInteger(object.size)||object.size<4||object.size>IMAGE_LIMIT||object.httpMetadata?.contentType!=='image/jpeg')return null;
  return sha;
+}
+// A hash-addressed public URL must describe the bytes actually served, not
+// just R2 custom metadata. Limit allocation before consuming the body.
+async function verifiedImageBody(object,sha){
+ const reader=object.body?.getReader?.();
+ if(!reader)throw Error('invalid_image_body');
+ const bytes=new Uint8Array(object.size);let offset=0,complete=false;
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done){complete=true;break}
+   if(!(value instanceof Uint8Array)||offset+value.byteLength>bytes.length)throw Error('invalid_image_length');
+   bytes.set(value,offset);offset+=value.byteLength;
+  }
+ }finally{
+  if(!complete){try{await reader.cancel()}catch{}}
+  reader.releaseLock();
+ }
+ if(offset!==bytes.length||!isBoundedJpeg(bytes)||await digestHex(bytes)!==sha)throw Error('invalid_image_identity');
+ return bytes;
 }
 async function publishedImages(request,env,u){
  const method=request.method,path=u.pathname;
@@ -93,8 +113,13 @@ async function publishedImages(request,env,u){
   if(sha){
    if(!['GET','HEAD'].includes(method))return reply(405,{error:'method_not_allowed'});
    const object=method==='HEAD'?await bucket.head(key):await bucket.get(key);
-   if(!object||imageMeta(object)!==sha)return reply(404,{error:'image_not_found'});
-   return new Response(method==='HEAD'?null:object.body,{status:200,headers:{'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'cross-origin','Referrer-Policy':'no-referrer'}});
+   if(!object||imageMeta(object)!==sha){
+    if(method==='GET'&&object?.body)try{await object.body.cancel()}catch{}
+    return reply(404,{error:'image_not_found'});
+   }
+   let body=null;
+   if(method==='GET')try{body=await verifiedImageBody(object,sha)}catch{return reply(502,{error:'invalid_stored_image'})}
+   return new Response(body,{status:200,headers:{'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'cross-origin','Referrer-Policy':'no-referrer'}});
   }
   if(method!=='POST'&&method!=='GET')return reply(405,{error:'method_not_allowed'});
   if(!await authorized(request,env))return reply(401,{error:'unauthorized'});
