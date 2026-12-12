@@ -12,6 +12,8 @@ on:
       - 'cloudflare-rh/scripts/sync-open-math-discovery.mjs'
       - 'cloudflare-rh/scripts/run-open-math-team.mjs'
       - 'cloudflare-rh/scripts/verify-open-math-batch.mjs'
+      - 'cloudflare-rh/scripts/verify-open-math.mjs'
+      - 'scripts/test-rh-lean-runner-infrastructure.mjs'
       - 'scripts/test-ruoshui-brand.mjs'
       - 'cloudflare-rh/public/open-math*'
       - 'cloudflare-rh/src/worker.js'
@@ -50,6 +52,8 @@ jobs:
         run: |
           node cloudflare-rh/scripts/verify-open-math-batch.mjs --self-test
           node cloudflare-rh/scripts/verify-open-math-batch.mjs
+          node cloudflare-rh/scripts/verify-open-math.mjs --self-test
+          node scripts/test-rh-lean-runner-infrastructure.mjs
       - name: Actual SQLite migration and Worker endpoint regression
         run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
       - name: Verify schema structure and generated research directory
