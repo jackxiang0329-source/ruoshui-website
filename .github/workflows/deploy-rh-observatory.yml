@@ -14,6 +14,7 @@ on:
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/ruoshui-cloud-preflight.mjs'
       - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
+      - 'scripts/preflight-rh-capacity-preview-deploy.mjs'
       - 'scripts/ruoshui-release-readback.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/test-rh-office-*'
@@ -116,6 +117,8 @@ jobs:
             *) echo "::error::Cloudflare project lookup HTTP $code"; exit 1 ;;
           esac
           node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){console.error("Expected rhmath with production branch main; verify settings");process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev"){console.error("Exact requested hostname not assigned");process.exit(1)}'
+      - name: Verify capacity preview isolation before production writes
+        run: node scripts/preflight-rh-capacity-preview-deploy.mjs
       - name: Verify short link activation and isolated bindings before production writes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
