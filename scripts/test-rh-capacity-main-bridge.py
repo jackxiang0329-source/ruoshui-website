@@ -9,6 +9,7 @@ import sys
 import zipfile
 from pathlib import Path
 from urllib.request import Request
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cloudflare-rh/latex-workbench"))
 from capacity_candidate import candidate_identities, fixed_assets
@@ -64,6 +65,24 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
     context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True, ignore_https_errors=preview)
     network.bind(context)
     attempted, finished = [], set()
+    # Bounded diagnostics for isolated synthetic documents; no bodies, headers
+    # containing credentials, query parameters, external requests, or user files.
+    trace = []
+    def event(kind, **data):
+        if len(trace)<240:
+            trace.append({"kind":kind,**data})
+    def response_trace(response):
+        p=urlsplit(response.url)
+        if p.netloc==urlsplit(origin).netloc:
+            headers=response.headers
+            event("response",path=p.path,status=response.status,mime=headers.get("content-type","")[:120],
+                  length=headers.get("content-length","")[:40],range=headers.get("content-range","")[:80])
+    def failed_trace(request):
+        p=urlsplit(request.url)
+        event("requestfailed",path=p.path[:500] if p.netloc==urlsplit(origin).netloc else "[blocked nonlocal]",
+              error=(request.failure or "")[:240])
+    context.on("response",response_trace)
+    context.on("requestfailed",failed_trace)
     context.on("request", lambda req: attempted.append(req.url))
     def complete(req):
         response = req.response()
@@ -72,6 +91,9 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
     context.on("requestfinished", complete)
     try:
         page = context.new_page()
+        page.on("console",lambda message:event("console",level=message.type,text=message.text[:600]) if message.type in ("error","warning") else None)
+        page.on("pageerror",lambda error:event("pageerror",text=str(error)[:600]))
+        page.on("worker",lambda worker:event("worker",path=urlsplit(worker.url).path[:500]))
         page.goto(origin+"/latex.html"+query, wait_until="domcontentloaded", timeout=30000)
         assert page.evaluate("location.origin")==origin
         expect(page.locator("#unifiedBusytex")).to_be_checked()
@@ -146,6 +168,9 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
         return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first,"engine":engine,"viewport":viewport,"elapsedMs":round((time.monotonic()-started)*1000),"embeddedFonts":sorted(embedded)}
+    except Exception:
+        print("FAILURE_TRACE "+json.dumps({"trial":label,"engine":engine,"events":trace},ensure_ascii=False),flush=True)
+        raise
     finally:
         context.close()
         network.verify()
