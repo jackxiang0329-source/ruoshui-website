@@ -1,5 +1,5 @@
 import {articleClipboardText,publicationReport,publicationWarnings} from './mdnice-formula.js';
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart,insertionSnapshot,commitInsertion,rasterAssetBytes,verifyPublicJpeg} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart,insertionSnapshot,commitInsertion,rasterAssetBytes,verifyPublicJpeg,readSyncJson} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -383,19 +383,19 @@ async function withSync(fn){
 const syncFetch=(path,signal,options={})=>fetch('/api/mdnice/v1/'+path,{...options,signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
 $('syncCheck').onclick=()=>withSync(async signal=>{
  syncReady=false;syncVersion=null;
- const r=await syncFetch('status',signal),v=await r.json();signal.throwIfAborted();
+ const r=await syncFetch('status',signal),v=await readSyncJson(r,signal,4096);signal.throwIfAborted();
  syncReady=r.ok&&v.configured===true&&v.scope==='single-private-workspace';
  syncStatus(syncReady?'私有工作区已配置；请先读取远端。':'私有同步未启用。');
 });
 $('syncRead').onclick=()=>withSync(async signal=>{
  syncVersion=null;const token=syncToken();
  const r=await syncFetch('library',signal,{headers:{Authorization:'Bearer '+token}});
- if(r.status===404){signal.throwIfAborted();syncVersion='new';syncStatus('远端尚无快照，可选择首次上传。');return}
+ if(r.status===404){const v=await readSyncJson(r,signal,4096);signal.throwIfAborted();if(v?.error!=='no_snapshot'||token!==syncToken())throw Error('无法确认远端为空');syncVersion='new';syncStatus('远端尚无快照，可选择首次上传。');return}
  if(!r.ok)throw Error('读取失败（HTTP '+r.status+'）');
  const etag=r.headers.get('ETag');if(!/^"[A-Za-z0-9_-]{1,128}"$/.test(etag||''))throw Error('远端版本无效');
- const raw=await r.text();signal.throwIfAborted();
+ const remote=await readSyncJson(r,signal);signal.throwIfAborted();
  if(token!==syncToken())throw Error('同步令牌已变化');
- capture();const result=mergeBackup(library,raw,id);
+ capture();const result=mergeBackup(library,JSON.stringify(remote),id);
  if(result.added||result.presetsAdded||result.assetsAdded){
   if(!confirm('将远端快照无损合并到本机？新增 '+result.added+' 篇文章、'+result.presetsAdded+' 个主题、'+result.assetsAdded+' 张图片；同编号不同内容另存。')){syncStatus('已取消合并，不允许覆盖远端。');return}
   if(!change(()=>result.next))throw Error('合并失败，保留原有数据');
@@ -412,8 +412,10 @@ $('syncPush').onclick=()=>{
  withSync(async signal=>{
   const r=await syncFetch('library',signal,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(version==='new'?{'If-None-Match':'*'}:{'If-Match':version})},body:raw});
   signal.throwIfAborted();
-  if(r.status===412){syncVersion=null;syncStatus('远端已被其他设备更新，未覆盖。请重新读取并合并。');return}
-  if(!r.ok)throw Error('上传失败（HTTP '+r.status+'）');
+  if(r.status===412){syncVersion=null;syncStatus('远端已被其他设备更新；本次写入结果无法确认，请重新读取并合并。');return}
+  if(!r.ok)throw Error('上传结果未确认（HTTP '+r.status+'）；请重新读取远端');
+  const ack=await readSyncJson(r,signal,4096);signal.throwIfAborted();
+  if(r.status!==200||ack?.ok!==true||token!==syncToken())throw Error('上传回执无效，请重新读取远端');
   const etag=r.headers.get('ETag');if(!/^"[A-Za-z0-9_-]{1,128}"$/.test(etag||''))throw Error('远端版本无效');
   syncVersion=etag;syncStatus('已上传点击时的私有快照；后续编辑不会自动上传。');
  });
