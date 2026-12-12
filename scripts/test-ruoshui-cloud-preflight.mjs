@@ -1,6 +1,6 @@
 import {RELEASE,CAPACITY_PREVIEW_RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyCapacityPreviewDeploymentGate,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyCapacityPreviewDeploymentGate,verifyCapacityCloudMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -147,3 +147,23 @@ console.log('短链发布前开关与独立数据库门禁模拟通过；未访�
  const zero=edit(p=>p.deployment_configs.production.env_vars.RUOSHUI_SHORT_LINKS={type:'plain_text',value:'0'});
  eq((await verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(zero))).status,'metadata-verified');
  console.log('短链逐项快照漂移与 D1 绑定身份回归通过：'+n+' 项累计计数');
+
+const auditCalls=[];
+const auditFetch=async(url,opts)=>{
+ auditCalls.push({url,opts});
+ return {ok:true,json:async()=>({success:true,result:gateProject()})};
+};
+const actualAudit=await verifyCapacityCloudMetadata({account,token},auditFetch);
+eq(actualAudit.projectVerified,true);
+eq(actualAudit.capacityPreviewMetadata,status('candidate','metadata-only'));
+eq(auditCalls.length,1);
+eq(auditCalls[0].url,'https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/rhmath');
+eq(auditCalls[0].opts.method,'GET');eq(auditCalls[0].opts.redirect,'error');
+eq(auditCalls[0].opts.headers.Authorization,'Bearer '+token);
+eq(/capacity-preview|abc123|runtime-prod|fixture-token/.test(JSON.stringify(actualAudit)),false);
+for(const bad of [{account:'x',token},{account,token:''},{account,token:'a\nb'}])await rejects(()=>verifyCapacityCloudMetadata(bad,()=>{throw Error('must not call')}),/缺少有效/);
+await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>({ok:false,status:403})),/HTTP 403/);
+await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>{throw Error(token)}),/^Error: Cloudflare 元数据请求失败$/);
+await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>({ok:true,json:async()=>({success:false})})),/响应无效/);
+await rejects(()=>verifyCapacityCloudMetadata({account,token},async()=>({ok:true,json:async()=>({success:true,result:{...gateProject(),name:'other'}})})),/项目身份/);
+console.log('独立预览云端只读审计模拟断言通过');
