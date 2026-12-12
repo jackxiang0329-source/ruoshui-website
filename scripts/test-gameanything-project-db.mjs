@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createProject,appendProject,parseProjects,exportProject,importProject} from '../cloudflare-rh/public/gameanything-projects.mjs';
-import {encodeProjectSnapshot,decodeProjectSnapshot,readStoredProjects,saveStoredProjects,PROJECT_DB_MAX,PROJECT_DB_LIMIT,PROJECT_DB_NAME} from '../cloudflare-rh/public/gameanything-project-db.mjs';
+import {encodeProjectSnapshot,decodeProjectSnapshot,readStoredProjects,saveStoredProjects,PROJECT_DB_MAX,PROJECT_DB_LIMIT,PROJECT_DB_NAME,PROJECT_BACKUP_LIMIT,exportProjectBackup,importProjectBackup,mergeProjectBackup} from '../cloudflare-rh/public/gameanything-project-db.mjs';
 import {ASSET_DB_NAME} from '../cloudflare-rh/public/gameanything-asset-db.mjs';
 import {sampleVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++},ok=v=>{assert.ok(v);n++},bad=f=>{assert.throws(f);n++},reject=async f=>{await assert.rejects(f);n++};
@@ -33,4 +33,14 @@ eq((await readStoredProjects({factory:fresh,legacy:()=>null})).projects,[]);eq((
 const full=Array.from({length:PROJECT_DB_MAX},(_,i)=>({...first,id:'p'+i}));eq(encodeProjectSnapshot(full).projects,full);
 bad(()=>encodeProjectSnapshot([...full,another]));bad(()=>encodeProjectSnapshot([first,first]));bad(()=>decodeProjectSnapshot('x'.repeat(PROJECT_DB_LIMIT+1)));bad(()=>parseProjects(encodeProjectSnapshot(full).raw));bad(()=>encodeProjectSnapshot([{...first,versions:[{at:1,game:{}}]}]));
 eq(importProject(exportProject(second),'copy'),{...second,id:'copy'});
+eq(importProjectBackup(exportProjectBackup([second,another])),[second,another]);
+eq(mergeProjectBackup([second],[second,another]),[second,another]);
+eq(mergeProjectBackup([second],[]),[second]);
+bad(()=>mergeProjectBackup([second],[first,another]));
+bad(()=>mergeProjectBackup(full,[another]));
+bad(()=>importProjectBackup('x'.repeat(PROJECT_BACKUP_LIMIT+1)));
+bad(()=>importProjectBackup('{"schema":"wrong","projects":[]}'));
+bad(()=>importProjectBackup(JSON.stringify({schema:'ruoshui-game-projects-backup/1',projects:[first,first]})));
+const restored=await saveStoredProjects(importProjectBackup(exportProjectBackup([second,another])),empty.raw,opts);
+eq(restored.projects,[second,another]);eq((await readStoredProjects(opts)).projects,[second,another]);eq(reads,1);
 console.log('GameAnything 独立工程IndexedDB：'+n+'项断言通过');
