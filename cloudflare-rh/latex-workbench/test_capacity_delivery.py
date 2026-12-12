@@ -21,12 +21,14 @@ class DeliveryTests(unittest.TestCase):
         self.pair = root / "pair"
         self.assets.mkdir()
         self.pair.mkdir()
-        base = {name: ("baseline:"+name).encode() for name in m.NAMES}
+        base = {name: ("baseline:"+name).encode() for name in m.BASELINE_NAMES}
         base["busytex.wasm"] = wasm(9216)
         self.fixed = {name: meta(data) for name,data in base.items()}
+        extra = {"busytex_biber.js":b"fixture wrapper"}
+        self.extra = {name:meta(data) for name,data in extra.items()}
         self.changed = {"busytex.js": b"experimental JS", "busytex.wasm": wasm(16384)}
         self.pins = {name: meta(data) for name,data in self.changed.items()}
-        for name,data in {**base,**self.changed}.items():
+        for name,data in {**base,**self.changed,**extra}.items():
             (self.assets/name).write_bytes(data)
         for name,data in self.changed.items():
             (self.pair/name).write_bytes(data)
@@ -39,7 +41,7 @@ class DeliveryTests(unittest.TestCase):
                         "releaseReady":False,"remoteInstallAllowed":False}
         self.receipt_path = self.pair/"retention-receipt.json"
         self.receipt_path.write_text(json.dumps(self.receipt),encoding="utf-8")
-        for name, value in (("fixed_assets",lambda: self.fixed), ("PAIR",self.pins)):
+        for name, value in (("fixed_assets",lambda: self.fixed), ("PAIR",self.pins), ("PREVIEW_EXTRA",self.extra)):
             patcher = patch.object(m,name,value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -49,7 +51,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_valid_isolated_evidence(self):
         result = self.verify()
-        self.assertEqual(len(result["resources"]),15)
+        self.assertEqual(len(result["resources"]),16)
         self.assertEqual(result["retainedSource"]["artifact"],16535541747)
         self.assertEqual(result["retainedSource"]["receiptSha256"],meta(self.receipt_path.read_bytes())["sha256"])
         self.assertFalse(result["releaseReady"])
@@ -59,7 +61,10 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(result["totalBytes"],sum(r["bytes"] for r in result["resources"]))
         for row in result["resources"]:
             self.assertTrue(row["candidatePath"].startswith(m.CANDIDATE_VERSION+"/"))
-            self.assertTrue(row["baselinePath"].startswith(m.BASELINE_VERSION+"/"))
+            if row["name"] in self.extra:
+                self.assertIsNone(row["baselinePath"])
+            else:
+                self.assertTrue(row["baselinePath"].startswith(m.BASELINE_VERSION+"/"))
             self.assertNotEqual(row["candidatePath"],row["baselinePath"])
             self.assertNotIn("key",row)
 
@@ -77,6 +82,13 @@ class DeliveryTests(unittest.TestCase):
         (self.assets/"texlive-extra.data").unlink()
         with self.assertRaisesRegex(ValueError,"exactly"):
             self.verify()
+
+    def test_worker_import_missing_or_modified(self):
+        target=self.assets/"busytex_biber.js"
+        target.unlink()
+        with self.assertRaises(ValueError): self.verify()
+        target.write_bytes(b"bad")
+        with self.assertRaises(ValueError): self.verify()
 
     def test_extra(self):
         (self.assets/"unexpected").touch()
@@ -113,8 +125,8 @@ class DeliveryTests(unittest.TestCase):
             self.verify()
 
     def bridge_fixture(self):
-        pins = {**self.fixed, **self.pins}
-        served = {"resources":15,"bytes":sum(v["bytes"] for v in pins.values())}
+        pins = {**self.fixed, **self.pins, **self.extra}
+        served = {"resources":16,"bytes":sum(v["bytes"] for v in pins.values())}
         return {"schema":2,"scope":"experimental loopback main-site bridge",
                 "candidate":self.pins,"retainedSource":m.verified_retention_receipt(self.pair,self.pins),
                 "checkout":"a"*40,"workflowRun":"12345","releaseReady":False,"remoteWriteAllowed":False,
@@ -134,7 +146,7 @@ class DeliveryTests(unittest.TestCase):
         result = self.verify_bridge(report)
         self.assertEqual(result["trialCount"],9)
         self.assertEqual(result["rollbackPins"],self.fixed)
-        self.assertEqual(result["candidatePins"],{**self.fixed,**self.pins})
+        self.assertEqual(result["candidatePins"],{**self.fixed,**self.pins,**self.extra})
         self.assertEqual(result["reportSha256"],meta((Path(self.tmp.name)/"result.json").read_bytes())["sha256"])
         self.assertFalse(result["releaseReady"])
         self.assertFalse(result["remoteWriteAllowed"])
