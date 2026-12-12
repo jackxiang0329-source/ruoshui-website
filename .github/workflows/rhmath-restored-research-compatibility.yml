@@ -10,6 +10,9 @@ on:
       - 'cloudflare-rh/scripts/test-open-math-local.mjs'
       - 'cloudflare-rh/public/open-math*'
       - 'cloudflare-rh/src/worker.js'
+      - 'cloudflare-rh/src/site-security.mjs'
+      - 'scripts/test-ruoshui-site-security.mjs'
+      - 'cloudflare-rh/public/research-hub.html'
 permissions:
   contents: read
 jobs:
@@ -25,6 +28,10 @@ jobs:
           node-version: '22'
       - name: Actual SQLite migration and Worker endpoint regression
         run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
+      - name: Verify schema structure and generated research directory
+        run: |
+          node --experimental-sqlite scripts/test-ruoshui-site-security.mjs
+          node scripts/test-rhmath-research-hub.mjs
       - name: Check restored browser module syntax
         run: |
           node --check cloudflare-rh/public/open-math-collaboration.js
