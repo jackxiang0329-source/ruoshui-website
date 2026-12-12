@@ -69,8 +69,41 @@ try{
  assert.deepEqual(restored.assets,[seed.asset]);
  assert.deepEqual(await b.evaluate(()=>api.readStoredAssets()),restored);
  assert.deepEqual(await b.evaluate(()=>api.readStoredProjects()),winner);
+ // Exercise the new project backup against real browser transactions.
+ // Preserve the race winner, add a two-version project, and reject collisions.
+ const prepared=await a.evaluate(async()=>{
+  const current=await api.readStoredProjects();
+  const first=api.createProject('backup-project','整库备份工程','voxel',api.sampleVoxel,3);
+  const two=api.appendProject(first,'voxel',{...api.sampleVoxel,title:'历史第二版'},4);
+  const merged=api.mergeProjectBackup(current.projects,[two]);
+  const saved=await api.saveStoredProjects(merged,current.raw);
+  return {saved,two,backup:api.exportProjectBackup(saved.projects)};
+ });
+ assert.deepEqual(prepared.saved.projects,[...winner.projects,prepared.two]);
+ assert.equal(prepared.two.versions.length,2);
+ const imported=await b.evaluate(async({backup,expected})=>{
+  const old=await api.readStoredProjects();
+  if(old.raw!==expected)throw Error('wrong snapshot');
+  const incoming=api.importProjectBackup(backup);
+  const same=api.mergeProjectBackup(old.projects,incoming);
+  let conflict=false;
+  try{api.mergeProjectBackup(old.projects,[{...incoming.at(-1),name:'冲突工程'}])}catch{conflict=true}
+  return {same,conflict,after:await api.readStoredProjects()};
+ },{backup:prepared.backup,expected:prepared.saved.raw});
+ assert.deepEqual(imported.same,prepared.saved.projects);
+ assert.equal(imported.conflict,true);assert.deepEqual(imported.after,prepared.saved);
+ const emptyProjects=await a.evaluate(async()=>{
+  const current=await api.readStoredProjects();return api.saveStoredProjects([],current.raw);
+ });
+ assert.deepEqual(emptyProjects.projects,[]);
+ const restoredProjects=await b.evaluate(async({backup,expected})=>api.saveStoredProjects(api.importProjectBackup(backup),expected),{backup:prepared.backup,expected:emptyProjects.raw});
+ assert.deepEqual(restoredProjects,prepared.saved);
+ await assert.rejects(()=>a.evaluate(async({backup,expected})=>api.saveStoredProjects(api.importProjectBackup(backup),expected),{backup:prepared.backup,expected:emptyProjects.raw}));
+ await a.reload();
+ const afterReload=await a.evaluate(async()=>({projects:await (await import('/gameanything-project-db.mjs')).readStoredProjects(),assets:await (await import('/gameanything-asset-db.mjs')).readStoredAssets()}));
+ assert.deepEqual(afterReload.projects,prepared.saved);assert.deepEqual(afterReload.assets,restored);
  assert.deepEqual(external,[]);
- console.log('PASS: real Chromium IndexedDB legacy migration, two-tab CAS, reload, asset backup restore, DB isolation and no external requests');
+ console.log('PASS: real Chromium IndexedDB legacy migration, two-tab CAS, reload, asset and project whole-library backup restore, version preservation, conflict rejection, DB isolation and no external requests');
 }finally{
  try{if(context)await context.close()}finally{try{if(browser)await browser.close()}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}}
 }
