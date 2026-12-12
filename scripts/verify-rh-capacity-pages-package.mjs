@@ -45,9 +45,12 @@ export function verifyPagesContract({release,routes,html},checkout){
 }
 const fields=(value,names)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===names.length&&names.every(x=>Object.hasOwn(value,x));
 const fonts=['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'];
-export function verifyCompletePagesTls(report,checkout,htmlSha256){
+export function verifyCompletePagesTls(report,checkout,htmlSha256,{productionCandidate=false}={}){
+ if(typeof productionCandidate!=='boolean')throw Error('Invalid TLS evidence mode');
+ const scope=productionCandidate?'isolated-production-candidate-tls-not-cloudflare':'isolated-complete-pages-tls-not-cloudflare';
+ const origin=productionCandidate?'https://rhmath.pages.dev':'https://capacity-fixture.rhmath.pages.dev';
  if(!fields(report,['scope','origin','releaseReady','remoteWriteAllowed','complete','siteIdentity','trials'])
- ||report.scope!=='isolated-complete-pages-tls-not-cloudflare'||report.origin!=='https://capacity-fixture.rhmath.pages.dev'
+ ||report.scope!==scope||report.origin!==origin
  ||report.releaseReady!==false||report.remoteWriteAllowed!==false||report.complete!==true
  ||!fields(report.siteIdentity,['checkout','htmlSha256'])||report.siteIdentity.checkout!==checkout||report.siteIdentity.htmlSha256!==htmlSha256
  ||!fields(report.trials,['preview-xe','preview-lua','reject-baseline'])
