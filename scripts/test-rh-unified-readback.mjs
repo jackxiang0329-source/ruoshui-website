@@ -11,7 +11,10 @@ const server=createServer((req,res)=>{
  const h={'Content-Length':String(body.length),'Content-Type':'application/wasm','ETag':etag};
  if(req.url.startsWith('/range-')){
   const expected='bytes=0-'+(body.length-1);
-  if(req.headers.range!==expected||req.headers['if-range']!==etag||req.headers['accept-encoding']!=='identity'){res.writeHead(400);res.end();return;}
+  // Undici appends identity automatically for a Range request even when supplied explicitly.
+  // Accept repeated identity tokens, but never a missing token or another encoding.
+  const encodings=(req.headers['accept-encoding']||'').split(',').map(x=>x.trim().toLowerCase());
+  if(req.headers.range!==expected||req.headers['if-range']!==etag||!encodings.every(x=>x==='identity')){res.writeHead(400);res.end();return;}
   const partial={...h,'Content-Range':'bytes 0-'+(body.length-1)+'/'+body.length};
   switch(req.url){
    case '/range-fallback':res.writeHead(200,h);res.end(body);return;
