@@ -27,6 +27,11 @@ export function verifyDeploymentWorkflow(source) {
     '生产任务必须验证实际检出提交');
   assert.match(source.slice(testStep,authStart), /node scripts\/rh-deploy-identity\.mjs --fresh-release/,
     '生产授权前必须核对最新 main');
+  const schemaGate=source.indexOf('- name: Verify live research schema cannot regress before production authorization');
+  assert.ok(schemaGate>testStep&&schemaGate<authStart,'公网研究 schema 防降级检查必须先于授权及所有生产写入');
+  const schemaStep=source.slice(schemaGate,authStart);
+  assert.match(schemaStep,/run: node scripts\/preflight-rh-public-schema\.mjs --verify-production\s*$/);
+  assert.doesNotMatch(schemaStep,/continue-on-error:|if:|secrets\./);
   const auth = source.slice(authStart, migrationStart);
   assert.match(auth, /test -n "\$CLOUDFLARE_API_TOKEN"/,
     '部署前必须检查 Cloudflare API Token');
@@ -101,6 +106,8 @@ function deploymentMutations(source){
   change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
   change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
   change('迁移顺序或重复项错误','cloudflare-rh/migrations/0003_open_math_verification.sql','cloudflare-rh/migrations/0002_open_math.sql'),
+  change('删除公网schema门禁','run: node scripts/preflight-rh-public-schema.mjs --verify-production','run: echo skipped'),
+  change('跳过公网schema门禁','- name: Verify live research schema cannot regress before production authorization','- name: Verify live research schema cannot regress before production authorization\n        if: false'),
   change('删除预览隔离预检','run: node scripts/preflight-rh-capacity-preview-deploy.mjs','run: echo skipped'),
   change('跳过预览隔离预检','- name: Verify capacity preview isolation before production writes','- name: Verify capacity preview isolation before production writes\n        if: false'),
   change('忽略预览隔离预检失败','- name: Verify capacity preview isolation before production writes','- name: Verify capacity preview isolation before production writes\n        continue-on-error: true'),
