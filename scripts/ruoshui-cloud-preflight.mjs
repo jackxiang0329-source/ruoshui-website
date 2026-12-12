@@ -98,7 +98,7 @@ export function verifyCapacityPreviewDeploymentGate(project){
  return {...audit,scope:'仅配置元数据；未验证远程资源、权限或预览编译，不启用内核'};
 }
 // Dedicated read-only Pages metadata check, independent of database migrations.
-export async function verifyCapacityCloudMetadata({account,token},fetcher=fetch){
+export async function verifyCapacityCloudMetadata({account,token,previewTarget},fetcher=fetch){
  if(typeof account!=='string'||!/^[0-9a-f]{32}$/i.test(account)||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户或令牌');
  let response;
  try{
@@ -111,6 +111,21 @@ export async function verifyCapacityCloudMetadata({account,token},fetcher=fetch)
  if(data?.success!==true||!object(data.result))throw Error('Cloudflare 响应无效');
  const project=data.result;
  if(project.name!=='rhmath'||project.production_branch!=='main'||project.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ if(previewTarget!==undefined){
+  // The installer uses the default S3 jurisdiction endpoint. Do not infer its target
+  // from locally supplied names alone or accept a jurisdiction it cannot address.
+  const config=project.deployment_configs;
+  const audit=inspectCapacityPreviewMetadata(config);
+  const production=config?.production?.r2_buckets?.RHMATH_BUSYTEXT_ASSETS;
+  const preview=config?.preview?.r2_buckets?.RHMATH_BUSYTEXT_PREVIEW_ASSETS;
+  const actualOrigin=plain(config?.preview?.env_vars?.RHMATH_BUSYTEXT_PREVIEW_ORIGIN);
+  const defaultJurisdiction=b=>b?.jurisdiction==null||b.jurisdiction==='default';
+  if(!object(previewTarget)||audit.status!=='candidate'||!production||!preview
+   ||previewTarget.bucket!==preview.name||previewTarget.productionBucket!==production.name
+   ||previewTarget.origin!==actualOrigin||!defaultJurisdiction(preview)||!defaultJurisdiction(production))
+   throw Error('独立预览实际桶绑定、域名或默认管辖区不符');
+  return {projectVerified:true,previewTargetVerified:true,scope:'仅只读配置核验；不授权写入、不证明资源内容'};
+ }
  return {projectVerified:true,capacityPreviewMetadata:inspectCapacityPreviewMetadata(project.deployment_configs),
   unifiedMetadata:inspectUnifiedMetadata(project.deployment_configs),
   scope:'仅Pages配置元数据；未验证远程资源字节、运行权限或部署状态'};
