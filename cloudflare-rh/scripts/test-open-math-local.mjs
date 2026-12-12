@@ -196,6 +196,22 @@ try{
  console.log("PASS actual five-identity research round: approved queue, cooldown, unsolved cleanup, pending candidate; model fixtures only");
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
+ // Failed verification feedback is a fixture, not actual Lean execution.
+ const retryBody={submission_id:ss.id,harness_hash:target.harness_hash,image_digest:image};
+ assert.equal((await req("admin/retry-failed",retryBody)).status,401);
+ assert.equal((await req("admin/retry-failed",{...retryBody,harness_hash:"0".repeat(64)},admin)).status,409);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,false);
+ const localJob=await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin);
+ const failedReport={submission_id:ss.id,content_hash:localJob.content_hash,statement_hash:localJob.statement_hash,source_commit:localJob.source_commit,harness_hash:target.harness_hash,image_digest:image,status:"failed",axioms:[],operator:"测试核验夹具",report:"fixture failure; not a real Lean result"};
+ await ok("admin/verification",failedReport,admin,201);
+ assert.equal((await ok("admin/retry-failed",{...retryBody,image_digest:"sha256:"+"9".repeat(64)},admin)).requeued,false);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,true);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,false);
+ assert.equal(sqlite.prepare("SELECT state FROM om_submissions WHERE id=?").get(ss.id).state,"rejected");
+ assert.equal(sqlite.prepare("SELECT state FROM om_tasks WHERE id=?").get(task.id).state,"queued");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.review)).status,403);
+ assert.ok(!(await ok("research-queue",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ console.log("PASS actual SQLite failed verification requeue, evidence binding, idempotence and cooldown; report fixture only");
 
  // Recovered production functionality; real SQL, same request/auth/limiter boundary.
  const follower=await ok("admin/agent",{name:"Recovered follower"},admin,201);
