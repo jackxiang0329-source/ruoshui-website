@@ -125,8 +125,14 @@ async function publishedImages(request,env,u){
   if(!await authorized(request,env))return reply(401,{error:'unauthorized'});
   const urlFor=hash=>u.origin+'/api/mdnice/v1/images/'+slot+'/'+hash+'.jpg';
   if(method==='GET'){
-   const object=await bucket.head(key);if(!object)return reply(404,{error:'empty_slot'});
-   const hash=imageMeta(object);if(!hash)return reply(502,{error:'invalid_image_metadata'});
+   // An authenticated lookup promises a usable public link, not metadata only.
+   const object=await bucket.get(key);if(!object)return reply(404,{error:'empty_slot'});
+   const hash=imageMeta(object);
+   if(!hash){
+    try{await object.body?.cancel()}catch{}
+    return reply(502,{error:'invalid_image_metadata'});
+   }
+   try{await verifiedImageBody(object,hash)}catch{return reply(502,{error:'invalid_stored_image'})}
    return reply(200,{slot:Number(slot),sha256:hash,url:urlFor(hash)});
   }
   if(request.headers.get('If-None-Match')!=='*'||request.headers.has('If-Match'))return reply(428,{error:'conditional_write_required'});
@@ -136,6 +142,14 @@ async function publishedImages(request,env,u){
   const hash=await digestHex(bytes);
   const saved=await bucket.put(key,bytes,{onlyIf:new Headers({'If-None-Match':'*'}),sha256:hash,httpMetadata:{contentType:'image/jpeg',cacheControl:'public, max-age=300'},customMetadata:{sha256:hash}});
   if(saved===null)return reply(412,{error:'slot_occupied'});
+  // Conditional creation is not proof of successful delivery. Verify actual
+  // stored bytes before reporting success; never retry or overwrite here.
+  const stored=await bucket.get(key);
+  if(!stored||imageMeta(stored)!==hash){
+   try{await stored?.body?.cancel()}catch{}
+   return reply(502,{error:'image_write_unconfirmed'});
+  }
+  try{await verifiedImageBody(stored,hash)}catch{return reply(502,{error:'image_write_unconfirmed'})}
   return reply(201,{slot:Number(slot),sha256:hash,url:urlFor(hash)});
  }catch{return reply(503,{error:'image_host_unavailable'})}
 }
