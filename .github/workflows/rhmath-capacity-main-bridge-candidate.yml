@@ -204,7 +204,7 @@ jobs:
           mkdir "$root"
           mv "$RUNNER_TEMP/preview-runtime" "$root/runtime"
           mkdir "$root/pair" "$root/evidence"
-          for name in busytex.js busytex.wasm retention-receipt.json; do
+          for name in busytex.js busytex.wasm SHA256SUMS retention-receipt.json; do
             cp "$RUNNER_TEMP/capacity-candidate-input/$name" "$root/pair/$name"
           done
           for name in result.json verified-bridge-receipt.json preview-install-plan.json preview-tls.json; do
