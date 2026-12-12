@@ -1,7 +1,7 @@
 name: RHMath fixed 1 GiB main-site bridge experimental acceptance
 on:
   pull_request:
-    branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211']
+    branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-project-planning-20261212']
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
       - 'scripts/test-rh-capacity-main-bridge.py'
@@ -39,6 +39,18 @@ jobs:
           test "$(wc -c < busytex.js)" = 271048
           test "$(wc -c < busytex.wasm)" = 32504998
           node "$GITHUB_WORKSPACE/scripts/verify-rh-busytex-memory.mjs" busytex.wasm 1073741824
+          cd "$GITHUB_WORKSPACE/cloudflare-rh/latex-workbench"
+          python3 -B -m unittest -v test_capacity_candidate test_capacity_delivery
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from capacity_delivery import verified_retention_receipt, PAIR
+          from capacity_candidate import candidate_identities, fixed_assets
+          directory=Path(os.environ["RUNNER_TEMP"])/"capacity-candidate-input"
+          pair=candidate_identities(directory,fixed_assets())
+          assert pair==PAIR
+          print(verified_retention_receipt(directory,pair))
+          PY
       - name: Unit test and build isolated overlay-enabled editor
         run: |
           python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay test_stage_chinese_overlay
@@ -140,7 +152,7 @@ jobs:
         with:
           name: capacity-main-bridge-not-release
           path: ${{ runner.temp }}/capacity-main-bridge-evidence/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
       - name: Stop isolated candidate
         if: always()

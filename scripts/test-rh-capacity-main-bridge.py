@@ -1,6 +1,8 @@
 """Actual main-site bridge on a disposable loopback server, never a release gate."""
 import hashlib
 import json
+import os
+import time
 import re
 import subprocess
 import sys
@@ -10,6 +12,7 @@ from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cloudflare-rh/latex-workbench"))
 from capacity_candidate import candidate_identities, fixed_assets
+from capacity_delivery import verified_retention_receipt, PAIR as EXPECTED_PAIR
 from local_publication_network import LocalPublicationNetwork
 from playwright.sync_api import sync_playwright, expect
 
@@ -50,8 +53,10 @@ def verify_http(network, pins):
                 digest.update(chunk)
         assert {"bytes":count, "sha256":digest.hexdigest()} == pin, name
     print("PASS: full served byte identities", len(pins), flush=True)
+    return {"resources":len(pins),"bytes":sum(pin["bytes"] for pin in pins.values())}
 
 def trial(browser, engine, viewport, label, cancel_first=False):
+    started=time.monotonic()
     network = LocalPublicationNetwork(ORIGIN)
     context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
     network.bind(context)
@@ -133,7 +138,7 @@ def trial(browser, engine, viewport, label, cancel_first=False):
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
-        return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first}
+        return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first,"engine":engine,"viewport":viewport,"elapsedMs":round((time.monotonic()-started)*1000),"embeddedFonts":sorted(embedded)}
     finally:
         context.close()
         network.verify()
@@ -144,20 +149,31 @@ def main():
     candidate, output = map(Path, sys.argv[1:])
     pins = fixed_assets()
     pair = candidate_identities(candidate, pins)
-    assert pair == {"busytex.js":{"bytes":271048,"sha256":"0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08"},
-                    "busytex.wasm":{"bytes":32504998,"sha256":"9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c"}}
+    assert pair == EXPECTED_PAIR
+    retention=verified_retention_receipt(candidate,pair)
     pins.update(pair)
-    report = {"schema":1,"scope":"experimental loopback main-site bridge","candidate":pair,
-              "releaseReady":False,"complete":False,"trials":{}}
+    assert len(pins)==15
+    checkout=subprocess.check_output(["git","rev-parse","HEAD"],cwd=Path(__file__).resolve().parents[1],text=True).strip()
+    assert re.fullmatch(r"[0-9a-f]{40}",checkout)
+    report = {"schema":2,"scope":"experimental loopback main-site bridge","candidate":pair,
+              "retainedSource":retention,"checkout":checkout,
+              "workflowRun":os.environ.get("GITHUB_RUN_ID","local"),
+              "releaseReady":False,"remoteWriteAllowed":False,"complete":False,"trials":{}}
+    # Five independent Lua cold starts, plus Xe and cancellation/retry. No early
+    # success or substitution of a new binary after any failing trial.
+    trials=(
+        ("desktop-xe","xelatex",{"width":1280,"height":900}),
+        ("desktop-lua","lualatex",{"width":1280,"height":900}),
+        ("mobile-lua","lualatex",{"width":390,"height":844}),
+        ("desktop-lua-cold-2","lualatex",{"width":1280,"height":900}),
+        ("mobile-lua-cold-2","lualatex",{"width":390,"height":844}),
+        ("narrow-lua-cold","lualatex",{"width":320,"height":844}),
+        ("mobile-lua-cancel-retry","lualatex",{"width":390,"height":844}))
     network = LocalPublicationNetwork(ORIGIN)
     try:
-        verify_http(network,pins)
+        report["servedBefore"]=verify_http(network,pins)
         with sync_playwright() as p:
-            for label, engine, viewport in (
-                ("desktop-xe","xelatex",{"width":1280,"height":900}),
-                ("desktop-lua","lualatex",{"width":1280,"height":900}),
-                ("mobile-lua","lualatex",{"width":390,"height":844}),
-                ("mobile-lua-cancel-retry","lualatex",{"width":390,"height":844})):
+            for label, engine, viewport in trials:
                 try:
                     browser = p.chromium.launch()
                     try:
@@ -167,8 +183,11 @@ def main():
                 except Exception as error:
                     report["trials"][label] = {"status":"fail","error":str(error)[:6000]}
                     print("FAIL:",label,str(error),flush=True)
-        verify_http(network,pins)
-        report["complete"] = len(report["trials"])==4 and all(row["status"]=="pass" for row in report["trials"].values())
+        report["servedAfter"]=verify_http(network,pins)
+        assert report["servedBefore"]==report["servedAfter"]
+        assert candidate_identities(candidate,fixed_assets())==pair
+        assert verified_retention_receipt(candidate,pair)==retention
+        report["complete"] = set(report["trials"])=={item[0] for item in trials} and all(row["status"]=="pass" for row in report["trials"].values())
     finally:
         (output/"result.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)

@@ -1,7 +1,7 @@
 name: RHMath isolated 1 GiB resource delivery evidence
 on:
   pull_request:
-    branches: ['ruoshui/integration-disk-latex-recovery-20261211', 'ruoshui/integration-workspace-short-links-20261211']
+    branches: ['ruoshui/integration-disk-latex-recovery-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-project-planning-20261212']
     paths:
       - '.github/workflows/rhmath-capacity-resource-delivery.yml'
       - 'cloudflare-rh/latex-workbench/capacity_delivery.py'
