@@ -298,6 +298,25 @@ jobs:
   assert.ok(staged.includes('workflow_call:\n    inputs:\n      release_gate:\n        type: boolean\n        required: true'));
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
   for(const name of ['Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Restore actual independent publication ZIPs in main site','Verify original Elegant publication fixtures in browser'])assert.ok(staged.includes('- name: '+name),name);
+  function verifyStagedBrowserReadiness(workflow){
+   const install=workflow.slice(workflow.indexOf('- name: Install browser test dependencies'),workflow.indexOf('- uses: actions/setup-node@v4',workflow.indexOf('- name: Install browser test dependencies')));
+   assert.match(install,/id: browser_dependencies/);
+   assert.match(install,/for attempt in 1 2 3/);
+   assert.match(install,/if \[ "\$attempt" = 3 \]; then exit 1; fi/);
+   assert.match(install,/p\.chromium\.launch\(\)/);
+   assert.doesNotMatch(install,/--allow-unauthenticated|AllowInsecureRepositories|continue-on-error:|trusted=yes/);
+   for(const name of ['Prepare pinned original Elegant fixtures before local startup','Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Independently diagnose Chinese book when main-site export failed','Verify original Elegant publication fixtures in browser']){
+    const pos=workflow.indexOf('- name: '+name);
+    assert.ok(pos>=0,name);
+    const step=workflow.slice(pos,workflow.indexOf('\n      - ',pos+1));
+    assert.match(step,/steps\.browser_dependencies\.outcome == 'success'/,name);
+   }
+  }
+  verifyStagedBrowserReadiness(staged);
+  assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("id: browser_dependencies","id: other")));
+  assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("if [ \"$attempt\" = 3 ]; then exit 1; fi","echo ignored")));
+  assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("p.chromium.launch()","p.chromium")));
+  assert.throws(()=>verifyStagedBrowserReadiness(staged.replace("steps.browser_dependencies.outcome == 'success' && ","")));
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
   console.log('RHMath deployment workflow contract passed on actual file; 18 identity/order/gate mutations rejected.');
 }
