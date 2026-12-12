@@ -1,0 +1,32 @@
+name: RHMath pinned BusyTeX dependency audit
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-busytex-dependency-audit.yml'
+      - 'scripts/audit-rh-busytex-dependencies.py'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download exact pinned upstream archive without credentials
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 --max-time 360 --max-filesize 521748902 'https://github.com/TeXlyre/texlyre-busytex/releases/download/assets-v1.4.1/busytex-assets.tar.gz' -o "$RUNNER_TEMP/busytex-assets.tar.gz"
+          test "$(wc -c < "$RUNNER_TEMP/busytex-assets.tar.gz")" = 521748902
+          printf '%s  %s\n' 4f63731fe4ec9238d877846074ab424350add6f6e956944def389e6752d2c78b "$RUNNER_TEMP/busytex-assets.tar.gz" | sha256sum -c -
+      - name: Audit actual upstream worker imports and missing resource identities
+        run: python3 -B scripts/audit-rh-busytex-dependencies.py "$RUNNER_TEMP/busytex-assets.tar.gz" "$RUNNER_TEMP/busytex-dependency-audit.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: busytex-upstream-dependency-audit-not-release
+          path: ${{ runner.temp }}/busytex-dependency-audit.json
+          if-no-files-found: error
+          retention-days: 14
