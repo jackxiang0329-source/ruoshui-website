@@ -1,0 +1,51 @@
+name: RHMath restored research production compatibility
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-restored-research-compatibility.yml'
+      - 'scripts/test-rh-restored-research-browser.py'
+      - 'scripts/serve-rh-restored-research.mjs'
+      - 'cloudflare-rh/scripts/test-open-math-local.mjs'
+      - 'cloudflare-rh/public/open-math*'
+      - 'cloudflare-rh/src/worker.js'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Actual SQLite migration and Worker endpoint regression
+        run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
+      - name: Check restored browser module syntax
+        run: |
+          node --check cloudflare-rh/public/open-math-collaboration.js
+          node --check cloudflare-rh/public/open-math-admin.js
+          node --check cloudflare-rh/public/open-math-research.js
+          node --check cloudflare-rh/public/open-math-workspace.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual Chromium
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Real browser against isolated Worker and SQLite
+        run: |
+          set -euo pipefail
+          node --experimental-sqlite scripts/serve-rh-restored-research.mjs > "$RUNNER_TEMP/research-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/research-server.log"' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4178/open-math.html > /dev/null; then break; fi
+            sleep 1
+          done
+          python scripts/test-rh-restored-research-browser.py
