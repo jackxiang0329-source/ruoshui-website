@@ -16,6 +16,14 @@ export const RELEASE_ASSETS=Object.freeze([
 ]);
 const redirects=new Set([301,302,303,307,308]);
 const maxBytes=8*1024*1024;
+// Match the browser's strict MIME checks under the site's global nosniff policy.
+const javascriptTypes=new Set(['text/javascript','application/javascript','text/ecmascript','application/ecmascript']);
+function validContentType(file,header){
+ const type=header?.split(';',1)[0].trim().toLowerCase();
+ if(file.endsWith('.html'))return type==='text/html';
+ if(file.endsWith('.css'))return type==='text/css';
+ return /\.m?js$/.test(file)&&javascriptTypes.has(type);
+}
 async function stop(response){try{await response.body?.cancel()}catch{}}
 export async function verifyAsset(file,expected,fetcher=fetch){
  if(!RELEASE_ASSETS.includes(file)||!Buffer.isBuffer(expected)||!expected.length||expected.length>maxBytes)throw Error('Invalid release asset input');
@@ -23,15 +31,18 @@ export async function verifyAsset(file,expected,fetcher=fetch){
  const signal=AbortSignal.timeout(45000);
  const opts={method:'GET',redirect:'manual',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal};
  let url=original,response=await fetcher(url,opts);
+ if(response.redirected||(response.url&&response.url!==url)){await stop(response);throw Error('Unexpected asset response identity')}
  if(redirects.has(response.status)){
   const location=response.headers.get('location');await stop(response);
   let next;try{next=location&&new URL(location,url).href}catch{}
   if(!canonical||next!==canonical)throw Error('Unexpected asset redirect');
   url=canonical;response=await fetcher(url,opts);
  }
- if(response.status!==200||(response.url&&response.url!==url)||response.headers.has('content-range')||!response.body){
+ if(response.status!==200||response.redirected||(response.url&&response.url!==url)||response.headers.has('content-range')||!response.body){
   await stop(response);throw Error('Unexpected asset response');
  }
+ if(!validContentType(file,response.headers.get('content-type'))){await stop(response);throw Error('Unexpected asset content type')}
+ if(response.headers.get('x-content-type-options')?.trim().toLowerCase()!=='nosniff'){await stop(response);throw Error('Missing asset nosniff policy')}
  const encoding=response.headers.get('content-encoding');
  if(encoding&&encoding.toLowerCase()!=='identity'){await stop(response);throw Error('Unexpected asset encoding')}
  const length=response.headers.get('content-length');
