@@ -290,6 +290,33 @@ jobs:
     assert.ok(paths.includes("'"+file+"'"),'missing PR acceptance path: '+file);
    }
   }
+  // Both direct main pushes and stacked PRs must rerun the main-site acceptance
+  // when fixed delivery contracts change; the quick checks must precede browser builds.
+  const deliveryPaths=['cloudflare-rh/src/unified-asset-route.mjs','scripts/test-rh-unified-asset-route.mjs','scripts/test-rh-unified-readback.mjs','scripts/verify-rh-unified-readback.mjs','scripts/verify-rh-unified-remote.mjs'];
+  function verifyDeliveryAcceptance(workflow){
+   const push=workflow.slice(workflow.indexOf('  push:\n'),workflow.indexOf('  pull_request:\n'));
+   const pr=workflow.slice(workflow.indexOf('  pull_request:\n'),workflow.indexOf('\nconcurrency:'));
+   for(const file of deliveryPaths){
+    for(const section of [push,pr])assert.ok(section.split('\n').includes("      - '"+file+"'"),'missing delivery trigger: '+file);
+   }
+   const preflight=workflow.slice(workflow.indexOf('  preflight:\n'),workflow.indexOf('  browser:\n'));
+   for(const [check,script] of [['unified-asset-route','scripts/test-rh-unified-asset-route.mjs'],['unified-http-readback','scripts/test-rh-unified-readback.mjs']]){
+    assert.ok(preflight.includes("          - check: "+check+"\n            script: "+script+"\n            argument: ''"),'missing delivery preflight: '+check);
+   }
+   for(const job of ['browser','sdk-font-differential','full-site']){
+    const section=workflow.split('\n  '+job+':\n')[1]?.split(/\n  [a-z][a-z-]*:\n/)[0]||'';
+    assert.match(section,/^    needs: preflight$/m,'missing preflight dependency: '+job);
+   }
+  }
+  verifyDeliveryAcceptance(acceptance);
+  for(const file of deliveryPaths){
+   const line="      - '"+file+"'\n";
+   assert.throws(()=>verifyDeliveryAcceptance(acceptance.replace(line,'')));
+   const last=acceptance.lastIndexOf(line);
+   assert.throws(()=>verifyDeliveryAcceptance(acceptance.slice(0,last)+acceptance.slice(last+line.length)));
+  }
+  assert.throws(()=>verifyDeliveryAcceptance(acceptance.replace('script: scripts/test-rh-unified-readback.mjs','script: scripts/test-rh-unified-asset-route.mjs')));
+  assert.throws(()=>verifyDeliveryAcceptance(acceptance.replace('  browser:\n    needs: preflight','  browser:\n    needs: []')));
   verifyIntegrationTrigger(acceptance);
   assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-obsolete'")));
   assert.throws(()=>verifyIntegrationTrigger(acceptance.replace("      - 'ruoshui/integration-*'","      - 'ruoshui/integration-*'\n      - '!ruoshui/integration-release-*'")));
