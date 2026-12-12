@@ -1,5 +1,5 @@
 // 只读公共编译资源服务。没有任意 URL、上传、列表、代理或稿件入口。
-import {RELEASE,PREFIX,ASSETS,objectKey,bridgeReport,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport} from '../latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,PREFIX,ASSETS,objectKey,bridgeReport,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport,isCapacityPreviewOrigin} from '../latex-workbench/quick/unified-runtime-pins.mjs';
 const fail=(status,message,extra={})=>new Response(message,{status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 const mime=name=>name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream';
 function identity(o,name,profile){
@@ -59,9 +59,16 @@ export function capacityPreviewAssetResponse(request,env){
  if(!url.pathname.startsWith(PREFIX))return null;
  // Only an explicitly bound, exact Pages preview origin; never the public production origin.
  const origin=env.RHMATH_BUSYTEXT_PREVIEW_ORIGIN;
- if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.rhmath\.pages\.dev$/.test(origin)||url.origin!==origin)
+ if(!isCapacityPreviewOrigin(origin)||url.origin!==origin)
   return fail(503,'独立预览环境未授权');
  if(!env.RHMATH_BUSYTEXT_PREVIEW_ASSETS||env.RHMATH_BUSYTEXT_PREVIEW_ASSETS===env.RHMATH_BUSYTEXT_ASSETS)
   return fail(503,'独立预览资源桶未配置');
  return fixedAssetResponse(request,env.RHMATH_BUSYTEXT_PREVIEW_ASSETS,env.RHMATH_BUSYTEXT_PREVIEW_RELEASE,preview);
+}
+
+// Exact configured preview origin only; wrong preview configuration never falls back to baseline.
+export function configuredAssetResponse(request,env){
+ const origin=new URL(request.url).origin;
+ if(isCapacityPreviewOrigin(origin)&&origin===env.RHMATH_BUSYTEXT_PREVIEW_ORIGIN)return capacityPreviewAssetResponse(request,env);
+ return unifiedAssetResponse(request,env);
 }
