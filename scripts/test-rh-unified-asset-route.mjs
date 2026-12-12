@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {RELEASE,PREFIX,ASSETS,objectKey,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport,validateBridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
-import {unifiedAssetResponse,capacityPreviewAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
+import {unifiedAssetResponse,capacityPreviewAssetResponse,configuredAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
 const mime=n=>n.endsWith('.js')?'application/javascript':n.endsWith('.wasm')?'application/wasm':'application/octet-stream';
 const objects=new Map(Object.keys(ASSETS).map(n=>[objectKey(n),{size:ASSETS[n].bytes,customMetadata:{sha256:ASSETS[n].sha256,release:RELEASE},httpMetadata:{contentType:mime(n)}}]));
 let reads=0;
@@ -84,3 +84,7 @@ assert.equal((await capacityPreviewAssetResponse(previewReq('rhmath-chinese-over
 candidateObjects.set(candidateKey,candidateOriginal);
 assert.equal((await unifiedAssetResponse(req('busytex.wasm'),env)).headers.get('ETag'),'"'+ASSETS['busytex.wasm'].sha256+'"');
 console.log('PASS: separate candidate profile, exact preview origin, independent binding, mixed-version refusal (mock R2; preview entrypoint not deployed)');
+
+assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'}),previewEnv)).headers.get('ETag'),'"'+CAPACITY_PREVIEW_ASSETS['busytex.wasm'].sha256+'"');
+assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'}),{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_RELEASE:RELEASE})).status,503);
+assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'},'https://rhmath.pages.dev'),{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:'https://rhmath.pages.dev'})).headers.get('ETag'),'"'+ASSETS['busytex.wasm'].sha256+'"');
