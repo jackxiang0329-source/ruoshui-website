@@ -156,7 +156,9 @@ def unpack_site(archive,root,inventory):
             raise ValueError("Extracted file changed")
 
 
-def prepare(archive,output,checkout,run,handoff,sha):
+def prepare(archive,output,checkout,run,handoff,sha,expected_schema):
+    if expected_schema not in {"0006","0009"}:
+        raise ValueError("Expected reviewed research schema")
     if not re.fullmatch(r"[0-9a-f]{40}",checkout) or not re.fullmatch(r"[1-9][0-9]{0,19}",run) or not re.fullmatch(SHA,handoff) or not re.fullmatch(SHA,sha):
         raise ValueError("Expected independently approved identity")
     if output.exists() or output.is_symlink():
@@ -170,8 +172,9 @@ def prepare(archive,output,checkout,run,handoff,sha):
         root.mkdir()
         unpack_site(work/"pages-site.tar.gz",root,inventory)
         release=json.loads((root/"open-math-release.json").read_bytes(),object_pairs_hook=unique)
-        if release.get("revision")!=checkout:
-            raise ValueError("Extracted revision mismatch")
+        if (release.get("revision")!=checkout or release.get("openMathSchema")!=expected_schema
+                or release.get("homepage")!="ruoshui-toolbox" or release.get("rhCollection")!="retired"):
+            raise ValueError("Extracted release identity mismatch")
         # No overwrite even if another process creates output during verification.
         output.mkdir()
         try:
@@ -181,7 +184,7 @@ def prepare(archive,output,checkout,run,handoff,sha):
             shutil.rmtree(output)
             raise
         return {"scope":"verified-extracted-pages-preview-not-release","checkout":checkout,"workflowRun":run,
-                "artifactSha256":sha,"handoffManifestSha256":handoff,"files":len(inventory["files"]),
+                "artifactSha256":sha,"handoffManifestSha256":handoff,"openMathSchema":expected_schema,"files":len(inventory["files"]),
                 "totalBytes":inventory["totalBytes"],"releaseReady":False,"remoteWriteAllowed":False}
 
 
@@ -193,5 +196,6 @@ if __name__=="__main__":
     parser.add_argument("--run",required=True)
     parser.add_argument("--handoff-sha256",required=True)
     parser.add_argument("--artifact-sha256",required=True)
+    parser.add_argument("--schema",required=True,choices=["0006","0009"])
     args=parser.parse_args()
-    print(json.dumps(prepare(args.artifact_zip,args.output,args.checkout,args.run,args.handoff_sha256,args.artifact_sha256)))
+    print(json.dumps(prepare(args.artifact_zip,args.output,args.checkout,args.run,args.handoff_sha256,args.artifact_sha256,args.schema)))
