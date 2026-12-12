@@ -41,3 +41,7 @@ node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
 `scripts/install-rh-capacity-preview-r2.py` 从完整15资源目录、固定内核原始保留产物、真实九轮浏览器 result.json、实际 checkout 与 workflow run 重算资源计划；默认仅本地核验，使用 `--output <新JSON文件>` 独立写出，不覆盖现有文件。CI 无凭据执行完整计划验证。任何远程模式必须由受信环境独立核对 CI 成功、产物来源及审批值（不能以自生成报告作为批准）。
 
 只读 `--verify-remote` 与条件安装 `--apply` 互斥。独立环境提供 RHMATH_PREVIEW_R2_ACCOUNT、RHMATH_PREVIEW_R2_BUCKET、RHMATH_PREVIEW_R2_ACCESS_KEY、RHMATH_PREVIEW_R2_SECRET_KEY、现行 RHMATH_R2_BUCKET（必须不同名）、RHMATH_BUSYTEXT_PREVIEW_ORIGIN、RHMATH_PREVIEW_R2_APPROVED_REPORT_SHA256、RHMATH_PREVIEW_R2_APPROVED_CHECKOUT、RHMATH_PREVIEW_R2_APPROVED_RUN，以及 RHMATH_PREVIEW_R2_CONFIRM（预览版本:桶:origin）。写入还须 RHMATH_PREVIEW_R2_ALLOW_WRITE=1。审批变量由受保护环境管理员核对，不能由候选报告自动填充。凭据不得写入源码、日志或命令行；必须真实核对不同桶及最小权限。工具不创建桶、不覆盖对象、不变更 Pages 绑定或默认引擎。未执行远程安装或真实预览验收。
+
+## 隔离 TLS 预览浏览器验收
+
+原有九轮回环 HTTP 编译保留，不替代预览版本握手。新增本地自签 TLS 测试：Chromium 将固定虚拟预览域名解析到 127.0.0.1 临时端口，禁止其他 HTTP(S) 及 WebSocket 目标；只从已核验本地 nginx 流式读取真实资源。正向执行 XeLaTeX 桌面、LuaLaTeX 移动端中文六字体 PDF；负向在相同预览入口返回旧固定清单，要求编译失败且不请求内核资源。浏览器仅在此隔离测试忽略自签证书。该测试不是实际 Cloudflare 域名、R2 或公网 TLS 验收；不更改任何远程配置。
