@@ -184,6 +184,14 @@ function appendManualBusytexRecovery(root){
  const note=document.createElement('p');note.className='muted';note.textContent='仅切换内核，不改变 TeX 引擎选择、不启动编译。建议先下载本次诊断日志；切换将清除当前诊断和旧编译缓存。中文资源未安装时仍可能失败。';
  root.append(document.createTextNode(' '),button,note);
 }
+// Only called after the current snapshot has been verified. Hard runtime
+// faults must stop idle retries without changing source or the chosen engine.
+function pauseRuntimeAuto(kind){
+ if(kind!=='runtime-capacity'&&kind!=='native-font-runtime')return false;
+ idleCompile.cancel();$('autoCompile').checked=false;
+ $('autoCompileInfo').textContent='引擎故障，已关闭自动编译；保留原稿，请查看日志并手动恢复。';
+ return true;
+}
 function showAdvice(error,log,engineTrace=''){
  const root=$('compileAdvice');root.replaceChildren();
  for(const item of compileAdvice(error,log,engineTrace)){
@@ -2267,15 +2275,21 @@ async function compileProject(force=false,signal=null){
   showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log,result.engineTrace);
   if(result.engineTrace&&(!result.success||compileFailureKind('','',result.engineTrace)!=='tex-failure')){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
-  if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return {kind:compileFailureKind(result.error,result.log,result.engineTrace),error:result.error||'',log:result.log||''}}
+  const failureKind=compileFailureKind(result.error,result.log,result.engineTrace);
+  const runtimePaused=pauseRuntimeAuto(failureKind);
+  if(!result.success){
+   $('logDetails').open=true;
+   status(failureKind==='runtime-capacity'?'编译失败：引擎内存或 TeX 容量不足；原稿不变，请查看日志。':failureKind==='native-font-runtime'?'编译失败：底层字体初始化失败；原稿不变，请查看日志。':'编译失败：'+latexProblem(result.error,result.log||''));
+   return {kind:failureKind,error:result.error||'',log:result.log||''};
+  }
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
   displayPdf(bytes,p.name,result.syncTexData,identity);
   if(quality.reusable){rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,logText,currentSync)}
-  $('autoCompileInfo').textContent=quality.reusable?'真实引擎编译完成。':'PDF 可预览和下载，但日志待核验；不缓存为成功结果。';
+  if(!runtimePaused)$('autoCompileInfo').textContent=quality.reusable?'真实引擎编译完成。':'PDF 可预览和下载，但日志待核验；不缓存为成功结果。';
   const warnings=quality.warnings;if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需核对：'+warnings.join('、')+'。'+(quality.reusable?'':'不覆盖上次成功 PDF，不复用本次结果。'):'PDF 已生成。请核对数学内容和排版。');
   return {kind:'pdf-produced',file:pdfFile,identity,generation:job.generation,quality};
- }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showLog(logText,p.doc,e?.message||String(e));showAdvice(e?.message||String(e),logText);status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
- finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
+ }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showLog(logText,p.doc,e?.message||String(e));showAdvice(e?.message||String(e),logText);pauseRuntimeAuto(compileFailureKind(e?.message||String(e),logText));status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
+ finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile&&!$('autoCompileInfo').textContent.startsWith('引擎故障，已关闭自动编译'))$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
 }
 // AI requests stage validated projects through the existing import/confirmation pipeline.
 const aiNotice=message=>$('aiStatus').textContent=message;
@@ -2637,7 +2651,7 @@ async function aiCompileWithRepair(config,trace=null){
      await offerPartialJointOffice(trace.jointOffice,{generation,signal:abort.signal,repairRounds:round});
      taskEnd('review','PDF 未生成；同任务 Office 部分成果及源码可下载。');
      aiNotice('PDF 编译未完成，已保留并核验本次 Office 部分成果；请查看编译日志。');
-    }else{taskEnd('failed','未生成新 PDF；源码仍可导出。');aiNotice(failure?.kind==='native-font-runtime'?'底层字体初始化失败，已停止 AI 自动改稿；可从编译建议导出当前高级工程，保留原稿。':failure?.kind==='advanced-profile-required'?'当前工程需要独立高级编译器，未启动主站编译或 AI 自动改稿；可从编译建议导出原工程。':'未生成 PDF：未启用自动修复、已达上限或错误不适合自动改稿。源码仍可导出，请查看编译日志。')}
+    }else{taskEnd('failed','未生成新 PDF；源码仍可导出。');aiNotice(failure?.kind==='native-font-runtime'?'底层字体初始化失败，已停止 AI 自动改稿；可从编译建议导出当前高级工程，保留原稿。':failure?.kind==='runtime-capacity'?'引擎内存或 TeX 容量不足，已停止 AI 自动改稿；可导出完整工程，原稿保持不变。':failure?.kind==='advanced-profile-required'?'当前工程需要独立高级编译器，未启动主站编译或 AI 自动改稿；可从编译建议导出原工程。':'未生成 PDF：未启用自动修复、已达上限或错误不适合自动改稿。源码仍可导出，请查看编译日志。')}
     return
    }
    if($('aiProtocol').value!==config.protocol||$('aiEndpoint').value!==config.endpoint||$('aiKey').value!==config.key||$('aiModel').value!==config.model)throw Error('模型配置已变化，停止自动修复。');
