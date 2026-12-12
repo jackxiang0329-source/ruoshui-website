@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { RELEASE_ASSETS, ORIGIN, verifyAsset, verifyAssetWithRetry } from './ruoshui-release-readback.mjs';
 
 export function verifyDeploymentWorkflow(source) {
@@ -272,6 +273,35 @@ jobs:
   assert.match(source,/Verify deployed workspace and short link assets/);
   assert.match(source,/run: node scripts\/ruoshui-release-readback\.mjs/);
   for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html','static/latex/math-worker.js','static/latex/research-worker.js'])assert.ok(RELEASE_ASSETS.includes(file),file);
+  // Check actual production workflow, separately from the minimal self-test fixture.
+  function verifyProductionDelivery(source){
+   const push=source.slice(source.indexOf('  push:\n'),source.indexOf('\npermissions:'));
+   for(const path of ['scripts/test-rh-unified-asset-route.mjs','scripts/test-rh-unified-readback.mjs','scripts/verify-rh-unified-readback.mjs','scripts/verify-rh-unified-remote.mjs'])
+    assert.ok(push.split('\n').includes("      - '"+path+"'"),'missing production delivery trigger: '+path);
+   const start=source.indexOf('- name: Check production credential availability before build');
+   const end=source.indexOf('- uses: pnpm/action-setup@v4',start);
+   assert.ok(start>source.indexOf('- name: Verify production checkout identity')&&end>start&&end<source.indexOf('- name: Build and validate website'));
+   const step=source.slice(start,end);
+   assert.doesNotMatch(step,/continue-on-error:|\bif:|curl|wrangler/);
+   assert.ok(step.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+   assert.ok(step.includes('CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}'));
+   const code=step.match(/node -e '([^'\n]+)'/)?.[1];
+   assert.ok(code,'credential check missing');
+   assert.match(source,/curl --proto '=https' --connect-timeout 10 --max-time 30 -sS -o \/tmp\/rhmath\.json/);
+   return code;
+  }
+  const credentialCode=verifyProductionDelivery(source);
+  for(const path of ['scripts/test-rh-unified-asset-route.mjs','scripts/test-rh-unified-readback.mjs','scripts/verify-rh-unified-readback.mjs','scripts/verify-rh-unified-remote.mjs'])
+   assert.throws(()=>verifyProductionDelivery(source.replace("      - '"+path+"'\n",'')));
+  assert.throws(()=>verifyProductionDelivery(source.replace('--max-time 30','--max-time 0')));
+  assert.throws(()=>verifyProductionDelivery(source.replace('- name: Check production credential availability before build','- name: Check production credential availability before build\n        if: false')));
+  const account='a'.repeat(32),token='synthetic-test-token-not-a-secret';
+  for(const [a,t,ok] of [[account,token,true],['',token,false],['a'.repeat(31),token,false],['g'.repeat(32),token,false],[account,'',false],[account,'  ',false],[account,token+'\n',false],[account,token+'\r',false]]){
+   const run=spawnSync(process.execPath,['-e',credentialCode],{env:{CLOUDFLARE_ACCOUNT_ID:a,CLOUDFLARE_API_TOKEN:t},encoding:'utf8',timeout:3000});
+   assert.equal(run.status,ok?0:1);
+   assert.ok(!run.stdout.includes(token)&&!run.stderr.includes(token),'credential output leak');
+  }
+  console.log('Production delivery triggers, bounded authorization lookup and 8 isolated synthetic credential cases passed.');
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
   for(const path of ['scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs','scripts/preflight-ruoshui-short-links-deploy.mjs','scripts/preflight-rh-capacity-preview-deploy.mjs']){
    assert.equal(acceptance.split("'"+path+"'").length-1,2,'push and PR trigger '+path);
