@@ -168,8 +168,51 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         print("PDF_ZIP_VERIFIED "+json.dumps({"trial":label,"engine":engine,"pdfBytes":len(raw),
               "pdfSha256":hashlib.sha256(raw).hexdigest(),"embeddedFonts":sorted(embedded),
               "completedRequired":[name for name in PAIR+OVERLAY+('busytex_biber.js',) if prefix+name in finished]}),flush=True)
-        for name in PAIR+OVERLAY+('busytex_biber.js',):
-            assert prefix+name in finished, "No completed HTTP GET: "+name
+        required=PAIR+OVERLAY+('busytex_biber.js',)
+        # Freeze the original compiler request evidence BEFORE any diagnostic
+        # fetch. The latter may never satisfy the original assertion.
+        missing=[name for name in required if prefix+name not in finished]
+        if preview and "texlive-rhmath-zh.data" in missing:
+            name="texlive-rhmath-zh.data"
+            pin=fixed_assets()[name]
+            event_offset=len(trace)
+            try:
+                observation=page.evaluate("""async ({url,bytes,sha256})=>{
+                    const r=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',
+                        signal:AbortSignal.timeout(60000)});
+                    if(r.status!==200||r.redirected||r.url!==url||r.headers.has('Content-Range')
+                        ||r.headers.get('Content-Length')!==String(bytes)
+                        ||r.headers.get('Content-Type')?.split(';')[0]!=='application/octet-stream'
+                        ||!r.body)throw Error('diagnostic response identity mismatch');
+                    const buffer=new Uint8Array(bytes),reader=r.body.getReader();
+                    let offset=0,complete=false;
+                    try{
+                        for(;;){
+                            const {done,value}=await reader.read();
+                            if(done){complete=true;break}
+                            if(offset+value.byteLength>bytes)throw Error('diagnostic body too large');
+                            buffer.set(value,offset);offset+=value.byteLength;
+                        }
+                    }finally{
+                        if(!complete){try{await reader.cancel()}catch{}}
+                        reader.releaseLock();
+                    }
+                    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+                        x=>x.toString(16).padStart(2,'0')).join('');
+                    return {bytes:offset,sha256:digest,identityVerified:offset===bytes&&digest===sha256};
+                }""",{"url":prefix+name,**pin})
+                print("INDEPENDENT_BROWSER_READBACK "+json.dumps({
+                    "trial":label,"name":name,"observation":observation,
+                    "events":[e for e in trace[event_offset:] if e.get("path")==urlsplit(prefix+name).path],
+                    "scope":"diagnostic-only-not-original-compile-request"
+                }),flush=True)
+            except Exception as error:
+                print("INDEPENDENT_BROWSER_READBACK "+json.dumps({
+                    "trial":label,"name":name,"error":str(error)[:500],
+                    "scope":"diagnostic-only-not-original-compile-request"
+                }),flush=True)
+        for name in required:
+            assert name not in missing, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
         if production_candidate:
             assert not any(url.startswith(origin+"/texlyre/core/busytex/") and not url.startswith(prefix) for url in attempted), "Unversioned resource request in production candidate"
