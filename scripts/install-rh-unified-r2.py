@@ -82,14 +82,29 @@ def install_object(client, bucket, directory, row):
     return write_status
 
 
+def verify_remote_plan(client, bucket, plan):
+    # Only a locally verified fixed plan reaches this function from the CLI.
+    # GET-only: a missing or corrupt object is a failure, never a write request.
+    rows = plan['objects']
+    if not rows or len({row['key'] for row in rows}) != len(rows):
+        raise RuntimeError('资源读回清单为空或重复')
+    for row in rows:
+        if not read_verified(client, bucket, row):
+            raise RuntimeError('固定版本资源缺失：' + row['name'])
+        print('PASS remote readback:', row['name'], row['bytes'], flush=True)
+    return len(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('--apply', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--verify-remote', action='store_true', help='GET-only verification of the complete fixed release')
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     plan = verified_plan(directory)
-    if not args.apply:
+    if not (args.apply or args.verify_remote):
         print(json.dumps(plan, ensure_ascii=False))
         return
     account = os.environ.get('RHMATH_R2_ACCOUNT', '')
@@ -107,12 +122,15 @@ def main():
                                         retries={'total_max_attempts': 1}, s3={'addressing_style': 'path'},
                                         request_checksum_calculation='when_required', response_checksum_validation='when_required'))
     try:
-        for row in plan['objects']:
-            result = install_object(client, bucket, directory, row)
-            print('PASS:', row['name'], row['bytes'], result, flush=True)
+        if args.apply:
+            for row in plan['objects']:
+                result = install_object(client, bucket, directory, row)
+                print('PASS:', row['name'], row['bytes'], result, flush=True)
+        # Re-read the full set after all writes, not just each object's first check.
+        count = verify_remote_plan(client, bucket, plan)
     finally:
         client.close()
-    print('全部固定对象读回通过；未修改绑定、默认引擎或站点。')
+    print('全部固定对象读回通过：', count, '；未修改绑定、默认引擎或站点。')
 
 
 if __name__ == '__main__':

@@ -4,7 +4,9 @@ const fail=(status,message,extra={})=>new Response(message,{status,headers:{'Con
 const mime=name=>name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream';
 function identity(o,name){
  const p=ASSETS[name];
- return o?.size===p.bytes&&o.customMetadata?.sha256===p.sha256&&o.customMetadata?.release===RELEASE;
+ const metadata=o?.customMetadata,http=o?.httpMetadata;
+ // Match the fixed installer contract; do not relabel encoded or wrong-type objects.
+ return o?.size===p.bytes&&metadata?.sha256===p.sha256&&metadata?.release===RELEASE&&Object.keys(metadata).length===2&&http?.contentType===mime(name)&&(http.contentEncoding==null||http.contentEncoding==='identity');
 }
 function parseRange(value,size){
  if(!value)return null;
