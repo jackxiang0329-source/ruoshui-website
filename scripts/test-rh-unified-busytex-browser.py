@@ -248,10 +248,13 @@ parent.postMessage({protocol,type:'ready',runtime},location.origin);
         expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
         page.locator("#source").fill(source)
         page.locator("#engine").select_option("xelatex")
+        page.locator("#autoCompile").check()
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=30000)
         expect(page.locator("#status")).to_contain_text("编译失败")
         expect(page.locator("#compileAdvice")).to_contain_text("603979776 字节")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#autoCompileInfo")).to_contain_text("已关闭自动编译")
         expect(page.locator("#pdfActions")).to_be_hidden()
         expect(page.locator("#fontFailureBusytex")).to_have_count(0)
         button=page.locator("#capacityFailureHandoff")
@@ -284,6 +287,10 @@ parent.postMessage({protocol,type:'ready',runtime},location.origin);
         assert not blocked,blocked
         page.locator("#source").fill(source+"% updated")
         expect(button).to_have_count(0)
+        page.wait_for_timeout(4500)
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        assert requested.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")==1
+        assert not blocked,blocked
         print("PASS: injected capacity failure -> explicit cancel/confirm ZIP -> exact source and child; no compiler or runtime switch",flush=True)
     finally:context.close()
     # End-to-end recovery on the actual same-origin bridge and the real pinned legacy engine.
@@ -316,9 +323,12 @@ parent.postMessage({protocol,type:'ready',runtime},location.origin);
         expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
         page.locator("#source").fill(source)
         page.locator("#engine").select_option("xelatex")
+        page.locator("#autoCompile").check()
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         expect(page.locator("#status")).to_contain_text("编译失败")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#autoCompileInfo")).to_contain_text("已关闭自动编译")
         expect(page.locator("#engineTrace")).to_contain_text("cannot read font names")
         assert any(url.endswith("/static/latex/worker.js") for _,url in attempted)
         assert not any("/texlyre/core/busytex/" in url for _,url in attempted)
