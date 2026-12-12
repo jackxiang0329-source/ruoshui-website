@@ -112,6 +112,43 @@ export async function verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,
  }
  return {scope:'verified-preview-public-static-bytes-only',checkout,workflowRun:run,inventorySha256:approvedSha,assets:checked,releaseReady:false,remoteWriteAllowed:false};
 }
+// Proposed immutable production namespace. This is deliberately NOT a runtime
+// selector, an installer, or a release authorization. The old and preview keys
+// stay unchanged, even for identical objects.
+export const PROPOSED_PRODUCTION_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-v1';
+export function buildProductionCandidatePlan(pages,handoff,verifiedRuntime){
+ if(pages?.scope!=='complete-pages-preview-package-not-release'||pages.releaseReady!==false||pages.remoteWriteAllowed!==false
+ ||handoff?.scope!=='verified-preview-handoff-not-release'||handoff.releaseReady!==false||handoff.remoteWriteAllowed!==false
+ ||pages.checkout!==handoff.checkout||pages.workflowRun!==handoff.workflowRun
+ ||!/^[a-f0-9]{40}$/.test(pages.checkout)||!/^[1-9][0-9]{0,19}$/.test(pages.workflowRun)
+ ||!sha.test(pages.handoffManifestSha256)||!sha.test(pages.tlsReport?.sha256))throw Error('Production candidate evidence identity mismatch');
+ const names=Object.keys(CAPACITY_PREVIEW_ASSETS);
+ if(!fields(verifiedRuntime,names))throw Error('Production candidate runtime inventory mismatch');
+ const objects=names.map(name=>{
+  const pin=CAPACITY_PREVIEW_ASSETS[name],retained=handoff.files?.['runtime/'+name],actual=verifiedRuntime[name];
+  if(!fields(retained,['bytes','sha256'])||!fields(actual,['bytes','sha256'])||retained.bytes!==pin.bytes||retained.sha256!==pin.sha256||actual.bytes!==pin.bytes||actual.sha256!==pin.sha256)throw Error('Production candidate resource identity mismatch: '+name);
+  return {name,key:PROPOSED_PRODUCTION_RELEASE+'/'+pin.sha256+'/'+name,bytes:pin.bytes,sha256:pin.sha256,
+   contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream',
+   customMetadata:{sha256:pin.sha256,release:PROPOSED_PRODUCTION_RELEASE}};
+ });
+ return {schema:1,scope:'proposed-production-resource-plan-not-release',release:PROPOSED_PRODUCTION_RELEASE,
+  sourceRuntime:CAPACITY_PREVIEW_RELEASE,checkout:pages.checkout,workflowRun:pages.workflowRun,
+  handoffManifestSha256:pages.handoffManifestSha256,pagesInventorySha256:digest(Buffer.from(JSON.stringify(pages,null,2)+'\n')),
+  tlsReportSha256:pages.tlsReport.sha256,totalBytes:objects.reduce((n,x)=>n+x.bytes,0),objects,
+  releaseReady:false,remoteWriteAllowed:false};
+}
+export async function verifyProductionCandidatePlan(pages,handoffRoot){
+ const manifestPath=join(handoffRoot,'handoff.json'),meta=await regular(manifestPath,131072),raw=await readFile(manifestPath);
+ if(meta.sha256!==pages.handoffManifestSha256||raw.length!==meta.bytes||digest(raw)!==meta.sha256)throw Error('Production candidate handoff changed');
+ const receipt=JSON.parse(raw),runtime=join(handoffRoot,'runtime');
+ if(!(await lstat(runtime)).isDirectory())throw Error('Invalid candidate runtime directory');
+ const names=Object.keys(CAPACITY_PREVIEW_ASSETS);
+ if(!fields(Object.fromEntries((await readdir(runtime)).map(name=>[name,true])),names))throw Error('Production candidate runtime inventory mismatch');
+ const actual={};
+ for(const name of names)actual[name]=await regular(join(runtime,name),CAPACITY_PREVIEW_ASSETS[name].bytes);
+ return buildProductionCandidatePlan(pages,receipt,actual);
+}
+
 // Check the same approved static package before AND after the complete runtime
 // readback. This detects observed deployment drift, not an atomic Cloudflare snapshot.
 // The optional runtime reader is a unit-test seam only; CLI always uses the fixed verifier.
@@ -133,10 +170,15 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const verify=process.argv[2]==='--verify-preview-delivery'?verifyPreviewDelivery:verifyPreviewSite;
   console.log(JSON.stringify(await verify({root,inventoryPath,tlsPath,approvedSha,origin,checkout,run}),null,2));
  }else{
- if(process.argv.length!==9)throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <complete TLS report> <new inventory>');
- const [root,handoff,checkout,run,manifestSha,tlsPath,out]=process.argv.slice(2);
+ if(![9,10].includes(process.argv.length))throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <complete TLS report> <new inventory> [new proposed production plan]');
+ const [root,handoff,checkout,run,manifestSha,tlsPath,out,productionPlan]=process.argv.slice(2);
  const report=await verifyPagesPackage(root,handoff,checkout,run,manifestSha,tlsPath);
+ const plan=productionPlan?await verifyProductionCandidatePlan(report,handoff):null;
  await writeFile(out,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+ if(plan){
+  await writeFile(productionPlan,JSON.stringify(plan,null,2)+'\n',{flag:'wx'});
+  console.log('PASS: proposed production namespace plan',plan.release,plan.objects.length,plan.totalBytes,'bytes; no upload or activation');
+ }
  console.log('PASS: complete Pages candidate',Object.keys(report.files).length,report.totalBytes,'bytes; no remote writes');
  }
 }
