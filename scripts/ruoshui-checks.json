@@ -571,6 +571,9 @@
         "scripts/test-rh-unified-asset-route.mjs"
       ],
       [
+        "scripts/test-rh-capacity-pages-package.mjs"
+      ],
+      [
         "scripts/test-rh-latex-sync.mjs"
       ],
       [
