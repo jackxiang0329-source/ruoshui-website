@@ -116,6 +116,38 @@ test('hash-addressed image GET verifies the actual bounded R2 stream, not metada
  assert.equal(cancelled,priorCancelled+1);
 });
 
+test('publication requires independent stored bytes and lookup rejects damaged slots',async()=>{
+ const jpeg=Uint8Array.from([255,216,255,224,0,2,255,217]);
+ const corrupt=Uint8Array.from([255,216,255,224,1,2,255,217]);
+ const sha=createHash('sha256').update(jpeg).digest('hex');
+ for(const mode of ['correct','corrupt','missing','wrong-metadata','read-error']){
+  const {env}=setup();let writes=0,reads=0,stored=false;
+  env.MDNICE_IMAGES_ENABLED='1';env.MDNICE_IMAGE_LIMIT={limit:async()=>({success:true})};
+  env.MDNICE_PUBLIC_IMAGES={
+   put:async(key,bytes,opts)=>{
+    assert.equal(key,'published/mdnice/slot-1.jpg');assert.equal(opts.onlyIf.get('If-None-Match'),'*');
+    assert.deepEqual(bytes,jpeg);writes++;stored=true;return {};
+   },
+   get:async key=>{
+    assert.equal(key,'published/mdnice/slot-1.jpg');assert.ok(stored);reads++;
+    if(mode==='read-error')throw Error('fixture read error');
+    if(mode==='missing')return null;
+    return {size:jpeg.length,httpMetadata:{contentType:'image/jpeg'},customMetadata:{sha256:mode==='wrong-metadata'?'0'.repeat(64):sha},body:new Blob([mode==='corrupt'?corrupt:jpeg]).stream()};
+   }
+  };
+  const response=await mdniceSync(req('images/1','POST',jpeg,{'Content-Type':'image/jpeg','If-None-Match':'*'}),env);
+  assert.equal(response.status,mode==='correct'?201:mode==='read-error'?503:502,mode);
+  assert.equal(writes,1);assert.equal(reads,1);
+  const published=await response.json();
+  if(mode==='correct')assert.equal(published.sha256,sha);
+  else{assert.equal(published.url,undefined);assert.equal(response.headers.get('cache-control'),'no-store')}
+  const lookup=await mdniceSync(req('images/1'),env);
+  assert.equal(lookup.status,mode==='correct'?200:mode==='missing'?404:mode==='read-error'?503:502,mode);
+  if(mode!=='correct')assert.equal((await lookup.json()).url,undefined);
+  assert.equal(writes,1);assert.equal(reads,2);
+ }
+});
+
 test('conditional POST works through unchanged outer gate; cross-site and PUT denied',async()=>{
  const {env,writes}=setup();
  const limiter={limit:async()=>({success:true})};
