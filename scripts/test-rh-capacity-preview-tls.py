@@ -252,6 +252,23 @@ def phase(name):
     print("TLS_BROWSER_PHASE "+json.dumps({"phase":name}),flush=True)
 
 
+def bounded_browser_probe(page, expression, argument=None, *, timeout):
+    # evaluate() awaits returned promises without a Playwright timeout.
+    # Start the async work without returning its promise, then use a bounded
+    # wait_for_function. The outer process deadline still covers driver hangs.
+    page.evaluate("""arg=>{
+        const probe=globalThis.__rhmathAcceptanceProbe={done:false};
+        Promise.resolve().then(()=>("""+expression+""")(arg))
+          .then(value=>{probe.value=value;probe.done=true},
+                error=>{probe.error=String(error).slice(0,240);probe.done=true});
+    }""",argument)
+    page.wait_for_function("globalThis.__rhmathAcceptanceProbe?.done===true",timeout=timeout)
+    result=page.evaluate("globalThis.__rhmathAcceptanceProbe")
+    if "error" in result:
+        raise AssertionError(result["error"])
+    return result["value"]
+
+
 def worker_network_differential(browser):
     """Read the same immutable bytes in a dedicated Worker with two routing modes.
 
@@ -279,7 +296,7 @@ def worker_network_differential(browser):
             page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
             assert page.evaluate("location.origin")==ORIGIN
             phase("worker-"+mode+"-xhr")
-            observed=page.evaluate("""({url,bytes,sha256})=>new Promise((resolve,reject)=>{
+            observed=bounded_browser_probe(page,"""({url,bytes,sha256})=>new Promise((resolve,reject)=>{
                 const script=`
                 self.onmessage=async({data})=>{
                   try{
@@ -307,7 +324,7 @@ def worker_network_differential(browser):
                 worker.onmessage=({data})=>finish(data.error?Error(data.error):null,data);
                 worker.onerror=()=>finish(Error('Worker diagnostic error'));
                 worker.postMessage({url,bytes,sha256});
-            })""",{"url":url,**pin})
+            })""",{"url":url,**pin},timeout=90000)
             assert observed==pin, "Dedicated Worker received wrong fixed bytes"
             network.verify()
             outcomes.append({"mode":mode,"observed":observed,"completedEvents":len(finished),"failedEvents":failed})
@@ -335,15 +352,15 @@ def verify_selective_blocking(browser):
         page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
         assert page.evaluate("location.origin")==ORIGIN
         phase("selective-negative-http")
-        assert page.evaluate("""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""")
+        assert bounded_browser_probe(page,"""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""",timeout=10000)
         assert "https://blocked.invalid/resource" in denied
         phase("selective-negative-websocket")
-        assert page.evaluate("""()=>new Promise(resolve=>{
+        assert bounded_browser_probe(page,"""()=>new Promise(resolve=>{
             const socket=new WebSocket('wss://'+location.host+'/blocked-test');
             const timer=setTimeout(()=>{socket.close();resolve(false)},5000);
             socket.onopen=()=>{clearTimeout(timer);socket.close();resolve(false)};
             socket.onclose=()=>{clearTimeout(timer);resolve(true)};
-        })""")
+        })""",timeout=10000)
         assert network.blocked>=2
         try:
             network.verify()
