@@ -3,10 +3,13 @@
 import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime} from '../latex-workbench/quick/unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,UNIFIED_BRIDGE} from '../latex-workbench/quick/unified-compile.mjs';
 export const protocol='rhmath-latex-session-v1';
+// Freeze the real document selection for its lifetime, including cached PDFs.
+// A different profile requires a fresh navigation, not a history query change.
+const documentRuntime=typeof window==='undefined'?null:sessionRuntime(window.location);
 export function compileInSession(payload,{signal,onProgress=()=>{},host=window,createFrame=()=>document.createElement('iframe'),mount=frame=>document.body.append(frame),startupMs=20000,runtime='siglum'}={}){
  if(!['siglum','busytex'].includes(runtime))throw Error('无效编译运行时');
  const unified=runtime==='busytex',expectedProtocol=unified?UNIFIED_PROTOCOL:protocol;
- const expectedRuntime=sessionRuntime(host.location);
+ const expectedRuntime=typeof window!=='undefined'&&host===window?documentRuntime:sessionRuntime(host.location);
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
   const frame=createFrame(),origin=host.location.origin;
