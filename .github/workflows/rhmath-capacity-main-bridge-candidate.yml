@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
       - 'scripts/test-rh-capacity-main-bridge.py'
+      - 'scripts/test-rh-capacity-preview-tls.py'
       - 'scripts/install-rh-capacity-preview-r2.py'
       - 'scripts/test-rh-capacity-preview-r2.py'
       - 'scripts/install-rh-unified-r2.py'
@@ -193,6 +194,9 @@ jobs:
           assert plan["releaseReady"] is False and plan["remoteWriteAllowed"] is False
           print("PASS: full fixed preview installation plan, no remote writes")
           PY
+      - name: Real browser HTTPS preview handshake with fixed local assets only
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-tls.json"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
