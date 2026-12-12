@@ -60,11 +60,15 @@ export function verifyDeploymentWorkflow(source) {
   assert.doesNotMatch(capacityStep,/continue-on-error:|if:|secrets\.|CLOUDFLARE_API_TOKEN/);
   assert.ok(shortGate>authStart&&shortGate<migrationStart,'短链只读检查必须在生产写入之前');
   assert.match(source.slice(shortGate,migrationStart),/run: node scripts\/preflight-ruoshui-short-links-deploy\.mjs/);
-  const migration = source.slice(migrationStart, publishStart);
+  const dbGate=source.indexOf('- name: Verify complete production research database before publication');
+  assert.ok(dbGate>migrationStart&&dbGate<publishStart,'必须在迁移后、发布前验证完整D1结构');
+  const dbStep=source.slice(dbGate,publishStart);
+  assert.match(dbStep,/run: node scripts\/preflight-rh-research-d1\.mjs\s*$/);
+  assert.doesNotMatch(dbStep,/continue-on-error:|\bif:/);
+  const migration = source.slice(migrationStart, dbGate);
   assert.match(migration, /ENABLE_OPEN_MATH_D1_MIGRATIONS/,
     'D1 迁移必须显式启用');
-  assert.match(migration, /b\.id!==id/,
-    'D1 迁移必须核对既有生产数据库绑定');
+  assert.match(migration,/node scripts\/preflight-rh-research-d1\.mjs --binding-only\s*\n\s+if \[ "\$ENABLE_OPEN_MATH_D1_MIGRATIONS"/,'任何迁移模式先检查生产绑定');
   const migrations = [
     '0002_open_math.sql',
     '0003_open_math_verification.sql',
@@ -87,6 +91,10 @@ export function verifyDeploymentWorkflow(source) {
     '只能向 rhmath/main 部署当前提交产物');
   assert.match(publish, /https:\/\/rhmath\.pages\.dev/,
     '部署后必须核验正式域名');
+  const health=source.slice(source.indexOf('- name: Verify open math release and independent service'));
+  assert.match(health,/https:\/\/rhmath\.pages\.dev\/api\/open-math\/local\/health/);
+  assert.match(health,/d\.ok!==true\|\|d\.schema!=="0009"\|\|d\.storage!==true/);
+  assert.doesNotMatch(health,/ENABLE_OPEN_MATH_D1_MIGRATIONS|continue-on-error:|\bif:/);
   return { result: 'passed' };
 }
 
@@ -118,6 +126,10 @@ function deploymentMutations(source){
   change('跳过预览隔离预检','- name: Verify capacity preview isolation before production writes','- name: Verify capacity preview isolation before production writes\n        if: false'),
   change('忽略预览隔离预检失败','- name: Verify capacity preview isolation before production writes','- name: Verify capacity preview isolation before production writes\n        continue-on-error: true'),
   change('删除短链预检','run: node scripts/preflight-ruoshui-short-links-deploy.mjs','run: echo skipped'),
+  change('跳过数据库结构门禁','- name: Verify complete production research database before publication','- name: Verify complete production research database before publication\n        if: false'),
+  change('删除数据库结构门禁','run: node scripts/preflight-rh-research-d1.mjs','run: echo skipped'),
+  change('删除独立服务健康检查','https://rhmath.pages.dev/api/open-math/local/health','https://rhmath.pages.dev/api/health'),
+  change('跳过独立服务健康检查','- name: Verify open math release and independent service','- name: Verify open math release and independent service\n        if: false'),
   change('发布前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n          npx --yes wrangler@4 pages deploy','echo stale\n          npx --yes wrangler@4 pages deploy')
  ];
 }
@@ -219,18 +231,24 @@ jobs:
         run: node scripts/preflight-ruoshui-short-links-deploy.mjs
       - name: Verify and migrate explicitly bound production database
         run: |
+          node scripts/preflight-rh-research-d1.mjs --binding-only
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
-          node -e 'const b={id:process.env.RHMATH_D1_DATABASE_ID};const id=process.env.RHMATH_D1_DATABASE_ID;if(b.id!==id)process.exit(1)'
           for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql cloudflare-rh/migrations/0007_open_math_discussion.sql cloudflare-rh/migrations/0008_open_math_follows.sql cloudflare-rh/migrations/0009_open_math_sources.sql; do
             node scripts/rh-deploy-identity.mjs --fresh-release
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
+      - name: Verify complete production research database before publication
+        run: node scripts/preflight-rh-research-d1.mjs
       - name: Publish production
         run: |
           node scripts/rh-deploy-identity.mjs --fresh-release
           npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "$GITHUB_SHA"
       - name: Verify exact production hostname
         run: curl https://rhmath.pages.dev/
+      - name: Verify open math release and independent service
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/api/open-math/local/health -o /tmp/om-health.json
+          node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0009"||d.storage!==true)process.exit(1)'
 `;
   const result = verifyDeploymentWorkflow(fixture);
   assert.equal(result.result, 'passed');
@@ -238,7 +256,7 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(unsafeCreate));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('--branch main --commit-hash', '--branch preview --commit-hash')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('cancel-in-progress: false', 'cancel-in-progress: true')));
-  assert.throws(() => verifyDeploymentWorkflow(fixture.replace('b.id!==id', 'b.id===id')));
+  assert.throws(() => verifyDeploymentWorkflow(fixture.replace('node scripts/preflight-rh-research-d1.mjs --binding-only', 'echo skipped')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('d.result?.name!=="rhmath"', 'd.result?.name!=="other"')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('d.result?.production_branch!=="main"', 'd.result?.production_branch!=="preview"')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('d.result?.subdomain!=="rhmath.pages.dev"', 'd.result?.subdomain!=="other.pages.dev"')));
