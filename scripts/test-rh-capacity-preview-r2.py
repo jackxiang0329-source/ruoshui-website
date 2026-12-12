@@ -27,6 +27,29 @@ class PreviewTests(unittest.TestCase):
                   "RHMATH_PREVIEW_R2_APPROVED_CHECKOUT":"b"*40,"RHMATH_PREVIEW_R2_APPROVED_RUN":"12345",
                   "RHMATH_PREVIEW_R2_CONFIRM":m.CANDIDATE_VERSION+":preview-only:https://abc123.rhmath.pages.dev"}
 
+    def test_live_target_preflight(self):
+        env={**self.env,"RHMATH_PREVIEW_CF_READ_TOKEN":"synthetic-pages-read-token"}
+        with patch.object(m.subprocess,"run") as run:
+            run.return_value=SimpleNamespace(returncode=0)
+            m.verify_live_target(env,"c"*32,"preview-only")
+            args,kwargs=run.call_args
+            self.assertEqual(kwargs["env"]["PREVIEW_BUCKET"],"preview-only")
+            self.assertEqual(kwargs["env"]["PRODUCTION_BUCKET"],"production-only")
+            self.assertEqual(kwargs["env"]["PREVIEW_ORIGIN"],env["RHMATH_BUSYTEXT_PREVIEW_ORIGIN"])
+            self.assertEqual(kwargs["env"]["PREVIEW_READ_TOKEN"],env["RHMATH_PREVIEW_CF_READ_TOKEN"])
+            self.assertNotIn("RHMATH_PREVIEW_R2_ACCESS_KEY",kwargs["env"])
+            self.assertNotIn("RHMATH_PREVIEW_R2_SECRET_KEY",kwargs["env"])
+            self.assertNotIn(env["RHMATH_PREVIEW_CF_READ_TOKEN"],str(args))
+            self.assertEqual(kwargs["timeout"],30)
+            run.return_value=SimpleNamespace(returncode=1)
+            with self.assertRaises(RuntimeError):
+                m.verify_live_target(env,"c"*32,"preview-only")
+            run.reset_mock()
+            for token in (""," ","a\nb","a\rb"):
+                with self.assertRaises(RuntimeError):
+                    m.verify_live_target({**env,"RHMATH_PREVIEW_CF_READ_TOKEN":token},"c"*32,"preview-only")
+            run.assert_not_called()
+
     def test_read_only_explicit_write(self):
         self.assertEqual(m.remote_target(self.env,self.plan,False,self.handoff)[1],"preview-only")
         with self.assertRaises(RuntimeError):

@@ -40,7 +40,26 @@ export function verifyPagesContract({release,routes,html},checkout){
  const inputs=[...html.matchAll(/<input\b[^>]*\bid="unifiedBusytex"[^>]*>/gi)];
  if(inputs.length!==1||/\schecked(?:\s|=|\/?>)/i.test(inputs[0][0]))throw Error('Preview package must not enable unified engine globally');
 }
-export async function verifyPagesPackage(root,handoff,checkout,run,manifestSha){
+const fields=(value,names)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===names.length&&names.every(x=>Object.hasOwn(value,x));
+const fonts=['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'];
+export function verifyCompletePagesTls(report,checkout,htmlSha256){
+ if(!fields(report,['scope','origin','releaseReady','remoteWriteAllowed','complete','siteIdentity','trials'])
+ ||report.scope!=='isolated-complete-pages-tls-not-cloudflare'||report.origin!=='https://capacity-fixture.rhmath.pages.dev'
+ ||report.releaseReady!==false||report.remoteWriteAllowed!==false||report.complete!==true
+ ||!fields(report.siteIdentity,['checkout','htmlSha256'])||report.siteIdentity.checkout!==checkout||report.siteIdentity.htmlSha256!==htmlSha256
+ ||!fields(report.trials,['preview-xe','preview-lua','reject-baseline'])
+ ||!fields(report.trials['reject-baseline'],['status'])||report.trials['reject-baseline'].status!=='pass')throw Error('Complete Pages TLS identity or scope mismatch');
+ for(const [name,engine,width,height] of [['preview-xe','xelatex',1280,900],['preview-lua','lualatex',390,844]]){
+  const t=report.trials[name];
+  if(!fields(t,['status','pdfBytes','pdfSha256','cancelledBeforeRetry','engine','viewport','elapsedMs','embeddedFonts'])
+   ||t.status!=='pass'||t.engine!==engine||t.cancelledBeforeRetry!==false
+   ||!fields(t.viewport,['width','height'])||t.viewport.width!==width||t.viewport.height!==height
+   ||!Number.isSafeInteger(t.pdfBytes)||t.pdfBytes<=8||t.pdfBytes>256*1024*1024
+   ||typeof t.pdfSha256!=='string'||!sha.test(t.pdfSha256)||!Number.isSafeInteger(t.elapsedMs)||t.elapsedMs<1||t.elapsedMs>3600000
+   ||!Array.isArray(t.embeddedFonts)||!fonts.every(font=>t.embeddedFonts.includes(font)))throw Error('Complete Pages TLS trial invalid: '+name);
+ }
+}
+export async function verifyPagesPackage(root,handoff,checkout,run,manifestSha,tlsPath){
  if(!/^[a-f0-9]{40}$/.test(checkout)||!/^[1-9][0-9]{0,19}$/.test(run)||!sha.test(manifestSha))throw Error('Expected fixed CI identity');
  const original=await readFile(join(handoff,'handoff.json'));
  if(digest(original)!==manifestSha)throw Error('Handoff identity mismatch');
@@ -57,13 +76,16 @@ export async function verifyPagesPackage(root,handoff,checkout,run,manifestSha){
   const original=receipt.files?.['bridge/'+name],built=files['texlyre/rhmath-bridge/'+name];
   if(!original||original.bytes!==meta.bytes||original.sha256!==meta.sha256||built?.bytes!==meta.bytes||built?.sha256!==meta.sha256)throw Error('Bridge evidence mismatch');
  }
- return {schema:1,scope:'complete-pages-preview-package-not-release',checkout,workflowRun:run,handoffManifestSha256:manifestSha,
+ const tlsIdentity=await regular(tlsPath,131072),tlsRaw=await readFile(tlsPath);
+ if(tlsRaw.length!==tlsIdentity.bytes||digest(tlsRaw)!==tlsIdentity.sha256)throw Error('TLS report changed');
+ verifyCompletePagesTls(JSON.parse(tlsRaw),checkout,files['latex.html'].sha256);
+ return {schema:1,scope:'complete-pages-preview-package-not-release',checkout,workflowRun:run,handoffManifestSha256:manifestSha,tlsReport:{name:'complete-pages-tls.json',...tlsIdentity},
   releaseReady:false,remoteWriteAllowed:false,files,totalBytes:Object.values(files).reduce((n,x)=>n+x.bytes,0)};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- if(process.argv.length!==8)throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <new inventory>');
- const [root,handoff,checkout,run,manifestSha,out]=process.argv.slice(2);
- const report=await verifyPagesPackage(root,handoff,checkout,run,manifestSha);
+ if(process.argv.length!==9)throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <complete TLS report> <new inventory>');
+ const [root,handoff,checkout,run,manifestSha,tlsPath,out]=process.argv.slice(2);
+ const report=await verifyPagesPackage(root,handoff,checkout,run,manifestSha,tlsPath);
  await writeFile(out,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
  console.log('PASS: complete Pages candidate',Object.keys(report.files).length,report.totalBytes,'bytes; no remote writes');
 }

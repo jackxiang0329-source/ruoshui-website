@@ -51,6 +51,11 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/rhmath_browser_wasm_identity.py'
       - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
@@ -89,6 +94,7 @@ on:
       - 'ruoshui/integration-project-planning-20261212'
       # Match current and future stacked integration targets, not only historical names.
       - 'ruoshui/integration-*'
+      - 'ruoshui/capacity-v2-http-readback-20261212'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
@@ -136,6 +142,11 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/rhmath_browser_wasm_identity.py'
       - 'scripts/test-rh-wasm-controlled-browser.py'
       - 'scripts/test-rh-office-*'
@@ -187,6 +198,12 @@ jobs:
             argument: '--self-test'
           - check: deploy-contract-real
             script: scripts/test-rh-deploy-workflow.mjs
+            argument: ''
+          - check: unified-asset-route
+            script: scripts/test-rh-unified-asset-route.mjs
+            argument: ''
+          - check: unified-http-readback
+            script: scripts/test-rh-unified-readback.mjs
             argument: ''
           - check: asset-cache
             script: scripts/test-rh-latex-asset-cache.mjs

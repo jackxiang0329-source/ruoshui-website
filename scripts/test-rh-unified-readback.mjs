@@ -9,6 +9,22 @@ let count=0,requests=0;const eq=(a,b)=>{assert.deepEqual(a,b);count++};
 const server=createServer((req,res)=>{
  requests++;
  const h={'Content-Length':String(body.length),'Content-Type':'application/wasm','ETag':etag};
+ if(req.url.startsWith('/range-')){
+  const expected='bytes=0-'+(body.length-1);
+  // Undici appends identity automatically for a Range request even when supplied explicitly.
+  // Accept repeated identity tokens, but never a missing token or another encoding.
+  const encodings=(req.headers['accept-encoding']||'').split(',').map(x=>x.trim().toLowerCase());
+  if(req.headers.range!==expected||req.headers['if-range']!==etag||!encodings.every(x=>x==='identity')){res.writeHead(400);res.end();return;}
+  const partial={...h,'Content-Range':'bytes 0-'+(body.length-1)+'/'+body.length};
+  switch(req.url){
+   case '/range-fallback':res.writeHead(200,h);res.end(body);return;
+   case '/range-wrong-total':partial['Content-Range']='bytes 0-'+(body.length-1)+'/'+(body.length+1);break;
+   case '/range-no-header':delete partial['Content-Range'];break;
+   case '/range-wrong-etag':partial.ETag='"wrong"';break;
+   case '/range-wrong-length':partial['Content-Length']=String(body.length+1);break;
+  }
+  res.writeHead(206,partial);res.end(req.url==='/range-corrupt'?Buffer.alloc(body.length,65):body);return;
+ }
  switch(req.url){
   case '/redirect':res.writeHead(302,{Location:'/ok'});res.end();return;
   case '/status':res.writeHead(503,h);res.end(body);return;
@@ -83,6 +99,16 @@ try{
   }));count++;
   eq(seen,value===manifest?[preview+PREFIX+'rhmath-chinese-overlay.json']:[preview+PREFIX+'rhmath-chinese-overlay.json',preview+PREFIX+Object.keys(CAPACITY_PREVIEW_ASSETS)[0]]);
  }
+ // Real HTTP 206 full-span responses must independently match the pinned bytes.
+ eq(await verifyResponse(origin+'/range-ok',pin,{...options,fullRange:true}),pin);
+ for(const suffix of ['fallback','wrong-total','no-header','wrong-etag','wrong-length','corrupt']){
+  await assert.rejects(verifyResponse(origin+'/range-'+suffix,pin,{...options,fullRange:true}));count++;
+ }
+ const beforeRangeInvalid=requests;
+ for(const extra of [{etag:undefined,fullRange:true},{etag:'"wrong"',fullRange:true},{fullRange:'true'}]){
+  await assert.rejects(verifyResponse(origin+'/range-ok',pin,{...options,...extra}),/范围核验参数/);count++;
+ }
+ eq(requests,beforeRangeInvalid);
  eq(Object.keys(ASSETS).length,15);
  console.log('Unified runtime readback:',count,'assertions passed (real loopback HTTP; synthetic bytes; no production requests)');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}

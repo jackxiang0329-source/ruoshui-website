@@ -37,7 +37,11 @@ export async function verifyCapacityPreviewRemote(origin,fetcher=fetch){
   totalBytes+=result.bytes;
   console.log('PASS: preview remote fixed asset',name,result.bytes,result.sha256);
  }
- return {release:CAPACITY_PREVIEW_RELEASE,totalBytes,assets:Object.keys(CAPACITY_PREVIEW_ASSETS).length};
+ // Only repeat the small wrapper, not the hundreds of megabytes of WASM and data.
+ const wrapper='busytex_biber.js',pin=CAPACITY_PREVIEW_ASSETS[wrapper];
+ const rangeResult=await verifyResponse(origin+PREFIX+wrapper,pin,{fetcher,contentType:'application/javascript',etag:'"'+pin.sha256+'"',fullRange:true,timeoutMs:300000});
+ console.log('PASS: preview remote wrapper HTTP 206 full-span SHA256',rangeResult.bytes,rangeResult.sha256);
+ return {release:CAPACITY_PREVIEW_RELEASE,totalBytes,assets:Object.keys(CAPACITY_PREVIEW_ASSETS).length,wrapperRangeVerified:true};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  if(process.argv.length===4&&process.argv[2]==='--capacity-preview')console.log(await verifyCapacityPreviewRemote(process.argv[3]));

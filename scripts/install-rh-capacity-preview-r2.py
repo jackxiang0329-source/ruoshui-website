@@ -99,6 +99,30 @@ def remote_target(env, plan, apply, handoff):
     return account,bucket,access,secret
 
 
+def verify_live_target(env, account, bucket):
+    # Dedicated Pages read token; never pass the S3 write credentials to this subprocess.
+    token = env.get("RHMATH_PREVIEW_CF_READ_TOKEN", "")
+    if not token.strip() or "\r" in token or "\n" in token:
+        raise RuntimeError("缺少独立Pages只读令牌")
+    code = """import {verifyCapacityCloudMetadata} from './scripts/ruoshui-cloud-preflight.mjs';
+try {
+ const e=process.env;
+ const result=await verifyCapacityCloudMetadata({account:e.PREVIEW_ACCOUNT,token:e.PREVIEW_READ_TOKEN,
+ previewTarget:{bucket:e.PREVIEW_BUCKET,productionBucket:e.PRODUCTION_BUCKET,origin:e.PREVIEW_ORIGIN}});
+ if(result.previewTargetVerified!==true)throw Error('not verified');
+ console.log('PASS: actual Pages preview binding identity');
+} catch {process.exitCode=1;}"""
+    result = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT,
+                            env={"PATH":os.environ.get("PATH",""),"PREVIEW_ACCOUNT":account,
+                                 "PREVIEW_READ_TOKEN":token,"PREVIEW_BUCKET":bucket,
+                                 "PRODUCTION_BUCKET":env.get("RHMATH_R2_BUCKET",""),
+                                 "PREVIEW_ORIGIN":env.get("RHMATH_BUSYTEXT_PREVIEW_ORIGIN","")},
+                            capture_output=True,text=True,timeout=30)
+    if result.returncode != 0:
+        raise RuntimeError("实际Pages绑定核验失败，禁止访问R2")
+    print("PASS: actual Pages preview binding identity",flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory",type=Path)
@@ -129,6 +153,7 @@ def main():
             print(json.dumps(plan,ensure_ascii=False))
         return
     account,bucket,access,secret=remote_target(os.environ,plan,args.apply,handoff)
+    verify_live_target(os.environ,account,bucket)
     import boto3
     from botocore.config import Config
     client=boto3.client("s3",endpoint_url="https://"+account+".r2.cloudflarestorage.com",region_name="auto",

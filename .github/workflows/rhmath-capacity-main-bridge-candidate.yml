@@ -5,6 +5,11 @@ on:
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
       - 'scripts/test-rh-capacity-main-bridge.py'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-remote.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
       - 'scripts/test-rh-capacity-preview-tls.py'
       - 'scripts/install-rh-capacity-preview-r2.py'
       - 'scripts/verify-rh-capacity-preview-handoff.py'
@@ -41,6 +46,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Fixed preview route and actual loopback HTTP readback before expensive build
+        timeout-minutes: 3
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node ../../scripts/test-rh-unified-asset-route.mjs
+          node ../../scripts/test-rh-unified-readback.mjs
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -141,7 +152,9 @@ jobs:
         id: browser_ready
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
-          sudo apt-get install -y poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
       - name: Build actual main-site static editor
         id: recovery_build
         working-directory: .
@@ -260,7 +273,7 @@ jobs:
         with:
           name: capacity-main-bridge-not-release
           path: ${{ runner.temp }}/capacity-main-bridge-evidence/
-          if-no-files-found: error
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
           retention-days: 7
       - name: Stop isolated candidate
         if: always()
@@ -331,7 +344,9 @@ jobs:
           "$RUNNER_TEMP/handoff-venv/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/handoff-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
       - name: Actual complete Pages bytes in isolated HTTPS browser (no remote writes)
         run: |
           set -euo pipefail
@@ -361,9 +376,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/test-rh-capacity-pages-package.mjs
           mkdir "$RUNNER_TEMP/capacity-pages-package"
-          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json"
+          cp "$RUNNER_TEMP/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json"
+          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json"
           tar -czf "$RUNNER_TEMP/capacity-pages-package/pages-site.tar.gz" -C dist-rh .
-          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json > SHA256SUMS)
+          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json complete-pages-tls.json > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: capacity-pages-preview-package-not-release
