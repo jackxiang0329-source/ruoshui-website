@@ -17,7 +17,7 @@ function inlineImage(part){
  return {mimeType:match[1],data:match[2]};
 }
 export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai',probeBudget=null}){
- if(probeBudget!==null&&probeBudget!==256)throw Error('无效测试预算。');
+ if(probeBudget!==null&&![256,1024].includes(probeBudget))throw Error('无效测试预算。');
  if(!key.trim()||!model.trim())throw Error('请填写 API Key 与模型 ID。');
  const url=aiEndpoint(endpoint,protocol,model),headers={'Content-Type':'application/json'};
  const hosted=guardPilotCredential({url,key:key.trim(),model:model.trim(),protocol});

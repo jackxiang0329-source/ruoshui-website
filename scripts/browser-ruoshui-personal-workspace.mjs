@@ -156,6 +156,64 @@ try{
  const planFile=await planDownload;
  assert.deepEqual(JSON.parse(await readFile(await planFile.path(),'utf8')),{schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks});
  await page.locator('#planGoal').fill('修改目标');assert.equal(await page.locator('#planExport').isDisabled(),true);
+ const importPlan=async candidate=>{
+  await page.locator('#planImportFile').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
+  await page.locator('#planImport').click();
+  await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled&&document.getElementById('planImportFile').files.length===0);
+ };
+ const candidate={schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks};
+ for(const bad of [{...candidate,revision:3},{...candidate,projectId:'9'.repeat(32)},{...candidate,taskIds:[tasks[1]]},{...candidate,extra:'do not execute'}]){
+  await importPlan(bad);await waitText(page,'planStatus','计划导入失败');assert.equal(await page.locator('#planRun').isDisabled(),true);
+ }
+ await importPlan({...candidate,taskIds:[...tasks].reverse()});await waitText(page,'planStatus','已导入并核验同版本候选计划');
+ assert.equal(await page.locator('#planRun').isEnabled(),true);assert.equal(await page.locator('#planResultExport').isDisabled(),true);
+ assert.equal(await page.locator('#planReply').inputValue(),JSON.stringify({taskIds:tasks}));
+ assert.equal(await page.locator('#workflowLevels .workflow-level').count(),2);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),2);
+ await waitText(page,'workflowSummary','2 项候选');
+ assert.match(await page.locator('#workflowLevels [data-task="'+tasks[1]+'"]').innerText(),/前序：#1/);
+ await page.locator('#planImportFile').setInputFiles({name:'new-plan.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),0);
+ await importPlan(candidate);await waitText(page,'planStatus','已导入并核验同版本候选计划');
+ await waitText(page,'fileRefSummary','版本 4');
+ await page.locator('#planGoal').fill('清除导入计划');assert.equal(await page.locator('#planRun').isDisabled(),true);
+ console.log('个人工作台候选计划导入：严格项目/版本/依赖/字段拒绝，正确计划只核验不执行');
+ // Manual selection is only a draft until the same project validator succeeds.
+ const choice=id=>page.locator('[data-workflow-choice="'+id+'"]');
+ await choice(tasks[1]).check();
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ assert.equal(await page.locator('#workflowLevels [data-draft="true"]').count(),1);
+ await page.locator('#workflowValidate').click();
+ await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled);
+ await waitText(page,'planStatus','候选计划不符合');
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ assert.equal(await choice(tasks[1]).isChecked(),true);
+ await choice(tasks[0]).check();
+ await page.locator('#workflowValidate').click();
+ await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled);
+ await waitText(page,'workflowDraftStatus','已核验 2 项候选');
+ assert.equal(await page.locator('#planRun').isEnabled(),true);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),2);
+ assert.equal(await page.locator('#workflowLevels [data-draft="true"]').count(),0);
+ await page.locator('#planRunFiles').setInputFiles(fixture);
+ await choice(tasks[0]).uncheck();
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ assert.equal(await page.locator('#planRunFiles').evaluate(el=>el.files.length),0);
+ assert.equal(await page.locator('#workflowLevels [data-draft="true"]').count(),1);
+ await page.locator('#workflowClear').click();
+ assert.equal(await page.locator('#planReply').inputValue(),'');
+ assert.equal(await page.locator('#workflowLevels input:checked').count(),0);
+ assert.equal(await page.locator('#workflowValidate').isDisabled(),true);
+ await waitText(page,'fileRefSummary','版本 4');
+ const unchanged=await page.evaluate(async id=>{
+  const {openProjects,getProject}=await import('/research-project-store.mjs');
+  const db=await openProjects();try{return await getProject(db,id)}finally{db.close()}
+ },projectId);
+ assert.equal(unchanged.revision,4);assert.ok(unchanged.tasks.every(t=>!t.receipt));
+ console.log('交互候选工作流：手动勾选、缺失前序拒绝、明确核验、变更失效、原件清除及不写入不执行通过');
+
+
  // Shared profile writes the exact existing key and never handles credentials or performs requests.
  await page.locator('#modelEndpoint').fill('https://api.example.com/v1/chat/completions?key=fixture-secret');
  await page.locator('#modelId').fill('test-model');
@@ -210,6 +268,10 @@ try{
  assert.equal(await page.locator('#planResultExport').isDisabled(),true);
  await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','已提交 3/3 项');
  await waitText(page,'fileRefSummary','版本 9');
+ await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled);
+ await waitText(page,'workflowSummary','3 项直接执行回执');
+ assert.equal(await page.locator('#workflowLevels [data-receipt="direct"]').count(),3);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),0);
  const resultDownload=page.waitForEvent('download');await confirmClick(page,'#planResultExport',true,'下载本机结果包');
  const bundle=JSON.parse(await readFile(await (await resultDownload).path(),'utf8'));
  assert.equal(bundle.schema,'rhmath-project-batch-result/1');assert.equal(bundle.failure,null);assert.equal(bundle.revision,9);
