@@ -269,7 +269,7 @@ jobs:
   verify-downloaded-handoff:
     needs: experimental-main-bridge
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -326,6 +326,33 @@ jobs:
         run: |
           node scripts/build-rh.mjs
           node scripts/verify-rh-latex-dist.mjs dist-rh
+      - name: Install browser tools for exact complete Pages acceptance
+        run: |
+          "$RUNNER_TEMP/handoff-venv/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/handoff-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Actual complete Pages bytes in isolated HTTPS browser (no remote writes)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/complete-pages-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime"
+          python3 -B - "$RUNNER_TEMP/complete-pages-tls.json" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          d=json.loads(Path(sys.argv[1]).read_text())
+          assert d["scope"]=="isolated-complete-pages-tls-not-cloudflare"
+          assert d["siteIdentity"]=={"checkout":os.environ["GITHUB_SHA"],"htmlSha256":hashlib.sha256(Path("dist-rh/latex.html").read_bytes()).hexdigest()}
+          assert d["complete"] is True and d["releaseReady"] is False and d["remoteWriteAllowed"] is False
+          assert set(d["trials"])=={"preview-xe","preview-lua","reject-baseline"}
+          assert all(x["status"]=="pass" for x in d["trials"].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: complete-pages-tls-browser-not-release
+          path: ${{ runner.temp }}/complete-pages-tls.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Seal complete Pages preview candidate without remote credentials
         env:
           HANDOFF_SHA256: ${{ needs.experimental-main-bridge.outputs.handoff_sha256 }}
