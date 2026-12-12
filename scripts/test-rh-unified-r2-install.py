@@ -140,6 +140,32 @@ class InstallerTests(unittest.TestCase):
             self.install()
         self.assertTrue(stream.closed)
 
+    def test_complete_read_only_pass(self):
+        first = self.existing()
+        other = {**ROW, 'name': 'busytex.js', 'key': 'fixture-release/' + SHA + '/busytex.js'}
+        second = io.BytesIO(DATA)
+        self.stub.add_response('get_object', dict(Body=second, ContentLength=len(DATA),
+            ContentType=other['contentType'], Metadata=other['customMetadata'],
+            ResponseMetadata={'HTTPStatusCode': 200}), dict(Bucket=BUCKET, Key=other['key']))
+        self.assertEqual(m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW, other]}), 2)
+        self.assertTrue(first.closed and second.closed)
+
+    def test_complete_read_only_missing(self):
+        self.missing()
+        with self.assertRaisesRegex(RuntimeError, '资源缺失'):
+            m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW]})
+
+    def test_complete_read_only_corrupt(self):
+        stream = self.existing(b'x' * len(DATA))
+        with self.assertRaisesRegex(RuntimeError, '摘要不符'):
+            m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW]})
+        self.assertTrue(stream.closed)
+
+    def test_complete_read_only_invalid_plan(self):
+        for rows in ([], [ROW, ROW]):
+            with self.assertRaisesRegex(RuntimeError, '为空或重复'):
+                m.verify_remote_plan(self.client, BUCKET, {'objects': rows})
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
