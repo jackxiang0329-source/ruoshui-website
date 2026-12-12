@@ -274,12 +274,16 @@ try{
  await page.locator('#preview h1').filter({hasText:'导入成功'}).waitFor();
  await page.locator('#aiClear').click();assert.equal(await page.locator('#aiToken').inputValue(),'');
  await page.locator('#aiPanel summary').click();
- let cloudRaw=null,cloudEtag='"v1"',syncPuts=0;
+ let cloudRaw=null,cloudEtag='"v1"',syncPuts=0 ,syncFault='';
  await page.route('**/api/mdnice/v1/status',route=>route.fulfill({json:{configured:true,scope:'single-private-workspace'}}));
  await page.route('**/api/mdnice/v1/library',async route=>{
   const req=route.request();assert.equal(req.headers().authorization,'Bearer rhmath-sync-'+'s'.repeat(43));
-  if(req.method()==='GET')return cloudRaw===null?route.fulfill({status:404,json:{error:'no_snapshot'}}):route.fulfill({status:200,headers:{ETag:cloudEtag,'Content-Type':'application/json'},body:cloudRaw});
+  if(req.method()==='GET'){
+   if(syncFault==='unknown404')return route.fulfill({status:404,json:{error:'unknown_route'}});
+   return cloudRaw===null?route.fulfill({status:404,json:{error:'no_snapshot'}}):route.fulfill({status:200,headers:{ETag:cloudEtag,'Content-Type':'application/json'},body:cloudRaw});
+  }
   assert.equal(req.method(),'POST');syncPuts++;const h=req.headers();
+  if(syncFault==='invalidAck')return route.fulfill({status:200,headers:{ETag:'"false-success"'},json:{ok:false}});
   if(cloudRaw===null? h['if-none-match']!=='*':h['if-match']!==cloudEtag)return route.fulfill({status:412,json:{error:'snapshot_conflict'}});
   cloudRaw=req.postData();cloudEtag='"v2"';return route.fulfill({status:200,headers:{ETag:cloudEtag},json:{ok:true}});
  });
@@ -293,6 +297,17 @@ try{
  cloudEtag='"external"';
  page.once('dialog',d=>d.accept());await page.locator('#syncPush').click();await page.locator('#syncStatus').getByText('远端已被其他设备更新',{exact:false}).waitFor();
  assert.equal(await page.locator('#syncPush').isDisabled(),true);
+ // A generic 404 does not authorize initial creation, and a nominal HTTP
+ // success with an explicit negative acknowledgement must revoke write eligibility.
+ syncFault='unknown404';
+ await page.locator('#syncRead').click();await page.locator('#syncStatus').getByText('无法确认远端为空',{exact:false}).waitFor();
+ assert.equal(await page.locator('#syncPush').isDisabled(),true);assert.equal(syncPuts,2);
+ cloudRaw=null;syncFault='';
+ await page.locator('#syncRead').click();await page.locator('#syncStatus').getByText('远端尚无快照',{exact:false}).waitFor();
+ syncFault='invalidAck';
+ page.once('dialog',d=>d.accept());await page.locator('#syncPush').click();await page.locator('#syncStatus').getByText('上传回执无效',{exact:false}).waitFor();
+ assert.equal(await page.locator('#syncPush').isDisabled(),true);assert.equal(syncPuts,3);
+ assert.equal(cloudRaw,null);assert.equal(await page.locator('#source').inputValue(),'# 导入成功');
  await page.locator('#syncClear').click();assert.equal(await page.locator('#syncToken').inputValue(),'');
  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('rhmath-sync-')),false);
  await page.locator('#syncPanel summary').click();
