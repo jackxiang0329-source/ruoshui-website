@@ -28,9 +28,26 @@ SELECTION_LABEL="1 GiB 独立预览候选内核"
 
 
 class PreviewNetwork(bridge.LocalPublicationNetwork):
-    def __init__(self):
+    def __init__(self, *, selective=False):
         super().__init__(bridge.ORIGIN)
         self.origin=ORIGIN
+        self.selective=selective
+
+    def bind(self, context):
+        if not self.selective:
+            return super().bind(context)
+        # Leave allowed requests on Chromium's native path; do not pause and
+        # continue them through DevTools Fetch interception. DNS remains pinned
+        # to loopback and all other HTTP(S) requests and WebSockets are blocked.
+        def observe(request):
+            if request.url.startswith(("http:","https:")) and not self.allowed(request.url):
+                self.blocked+=1
+        def websocket(item):
+            self.blocked+=1
+            item.close(code=1008,reason="Local publication WebSocket forbidden")
+        context.on("request",observe)
+        context.route(lambda target:not self.allowed(target),lambda item:item.abort())
+        context.route_web_socket("**/*",websocket)
 
     def allowed(self,url):
         if not isinstance(url,str) or any(ord(ch)<=32 or ord(ch)==127 or ch=="\\" for ch in url):
@@ -240,23 +257,12 @@ def worker_network_differential(browser):
     pin=bridge.fixed_assets()[name]
     outcomes=[]
     for mode in ("intercept-all","intercept-denied-only"):
-        network=PreviewNetwork()
+        network=PreviewNetwork(selective=mode=="intercept-denied-only")
         context=browser.new_context(ignore_https_errors=True,service_workers="block")
         finished=[]
         failed=[]
         try:
-            if mode=="intercept-all":
-                network.bind(context)
-            else:
-                def observe(request):
-                    if request.url.startswith(("http:","https:")) and not network.allowed(request.url):
-                        network.blocked+=1
-                def websocket(item):
-                    network.blocked+=1
-                    item.close(code=1008,reason="Local publication WebSocket forbidden")
-                context.on("request",observe)
-                context.route(lambda target:not network.allowed(target),lambda item:item.abort())
-                context.route_web_socket("**/*",websocket)
+            network.bind(context)
             context.on("requestfinished",lambda req:finished.append(req.url) if req.url==url else None)
             context.on("requestfailed",lambda req:failed.append(req.failure) if req.url==url else None)
             page=context.new_page()
@@ -299,6 +305,38 @@ def worker_network_differential(browser):
             context.close()
             network.verify()
     print("WORKER_NETWORK_DIFFERENTIAL "+json.dumps({"scope":"diagnostic-only-not-compiler-acceptance","outcomes":outcomes}),flush=True)
+
+
+def verify_selective_blocking(browser):
+    # Exercise the same network policy used by the complete-site compiler.
+    # Deliberately denied requests stay in this separate negative-test context.
+    network=PreviewNetwork(selective=True)
+    context=browser.new_context(ignore_https_errors=True,service_workers="block")
+    network.bind(context)
+    denied=[]
+    context.on("requestfailed",lambda req:denied.append(req.url))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
+        assert page.evaluate("location.origin")==ORIGIN
+        assert page.evaluate("""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""")
+        assert "https://blocked.invalid/resource" in denied
+        assert page.evaluate("""()=>new Promise(resolve=>{
+            const socket=new WebSocket('wss://'+location.host+'/blocked-test');
+            const timer=setTimeout(()=>{socket.close();resolve(false)},5000);
+            socket.onopen=()=>{clearTimeout(timer);socket.close();resolve(false)};
+            socket.onclose=()=>{clearTimeout(timer);resolve(true)};
+        })""")
+        assert network.blocked>=2
+        try:
+            network.verify()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Denied network attempts were not reported")
+        print("PASS: selective network blocks nonlocal HTTPS and same-origin WebSocket; negative context only",flush=True)
+    finally:
+        context.close()
 
 
 def verify_explicit_selection(browser):
@@ -419,17 +457,20 @@ def main():
             with sync_playwright() as p:
                 if site is not None:
                     browser=p.chromium.launch(args=launch_args)
-                    try:worker_network_differential(browser)
+                    try:
+                        verify_selective_blocking(browser)
+                        worker_network_differential(browser)
                     finally:browser.close()
                 browser=p.chromium.launch(args=launch_args)
                 try:verify_explicit_selection(browser)
                 finally:browser.close()
+                print("COMPILER_NETWORK_MODE "+("intercept-denied-only" if site is not None else "intercept-all"),flush=True)
                 for label,engine,viewport in (("preview-xe","xelatex",{"width":1280,"height":900}),
                                              ("preview-lua","lualatex",{"width":390,"height":844})):
                     browser=p.chromium.launch(args=launch_args)
                     try:
                         result["trials"][label]=bridge.trial(browser,engine,viewport,label,
-                            network=PreviewNetwork(),origin=ORIGIN,preview=True,production_candidate=args.production_candidate)
+                            network=PreviewNetwork(selective=site is not None),origin=ORIGIN,preview=True,production_candidate=args.production_candidate)
                     finally:
                         browser.close()
                 manifests[0]=new if args.production_candidate else old
