@@ -1,21 +1,23 @@
 // Reuse the existing project schema and IndexedDB store; no second database or uploads.
-import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,executeProjectBatch,prepareProjectBatchResume,projectWorkflowView} from './research-project-core.mjs';
+import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,executeProjectBatch,prepareProjectBatchResume,projectWorkflowView,MAX_BATCH_TASKS} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,commitProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 export function initPersonalFileRefs(){
  let db=null,project=null,busy=false,loaded=false,proposal=null,controller=null,resultBundle=null;
- let shownProject,shownProposal;
+ let workflowDraft=[],shownProject,shownProposal,shownDraft;
  const status=t=>{$('fileRefStatus').textContent=t};
  function renderWorkflow(){
-  if(project===shownProject&&proposal===shownProposal)return;
-  shownProject=project;shownProposal=proposal;
+  if(project===shownProject&&proposal===shownProposal&&workflowDraft===shownDraft)return;
+  shownProject=project;shownProposal=proposal;shownDraft=workflowDraft;
   const root=$('workflowLevels'),summary=$('workflowSummary');
+  const focused=root.contains(document.activeElement)?document.activeElement.dataset.workflowChoice:null;
   root.replaceChildren();
   if(!project){summary.textContent='请选择本机项目。';return}
   let view;
   try{view=projectWorkflowView(project,proposal)}catch{summary.textContent='依赖视图不可用，请重新读取项目。';return}
   summary.textContent='项目版本 '+view.revision+' · '+view.total+' 项任务 · '+view.selected+' 项候选 · '+view.direct+' 项直接执行回执（仅当前快照）';
+  const draft=new Set(proposal?proposal.taskIds:workflowDraft);
   for(const [i,level] of view.levels.entries()){
    const group=node('section');group.className='workflow-level';
    group.append(node('h4','依赖层 '+(i+1)));
@@ -23,10 +25,16 @@ export function initPersonalFileRefs(){
    for(const item of level){
     const card=node('li');card.className='workflow-node';card.dataset.task=item.id;card.dataset.selected=String(item.selected);card.dataset.receipt=item.receipt;
     card.append(node('strong','#'+item.number+' '+item.title),node('p',item.module+' · '+(item.selected?'已选候选':'未选候选')),node('p',item.dependsOn.length?'前序：'+item.dependsOn.map(n=>'#'+n).join('、'):'无前序任务'),node('p',item.receipt==='direct'?'已有直接执行回执':item.receipt==='verified-record'?'已有复核记录（非直接执行回执）':'尚无回执'),node('p',item.reason));
-    list.append(card);
+    const label=node('label');label.className='workflow-choice';
+    const choice=node('input');choice.type='checkbox';choice.dataset.workflowChoice=item.id;choice.checked=draft.has(item.id);
+    choice.dataset.eligible=String(item.eligible);choice.disabled=busy||!item.eligible;
+    label.append(choice,node('span',item.eligible?'选择任务 #'+item.number:'任务 #'+item.number+' 不支持批量执行'));
+    card.dataset.draft=String(draft.has(item.id)&&!item.selected);
+    card.append(label);list.append(card);
    }
    group.append(list);root.append(group);
   }
+  if(focused)root.querySelector('[data-workflow-choice="'+focused+'"]')?.focus();
  }
  function lock(){
   $('fileRefLoad').disabled=busy;
@@ -42,8 +50,12 @@ export function initPersonalFileRefs(){
   $('planResumeFile').disabled=busy||!project;
   $('planResume').disabled=busy||!project;
   renderWorkflow();
+  for(const choice of $('workflowLevels').querySelectorAll('[data-workflow-choice]'))choice.disabled=busy||choice.dataset.eligible!=='true';
+  $('workflowValidate').disabled=busy||!project||!!proposal||workflowDraft.length===0;
+  $('workflowClear').disabled=busy||!project||(!proposal&&workflowDraft.length===0);
+  $('workflowDraftStatus').textContent=proposal?'已核验 '+proposal.taskIds.length+' 项候选。':workflowDraft.length?'待核验选择 '+workflowDraft.length+'/'+MAX_BATCH_TASKS+' 项；尚不可执行。':'尚无手动选择。';
  }
- function clearPlan(){proposal=null;$('planImportFile').value='';$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
+ function clearPlan(){proposal=null;workflowDraft=[];$('planImportFile').value='';$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
  function clearSelections(){
   clearPlan();
   $('fileRefInput').value='';$('fileRefOriginals').value='';$('fileRefAudit').textContent='';
@@ -116,7 +128,7 @@ export function initPersonalFileRefs(){
  }
  $('planPrepare').addEventListener('click',()=>run(async()=>{
   const p=await freshProject();
-  proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';$('planReply').value='';
+  proposal=null;workflowDraft=[];$('planRunFiles').value='';$('planPreview').textContent='';$('planReply').value='';
   try{
    $('planMessages').value=JSON.stringify(projectPlanningMessages(p,$('planGoal').value),null,2);
    $('planStatus').textContent='已生成本机规划请求。可能含任务标题；如需使用模型，请先自行审阅，不会自动发送。';
@@ -132,17 +144,32 @@ export function initPersonalFileRefs(){
   }catch{proposal=null;$('planStatus').textContent='候选计划不符合当前项目的任务、依赖或格式要求。'}
  }));
  for(const id of ['planGoal','planReply'])$(id).addEventListener('input',()=>{
-  proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
+  proposal=null;workflowDraft=[];$('planRunFiles').value='';$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
   $('planStatus').textContent='内容已修改，请重新核验。';lock();
  });
+ function setWorkflowDraft(ids){
+  proposal=null;workflowDraft=ids;$('planRunFiles').value='';$('planImportFile').value='';$('planResumeFile').value='';
+  $('planReply').value=ids.length?JSON.stringify({taskIds:ids}):'';$('planPreview').textContent='';$('planRunStatus').textContent='';
+  $('planStatus').textContent=ids.length?'手动选择已变化，请先核验依赖与项目版本。':'已清空候选选择；未修改项目。';lock();
+ }
+ $('workflowLevels').addEventListener('change',e=>{
+  const choice=e.target,id=choice.dataset.workflowChoice;
+  if(!id||busy||!project||choice.dataset.eligible!=='true')return;
+  const chosen=new Set(proposal?proposal.taskIds:workflowDraft);
+  if(choice.checked)chosen.add(id);else chosen.delete(id);
+  if(chosen.size>MAX_BATCH_TASKS){choice.checked=false;$('planStatus').textContent='每批最多 '+MAX_BATCH_TASKS+' 项；原选择未改变。';return}
+  setWorkflowDraft(project.tasks.filter(t=>chosen.has(t.id)).map(t=>t.id));
+ });
+ $('workflowValidate').addEventListener('click',()=>{if(!busy&&!proposal&&workflowDraft.length)$('planValidate').click()});
+ $('workflowClear').addEventListener('click',()=>{if(!busy&&project)setWorkflowDraft([])});
  $('planImportFile').addEventListener('change',()=>{
-  proposal=null;$('planRunFiles').value='';$('planReply').value='';$('planPreview').textContent='';$('planRunStatus').textContent='';
+  proposal=null;workflowDraft=[];$('planRunFiles').value='';$('planReply').value='';$('planPreview').textContent='';$('planRunStatus').textContent='';
   $('planStatus').textContent='候选文件已变化，请明确导入并核验。';lock();
  });
  $('planImport').addEventListener('click',()=>run(async()=>{
   $('planStatus').textContent='正在核验候选计划…';
   const file=$('planImportFile').files[0];
-  proposal=null;$('planPreview').textContent='';$('planRunFiles').value='';$('planReply').value='';
+  proposal=null;workflowDraft=[];$('planPreview').textContent='';$('planRunFiles').value='';$('planReply').value='';
   try{
    const p=await freshProject();
    if(!file||file.size<1||file.size>16000)throw Error('invalid plan file');
@@ -207,7 +234,7 @@ export function initPersonalFileRefs(){
  });
  $('planResume').addEventListener('click',()=>run(async()=>{
   const snapshot=await freshProject(),file=$('planResumeFile').files[0];
-  proposal=null;$('planPreview').textContent='';$('planRunFiles').value='';
+  proposal=null;workflowDraft=[];$('planPreview').textContent='';$('planRunFiles').value='';
   if(!file){runStatus('请选择部分结果包。');return}
   try{
    const next=await prepareProjectBatchResume(snapshot,file);

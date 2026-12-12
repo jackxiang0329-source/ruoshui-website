@@ -566,3 +566,10 @@ assert.ok(!JSON.stringify(workflow).includes(mathRef.sha256));
 const completedWorkflow=projectWorkflowView(largeProject);
 assert.equal(completedWorkflow.direct,1);assert.equal(completedWorkflow.levels[0][0].receipt,'direct');
 console.log('任务依赖分层视图：同版本候选、前序编号、就绪与直接回执、空项目及摘要最小化合同通过');
+
+assert.equal(nodes.find(n=>n.id===allIds[1]).eligible,true);
+assert.equal(nodes.find(n=>n.id===allIds[1]).ready,false);
+const manualOnly=apply(newProject(id(241),'未接入模块'),{type:'add-task',task:{id:id(242),module:'assistant',title:'人工任务',inputs:[],dependsOn:[]}});
+assert.equal(projectWorkflowView(manualOnly).levels[0][0].eligible,false);
+assert.equal(projectWorkflowView(manualOnly).levels[0][0].ready,false);
+console.log('工作流选择资格与执行就绪分别判定合同通过');

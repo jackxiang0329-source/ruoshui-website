@@ -230,7 +230,7 @@ export function projectWorkflowView(project,proposal=null){
   const predecessors=t.dependsOn.map(id=>prior.get(id));
   const depth=predecessors.length?1+Math.max(...predecessors.map(n=>n.depth)):0;
   const readiness=executionReadiness(p,t.id);
-  const row={id:t.id,number:index+1,depth,module:MODULES[t.module].label,title:t.title,dependsOn:predecessors.map(n=>n.number),selected:selected.has(t.id),receipt:isDirect(t)?'direct':t.receipt?'verified-record':'none',ready:readiness.ready,reason:readiness.reason};
+  const row={id:t.id,number:index+1,depth,module:MODULES[t.module].label,title:t.title,dependsOn:predecessors.map(n=>n.number),eligible:Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,selected:selected.has(t.id),receipt:isDirect(t)?'direct':t.receipt?'verified-record':'none',ready:readiness.ready,reason:readiness.reason};
   prior.set(t.id,row);(levels[depth]??=[]).push(row);
  }
  return {revision:p.revision,total:p.tasks.length,selected:selected.size,direct:p.tasks.filter(isDirect).length,levels};
