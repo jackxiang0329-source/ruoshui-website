@@ -7,6 +7,8 @@ on:
       - 'scripts/test-rh-capacity-main-bridge.py'
       - 'scripts/test-rh-capacity-preview-tls.py'
       - 'scripts/install-rh-capacity-preview-r2.py'
+      - 'scripts/verify-rh-capacity-preview-handoff.py'
+      - 'scripts/test-rh-capacity-preview-handoff.py'
       - 'scripts/test-rh-capacity-preview-r2.py'
       - 'scripts/install-rh-unified-r2.py'
       - 'cloudflare-rh/latex-workbench/capacity_delivery.py'
@@ -24,6 +26,8 @@ jobs:
   experimental-main-bridge:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      handoff_sha256: ${{ steps.handoff.outputs.sha256 }}
     defaults:
       run:
         working-directory: cloudflare-rh/latex-workbench
@@ -198,6 +202,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-tls.json"
       - name: Assemble portable verified preview handoff (no credentials)
+        id: handoff
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/capacity-preview-handoff"
@@ -238,6 +243,7 @@ jobs:
               handle.write("\n")
           print("PASS: portable preview handoff",len(files),"files",report["totalBytes"],"bytes")
           PY
+          printf 'sha256=%s\n' "$(sha256sum "$root/handoff.json" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: ${{ success() }}
         with:
@@ -256,3 +262,30 @@ jobs:
       - name: Stop isolated candidate
         if: always()
         run: docker compose down --remove-orphans
+
+  verify-downloaded-handoff:
+    needs: experimental-main-bridge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare independent read-only verifier
+        run: |
+          python3 -m venv "$RUNNER_TEMP/handoff-venv"
+          "$RUNNER_TEMP/handoff-venv/bin/pip" install botocore==1.43.18
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B scripts/test-rh-capacity-preview-handoff.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: capacity-preview-handoff-not-release
+          path: ${{ runner.temp }}/downloaded-preview-handoff
+      - name: Verify transferred bytes and recompute installation plan on fresh runner
+        env:
+          HANDOFF_SHA256: ${{ needs.experimental-main-bridge.outputs.handoff_sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B scripts/verify-rh-capacity-preview-handoff.py "$RUNNER_TEMP/downloaded-preview-handoff" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --manifest-sha256 "$HANDOFF_SHA256"
