@@ -47,6 +47,10 @@ class PreviewTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             m.remote_target(self.env,{**self.plan,"release":m.BASELINE_VERSION},False,self.handoff)
 
+    def test_legacy_preview_rejected(self):
+        with self.assertRaises(RuntimeError):
+            m.remote_target(self.env,{**self.plan,"release":m.CANDIDATE_VERSION.replace("exp-v2","exp-v1")},False,self.handoff)
+
     def test_missing_or_mixed_handoff(self):
         for bad in (None,{}, {**self.handoff,"manifestSha256":"f"*64},
                     {**self.handoff,"workflowRun":"12346"}, {**self.handoff,"checkout":"c"*40},
@@ -74,7 +78,7 @@ class PreviewTests(unittest.TestCase):
                 loader.return_value.verify_handoff.assert_called_once()
 
     def test_plan_fixed_profile(self):
-        pins={f"fixture-{i}.js":{"bytes":i+1,"sha256":f"{i:064x}"} for i in range(15)}
+        pins={f"fixture-{i}.js":{"bytes":i+1,"sha256":f"{i:064x}"} for i in range(16)}
         total=sum(x["bytes"] for x in pins.values())
         receipt={**self.receipt,"candidatePins":pins,"retainedSource":{"artifact":1},"resources":{"bytes":total}}
         delivery={"candidateVersion":m.CANDIDATE_VERSION,"baselineVersion":m.BASELINE_VERSION,
@@ -84,7 +88,7 @@ class PreviewTests(unittest.TestCase):
         profile={"release":m.CANDIDATE_VERSION,"pins":pins}
         with patch.object(m,"verify_delivery",return_value=delivery),patch.object(m,"verify_bridge_acceptance",return_value=receipt),patch.object(m.subprocess,"run",return_value=SimpleNamespace(stdout=json.dumps(profile))):
             plan=m.preview_plan(None,None,None,"b"*40,"12345")
-            self.assertEqual(len(plan["objects"]),15)
+            self.assertEqual(len(plan["objects"]),16)
             self.assertFalse(plan["remoteWriteAllowed"])
             self.assertFalse(plan["releaseReady"])
             self.assertTrue(all(row["key"].startswith(m.CANDIDATE_VERSION+"/") for row in plan["objects"]))
