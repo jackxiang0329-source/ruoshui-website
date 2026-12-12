@@ -1,0 +1,63 @@
+name: RHMath retained Pages artifact consumption
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-retained-pages-consumption.yml'
+      - 'scripts/prepare-rh-capacity-pages-preview.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  consume:
+    if: ${{ github.repository == 'jackxiang0329-source/ruoshui-website' && github.ref == 'refs/heads/ruoshui/integration-capacity-cloud-metadata-20261212' && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download exact retained successful Pages artifact using read-only GitHub token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/jackxiang0329-source/ruoshui-website/actions/runs/48960050025 --jq '.conclusion' | grep -x success
+          gh api repos/jackxiang0329-source/ruoshui-website/actions/artifacts/16611546192 > "$RUNNER_TEMP/pages-artifact-metadata.json"
+          python3 -B - "$RUNNER_TEMP/pages-artifact-metadata.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          a=json.loads(Path(sys.argv[1]).read_text())
+          assert a["id"]==16611546192
+          assert a["name"]=="capacity-pages-preview-package-not-release"
+          assert a["expired"] is False
+          assert a["digest"]=="sha256:50399f2ca5a17e4204c7b84776d91cb2a2d8daad4dd2347ceb3b283fd97c74ba"
+          assert a["workflow_run"]["id"]==48960050025
+          PY
+          gh api repos/jackxiang0329-source/ruoshui-website/actions/artifacts/16611546192/zip > "$RUNNER_TEMP/retained-pages.zip"
+      - name: Independently prepare exact previously built site without remote credentials
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B scripts/prepare-rh-capacity-pages-preview.py "$RUNNER_TEMP/retained-pages.zip" "$RUNNER_TEMP/verified-pages" --checkout cf23cda6ab8beb7078c0b38894ebdf3a8cdb7263 --run 48960050025 --handoff-sha256 f576deee19463ab68935997d7f106b48864bd2cf4d56c216a4a986d073f80685 --artifact-sha256 50399f2ca5a17e4204c7b84776d91cb2a2d8daad4dd2347ceb3b283fd97c74ba | tee "$RUNNER_TEMP/extraction-receipt.json"
+          python3 -B - "$RUNNER_TEMP/extraction-receipt.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=json.loads(Path(sys.argv[1]).read_text())
+          assert p["files"]==2888 and p["totalBytes"]==142838278
+          assert p["releaseReady"] is False and p["remoteWriteAllowed"] is False
+          PY
+      - name: Reject wrong approved identity and existing destination
+        run: |
+          set -euo pipefail
+          if python3 -B scripts/prepare-rh-capacity-pages-preview.py "$RUNNER_TEMP/retained-pages.zip" "$RUNNER_TEMP/rejected-pages" --checkout cf23cda6ab8beb7078c0b38894ebdf3a8cdb7263 --run 48960050025 --handoff-sha256 f576deee19463ab68935997d7f106b48864bd2cf4d56c216a4a986d073f80685 --artifact-sha256 "$(printf '%064d' 0)"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/rejected-pages"
+          if python3 -B scripts/prepare-rh-capacity-pages-preview.py "$RUNNER_TEMP/retained-pages.zip" "$RUNNER_TEMP/verified-pages" --checkout cf23cda6ab8beb7078c0b38894ebdf3a8cdb7263 --run 48960050025 --handoff-sha256 f576deee19463ab68935997d7f106b48864bd2cf4d56c216a4a986d073f80685 --artifact-sha256 50399f2ca5a17e4204c7b84776d91cb2a2d8daad4dd2347ceb3b283fd97c74ba; then exit 1; fi
+          test -f "$RUNNER_TEMP/verified-pages/index.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-retained-pages-extraction-not-release
+          path: ${{ runner.temp }}/extraction-receipt.json
+          if-no-files-found: error
+          retention-days: 7
