@@ -37,7 +37,13 @@ try{
  assert.equal(throttled.status,429);assert.equal(throttled.headers.get("Retry-After"),"60");
  sqlite.exec("DROP TRIGGER rs_audit_agent_created");assert.equal((await req("admin/audit",undefined,admin)).status,503);sqlite.exec(auditMigration);
 
- const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.deepEqual(schema.missing,[]);
+ const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.equal(schema.schema,"0009");assert.deepEqual(schema.missing,[]);
+ // Actual migrated database, not a synthetic table list: independently detect restored objects.
+ sqlite.exec("DROP TRIGGER om_discussion_published; DROP INDEX om_follow_task;");
+ const restoredDrift=await req("admin/schema",undefined,admin);assert.equal(restoredDrift.status,503);
+ assert.deepEqual(restoredDrift.body.missing,["index:om_follow_task","trigger:om_discussion_published"]);
+ for(const name of ["0007_open_math_discussion.sql","0008_open_math_follows.sql"]){sqlite.exec(await readFile(new URL("../migrations/"+name,import.meta.url),"utf8"))}
+ assert.equal((await ok("admin/schema",undefined,admin)).ok,true);
  assert.equal((await req("admin/schema",undefined,admin,{})).status,401);
  const denied=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/agent",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+admin,Origin:"https://other.example"},body:JSON.stringify({name:"Blocked"})}),env,{});
  assert.equal(denied.status,403);
