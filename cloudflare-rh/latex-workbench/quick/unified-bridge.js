@@ -1,6 +1,6 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from 'texlyre-busytex';
 import {runnerOptions} from './busytex-contract.mjs';
-import {validateSessionBridgeReport,sessionRuntime} from './unified-runtime-pins.mjs';
+import {validateSessionBridgeReport,sessionRuntime,runtimeResourcePrefix} from './unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
 const origin=location.origin, runtime=sessionRuntime(location);
 const send=(type,data={},transfer=[])=>parent.postMessage({protocol:UNIFIED_PROTOCOL,type,...data},origin,transfer);
@@ -12,7 +12,7 @@ async function run(event){
  try{
   const snapshot=unifiedSnapshot(event.data.payload);
   send('progress',{stage:'init'});
-  runner=new BusyTexRunner(runnerOptions('extra',()=>send('progress',{stage:'loading'}),true));
+  runner=new BusyTexRunner(runnerOptions('extra',()=>send('progress',{stage:'loading'}),true,runtime));
   await runner.initialize(true);
   send('progress',{stage:'compiling'});
   const classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
@@ -26,7 +26,7 @@ async function ready(){
  if(parent===window)return;
  // 只有已经安装固定中文包的同源服务才握手，避免把稿件发送给错误版本。
  const options={cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)};
- const url='/texlyre/core/busytex/rhmath-chinese-overlay.json';
+ const url=runtimeResourcePrefix(runtime)+'rhmath-chinese-overlay.json';
  const response=await fetch(url,options);
  if(response.status!==200||response.redirected||response.url!==origin+url||response.headers.has('Content-Range')||!response.body)throw Error('统一中文资源包未安装');
  const reader=response.body.getReader(),chunks=[];let total=0;
