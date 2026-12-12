@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,symlink,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {inventoryPages,verifyPagesContract,verifyCompletePagesTls} from './verify-rh-capacity-pages-package.mjs';
+import {join,dirname} from 'node:path';
+import {createHash} from 'node:crypto';
+import {stageBridge} from './stage-rh-unified-bridge.mjs';
+import {verifyPreviewStaticAsset} from './ruoshui-release-readback.mjs';
+import {inventoryPages,verifyPagesContract,verifyCompletePagesTls,verifyPreviewSite} from './verify-rh-capacity-pages-package.mjs';
 const checkout='a'.repeat(40),release={revision:checkout,openMathSchema:'0009',homepage:'ruoshui-toolbox',rhCollection:'retired'},routes={version:1,include:['/api/*','/texlyre/core/busytex/*'],exclude:[]},html='<input id="unifiedBusytex" type="checkbox">';
 verifyPagesContract({release,routes,html},checkout);
 for(const fixture of [{release:{...release,openMathSchema:'0006'},routes,html},{release:{...release,revision:'b'.repeat(40)},routes,html},{release,routes:{...routes,include:['/api/*']},html},{release,routes:{...routes,exclude:['/texlyre/*']},html},{release,routes,html:html.replace('>',' checked>')},{release,routes,html:html+html}]){
@@ -29,3 +32,49 @@ try{
  await assert.rejects(inventoryPages(root),/R2 resources/);
 }finally{await rm(root,{recursive:true,force:true})}
 console.log('PASS: Pages candidate revision, routes, disabled global default, inventory and R2 exclusion');
+
+const folder=await mkdtemp(join(tmpdir(),'rhmath-preview-readback-'));
+try{
+ const site=join(folder,'site'),source=join(folder,'bridge-source'),tlsPath=join(folder,'tls.json'),inventoryPath=join(folder,'inventory.json');
+ const put=async(path,body)=>{await mkdir(dirname(path),{recursive:true});await writeFile(path,body);};
+ await put(join(site,'latex.html'),html);
+ await put(join(site,'open-math-release.json'),JSON.stringify(release));
+ await put(join(site,'_routes.json'),JSON.stringify(routes));
+ await put(join(site,'static/latex/workbench.js'),'export {};');
+ await put(join(site,'_worker.js'),'private fixture');
+ await put(join(source,'bridge.html'),'<script type="module" crossorigin src="/texlyre/rhmath-bridge/assets/bridge-test.js"></script>');
+ await put(join(source,'assets/bridge-test.js'),'export {};');
+ for(const name of ['rhmath-quick-source.tar.gz','texlyre-source.tar.gz','texlyre-LICENSE.txt','texlyre-source.txt'])await put(join(source,name),'source fixture');
+ await mkdir(join(site,'texlyre'),{recursive:true});
+ await stageBridge(source,join(site,'texlyre/rhmath-bridge'));
+ const hash=b=>createHash('sha256').update(b).digest('hex');
+ const files=await inventoryPages(site);
+ const tlsBytes=Buffer.from(JSON.stringify({...tls,siteIdentity:{checkout,htmlSha256:files['latex.html'].sha256}}));
+ await writeFile(tlsPath,tlsBytes);
+ const report={schema:1,scope:'complete-pages-preview-package-not-release',checkout,workflowRun:'123',handoffManifestSha256:'f'.repeat(64),tlsReport:{name:'complete-pages-tls.json',bytes:tlsBytes.length,sha256:hash(tlsBytes)},releaseReady:false,remoteWriteAllowed:false,files,totalBytes:Object.values(files).reduce((n,x)=>n+x.bytes,0)};
+ const reportBytes=Buffer.from(JSON.stringify(report));
+ await writeFile(inventoryPath,reportBytes);
+ const origin='https://fixture.rhmath.pages.dev',args={root:site,inventoryPath,tlsPath,approvedSha:hash(reportBytes),origin,checkout,run:'123'},calls=[];
+ const fetcher=async(url,opts)=>{
+  calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.method,'GET');assert.equal(opts.redirect,'manual');
+  let path=new URL(url).pathname.slice(1);
+  if(path==='latex.html')return new Response(null,{status:308,headers:{Location:'/latex'}});
+  if(path==='latex')path='latex.html';
+  assert.ok(!path.startsWith('_')&&!path.endsWith('.tar.gz'));
+  const body=await readFile(join(site,path));
+  return new Response(body,{headers:{'Content-Type':path.endsWith('.html')?'text/html':path.endsWith('.json')?'application/json':'text/javascript','X-Content-Type-Options':'nosniff'}});
+ };
+ const verified=await verifyPreviewSite(args,fetcher);
+ assert.equal(verified.assets.length,6);assert.equal(calls.length,7);assert.equal(verified.releaseReady,false);assert.equal(verified.remoteWriteAllowed,false);
+ for(const extra of [{origin:'https://rhmath.pages.dev'},{origin:'https://fixture.rhmath.pages.dev.evil.example'},{approvedSha:'0'.repeat(64)},{checkout:'b'.repeat(40)},{run:'124'}]){
+  calls.length=0;await assert.rejects(()=>verifyPreviewSite({...args,...extra},fetcher));assert.equal(calls.length,0);
+ }
+ await writeFile(tlsPath,Buffer.concat([tlsBytes,Buffer.from(' ')]));calls.length=0;await assert.rejects(()=>verifyPreviewSite(args,fetcher),/TLS report mismatch/);assert.equal(calls.length,0);await writeFile(tlsPath,tlsBytes);
+ await writeFile(join(site,'_worker.js'),'changed private fixture');calls.length=0;await assert.rejects(()=>verifyPreviewSite(args,fetcher),/Local Pages inventory mismatch/);assert.equal(calls.length,0);
+ for(const file of ['_worker.js','../latex.html','texlyre/core/busytex/busytex.js','texlyre/rhmath-bridge/texlyre-source.tar.gz'])await assert.rejects(()=>verifyPreviewStaticAsset(origin,file,Buffer.from('x'),()=>{throw Error('unexpected request')}),/Invalid isolated/);
+ const original=Buffer.from(html);
+ for(const response of [new Response(null,{status:302,headers:{Location:'https://rhmath.pages.dev/latex'}}),new Response('wrong',{headers:{'Content-Type':'text/html','X-Content-Type-Options':'nosniff'}}),new Response(original,{headers:{'Content-Type':'text/html'}}),new Response(original,{headers:{'Content-Type':'text/plain','X-Content-Type-Options':'nosniff'}})]){
+  await assert.rejects(()=>verifyPreviewStaticAsset(origin,'latex.html',original,async()=>response));
+ }
+ console.log('PASS: approved complete Pages inventory and TLS, six public assets, same-origin canonical redirect and fail-closed drift; synthetic HTTP only');
+}finally{await rm(folder,{recursive:true,force:true})}
