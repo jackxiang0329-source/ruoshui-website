@@ -92,3 +92,24 @@ for(const v of [{type:'secret_text',value:'1'},{type:'plain_text',value:'true'},
 assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview)),/元数据不完整/);
 assert.throws(()=>shortLinkActivation(edit(p=>delete p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINKS)),/主开关未启用/);
 console.log('短链发布前开关与独立数据库门禁模拟通过；未访问远程配置');
+
+ // A switch change must fail even when the aggregate active state is unchanged.
+ const noMembers=edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_MEMBERS={type:'plain_text',value:'0'});
+ eq(shortLinkActivation(noMembers),shortLinkActivation(shortProject));
+ await rejects(()=>verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(noMembers)),/元数据请求失败/);
+ const mainOnly=edit(p=>{const v=p.deployment_configs.preview.env_vars;for(const k of ['RUOSHUI_SHORT_LINK_MEMBERS','RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION'])v[k]={type:'plain_text',value:'0'};});
+ eq((await verifyShortLinkDeploymentGate(mainOnly,shortInput,shortMock(mainOnly))).status,'metadata-verified');
+ for(const key of ['RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION']){
+  const changed=structuredClone(mainOnly);changed.deployment_configs.preview.env_vars[key]=flag;
+  eq(shortLinkActivation(changed),shortLinkActivation(mainOnly));
+  await rejects(()=>verifyShortLinkDeploymentGate(mainOnly,shortInput,shortMock(changed)),/元数据请求失败/);
+ }
+ for(const invalid of [null,{}, {id:'invalid'}, {id:42}]){
+  await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.production.d1_databases.EXTRA=invalid))),/绑定身份无法核验/);
+ }
+ await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.env_vars.RUOSHUI_SHORT_LINK_MEMBERS={type:'secret_text',value:'1'}))),/开关无法核验/);
+ await rejects(()=>verifyShortLinkCloudConfig(shortInput,shortMock(edit(p=>p.deployment_configs.preview.d1_databases.SHORT_LINK_DB.id=42))),/绑定不符/);
+ // Missing and explicit zero both represent a disabled switch.
+ const zero=edit(p=>p.deployment_configs.production.env_vars.RUOSHUI_SHORT_LINKS={type:'plain_text',value:'0'});
+ eq((await verifyShortLinkDeploymentGate(shortProject,shortInput,shortMock(zero))).status,'metadata-verified');
+ console.log('短链逐项快照漂移与 D1 绑定身份回归通过：'+n+' 项累计计数');
