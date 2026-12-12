@@ -1,5 +1,6 @@
 name: RHMath restored research production compatibility
 on:
+  workflow_call:
   push:
     branches:
       - 'ruoshui/integration-capacity-cloud-metadata-20261212'
@@ -13,6 +14,13 @@ on:
       - 'cloudflare-rh/src/site-security.mjs'
       - 'scripts/test-ruoshui-site-security.mjs'
       - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/migrations/**'
+      - 'scripts/rh-deploy-identity.mjs'
+      - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/verify-rh-capacity-pages-package.mjs'
+      - 'scripts/test-rh-capacity-pages-package.mjs'
+      - '.github/workflows/deploy-rh-observatory.yml'
+      - 'scripts/build-rh.mjs'
 permissions:
   contents: read
 jobs:
@@ -32,6 +40,10 @@ jobs:
         run: |
           node --experimental-sqlite scripts/test-ruoshui-site-security.mjs
           node scripts/test-rhmath-research-hub.mjs
+          node scripts/rh-deploy-identity.mjs --self-test
+          node scripts/test-rh-deploy-workflow.mjs
+          node scripts/test-rh-capacity-pages-package.mjs
+          node scripts/preflight-rh-public-schema.mjs --self-test
       - name: Check restored browser module syntax
         run: |
           node --check cloudflare-rh/public/open-math-collaboration.js
