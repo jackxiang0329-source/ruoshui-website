@@ -335,8 +335,12 @@ try:
         # the separately authorized vision helper. No actual provider is contacted.
         pub=context.new_page()
         pub.on('pageerror',lambda e:errors.append(str(e)))
-        pub.on('dialog',lambda d:d.accept())
+        probe_state={'approve':True,'reported':'fixture-main','wrong':False}
+        pub.on('dialog',lambda d:d.accept() if probe_state['approve'] else d.dismiss())
         pub_calls=[]
+        probe_calls=[]
+        plan_calls=[]
+        plan_state={'tasks':[]}
         helper_url='https://vision-fixture.example/v1/chat/completions'
         invalid_helper=False
         partial_helper=False
@@ -352,6 +356,39 @@ try:
                 route.fulfill(status=204,headers=cors);return
             assert req.method=='POST'
             msgs=req.post_data_json['messages']
+            if req.post_data_json.get('max_tokens')==1024:
+                assert req.url==MAIN and req.headers.get('authorization')=='Bearer publication-fixture-secret'
+                assert len(msgs)==2 and msgs[0]['role']=='system' and msgs[1]['role']=='user'
+                projected=json.loads(msgs[1]['content'])
+                assert set(projected)=={'goal','tasks'} and projected['goal']=='完成两项任务'
+                assert len(projected['tasks'])==2
+                assert all(set(t)=={'id','module','title','dependsOn','hasDirectReceipt','eligible','derived'} for t in projected['tasks'])
+                serialized=json.dumps(msgs,ensure_ascii=False)
+                assert all(secret not in serialized for secret in ['PrivateProjectTitleMarker','PrivateFileNameMarker','PublicationPrivatePromptMarker','private-fixture-bytes'])
+                plan_calls.append(msgs)
+                route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(response({'taskIds':plan_state['tasks']},'fixture-main')))
+                return
+            if req.post_data_json.get('max_tokens')==256:
+                assert req.url==MAIN and req.headers.get('authorization')=='Bearer publication-fixture-secret'
+                assert len(msgs)==2 and msgs[0]['role']=='system' and msgs[1]['role']=='user'
+                serialized=json.dumps(msgs,ensure_ascii=False)
+                assert 'PublicationPrivatePromptMarker' not in serialized
+                assert all(f['name'] not in serialized for f in fixtures)
+                probe_calls.append(msgs)
+                if isinstance(msgs[1]['content'],str):
+                    assert msgs[1]['content']=='RHMath-abcdef123456'
+                    answer=msgs[1]['content']
+                else:
+                    assert len(msgs[1]['content'])==2
+                    urls=image_urls(msgs)
+                    assert len(urls)==1 and urls[0].startswith('data:image/png;base64,') and urls[0] not in images
+                    raw=base64.b64decode(urls[0].split(',',1)[1],validate=True)
+                    assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==320 and int.from_bytes(raw[20:24],'big')==110
+                    assert 'ABCDEF' not in msgs[1]['content'][0]['text']
+                    answer='ABCDEF'
+                result=response('WRONG' if probe_state['wrong'] else answer,probe_state['reported'])
+                route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(result))
+                return
             pub_calls.append((req.url,msgs,req.headers.get('authorization')))
             if req.url==helper_url:
                 assert req.headers.get('authorization')=='Bearer vision-fixture-secret'
@@ -380,6 +417,108 @@ try:
             pub.locator('#'+field).uncheck()
         pub.locator('#aiPrompt').fill('PublicationPrivatePromptMarker')
         original_source=pub.locator('#source').input_value()
+        # Deterministic nonce only for this local browser fixture; real UI renders the PNG.
+        pub.evaluate("window.fixtureOriginalUUID=crypto.randomUUID.bind(crypto); crypto.randomUUID=()=> 'abcdef12-3456-4abc-8abc-123456789abc'")
+        pub.locator('#aiMaterials').set_input_files(fixtures)
+        probe_state['approve']=False
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert not probe_calls
+        probe_state['approve']=True
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('文本挑战通过')
+        expect(pub.locator('#aiConnection')).to_contain_text('返回模型标识一致')
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert len(probe_calls)==1
+        probe_state['wrong']=True
+        pub.locator('#aiTestConnection').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('文本挑战未通过')
+        expect(pub.locator('#aiTestConnection')).to_be_enabled()
+        assert len(probe_calls)==2
+        probe_state['wrong']=False
+        probe_state['reported']='fixture-alias'
+        pub.locator('#aiTestVision').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('返回标识不同')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('unknown')
+        expect(pub.locator('#aiTestVision')).to_be_enabled()
+        assert len(probe_calls)==3
+        probe_state['reported']='fixture-main'
+        pub.locator('#aiTestVision').click()
+        expect(pub.locator('#aiConnection')).to_contain_text('合成图片挑战通过')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('yes')
+        expect(pub.locator('#aiTestVision')).to_be_enabled()
+        assert len(probe_calls)==4 and not pub_calls
+        pub.locator('#aiModel').fill('fixture-new')
+        expect(pub.locator('#aiVisionCapability')).to_have_value('unknown')
+        expect(pub.locator('#aiConnection')).to_contain_text('尚未验证')
+        pub.locator('#aiModel').fill('fixture-main')
+        pub.evaluate("crypto.randomUUID=window.fixtureOriginalUUID; delete window.fixtureOriginalUUID")
+        assert pub.locator('#source').input_value()==original_source
+        assert pub.locator('#aiPrompt').input_value()=='PublicationPrivatePromptMarker'
+        print('PASS: bounded text/image capability challenge, consent refusal, model identity mismatch, privacy and invalidation in actual publication browser',flush=True)
+        # Both actual workbenches use the same IndexedDB project store. No API call before consent.
+        planning_id='abababababababababababababababab'
+        planning_tasks=['cd'*16,'ef'*16]
+        pub.evaluate("""async ({id,tasks})=>{
+          const {openProjects,createProject,commitProject}=await import('/research-project-store.mjs');
+          const {newProject,fileReference}=await import('/research-project-core.mjs');
+          const db=await openProjects();try{
+            let p=await createProject(db,newProject(id,'PrivateProjectTitleMarker'));
+            const ref=await fileReference(new File(['private-fixture-bytes'],'PrivateFileNameMarker.json'));
+            p=await commitProject(db,id,p.revision,{type:'add-file',file:ref});
+            for(let i=0;i<tasks.length;i++)p=await commitProject(db,id,p.revision,{type:'add-task',task:{id:tasks[i],module:'math',title:'规划任务 '+(i+1),inputs:[ref.sha256],dependsOn:i?[tasks[i-1]]:[]}});
+          }finally{db.close()}
+        }""",{'id':planning_id,'tasks':planning_tasks})
+        pub.locator('#aiPlatformLoad').click()
+        expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('未发送资料')
+        pub.locator('#aiPlatformLocal').select_option(planning_id)
+        pub.locator('#aiPlatformGoal').fill('完成两项任务')
+        def preview_plan():
+            pub.locator('#aiPlatformPreview').click()
+            expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('已生成待发送投影')
+            expect(pub.locator('#aiPlatformPlan')).to_be_enabled()
+            return json.loads(pub.locator('#aiPlatformMessages').input_value())
+        preview=preview_plan()
+        probe_state['approve']=False
+        pub.locator('#aiPlatformPlan').click()
+        expect(pub.locator('#aiPlatformPlan')).to_be_enabled()
+        assert not plan_calls
+        probe_state['approve']=True
+        plan_state['tasks']=[planning_tasks[1]]
+        pub.locator('#aiPlatformPlan').click()
+        expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('规划未完成')
+        expect(pub.locator('#aiPlatformExport')).to_be_disabled()
+        assert len(plan_calls)==1 and plan_calls[-1]==preview
+        preview_plan()
+        plan_state['tasks']=list(reversed(planning_tasks))
+        pub.locator('#aiPlatformPlan').click()
+        expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('未执行任何任务')
+        expect(pub.locator('#aiPlatformExport')).to_be_enabled()
+        assert len(plan_calls)==2
+        name,raw_plan=downloaded(pub,'#aiPlatformExport')
+        assert name=='rhmath-project-batch-plan.json'
+        assert json.loads(raw_plan)=={'schema':'rhmath-project-batch-plan/1','projectId':planning_id,'revision':3,'taskIds':planning_tasks}
+        # Change the same local project after the model response. Export must fail.
+        pub.evaluate("""async id=>{
+          const {openProjects,getProject,commitProject}=await import('/research-project-store.mjs');
+          const db=await openProjects();try{const p=await getProject(db,id);await commitProject(db,id,p.revision,{type:'rename',title:'PrivateProjectTitleMarker revised'})}finally{db.close()}
+        }""",planning_id)
+        pub.locator('#aiPlatformExport').click()
+        expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('旧候选计划不可导出')
+        expect(pub.locator('#aiPlatformExport')).to_be_disabled()
+        preview_plan()
+        pub.evaluate("""async id=>{
+          const {openProjects,getProject,commitProject}=await import('/research-project-store.mjs');
+          const db=await openProjects();try{const p=await getProject(db,id);await commitProject(db,id,p.revision,{type:'rename',title:'PrivateProjectTitleMarker revised again'})}finally{db.close()}
+        }""",planning_id)
+        pub.locator('#aiPlatformPlan').click()
+        expect(pub.locator('#aiPlatformPlanStatus')).to_contain_text('规划未完成')
+        assert len(plan_calls)==2 and not pub_calls
+        assert pub.evaluate("""async id=>{
+          const {openProjects,getProject}=await import('/research-project-store.mjs');
+          const db=await openProjects();try{const p=await getProject(db,id);return p.revision===5&&p.tasks.every(t=>!t.receipt)}finally{db.close()}
+        }""",planning_id)
+        print('PASS: real project store planning, exact preview, consent refusal, bounded request, dependency validation, explicit export, stale revisions and no execution',flush=True)
         pub.locator('#aiVisionMode').select_option('auto')
         pub.locator('#aiVisionCapability').select_option('no')
         pub.locator('#aiMaterials').set_input_files(fixtures)

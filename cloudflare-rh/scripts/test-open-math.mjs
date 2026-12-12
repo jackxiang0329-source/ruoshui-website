@@ -16,6 +16,12 @@ assert.ok(html.includes('readGlobalCatalog(guides,params'));
 assert.ok(html.includes('initialize();'));
 const research=await readFile(new URL('../public/open-math-research.js',import.meta.url),'utf8');
 for(const m of research.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing research HTML ID: '+m[1]);
+const collaboration=await readFile(new URL('../public/open-math-collaboration.js',import.meta.url),'utf8');
+assert.ok(js.includes('import {initializeCollaboration} from "/open-math-collaboration.js"'));
+assert.ok(ids.includes('omCollab'));
+for(const m of collaboration.matchAll(/\$\("([^"]+)"\)/g)){
+ assert.ok(ids.includes('omC'+m[1]),'missing collaboration HTML ID: '+m[1]);
+}
 const adminHtml=await readFile(new URL('../public/open-math-admin.html',import.meta.url),'utf8');
 const adminJs=await readFile(new URL('../public/open-math-admin.js',import.meta.url),'utf8');
 const adminIds=[...adminHtml.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -74,8 +80,11 @@ const routeSource=await readFile(new URL('../public/open-math-pages.js',import.m
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
-assert.equal(Object.keys(pages).length,25);
-assert.equal(new Set(Object.keys(pages).map(routePath)).size,25);
+assert.equal(Object.keys(pages).length,26);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,26);
+assert.equal(routePath('discovery'),'/open-math/discovery/');
+assert.deepEqual(pages.discovery.sections,['source-discovery']);
+assert.equal(pages.discovery.upstream,null);
 for(const [key,p] of Object.entries(pages)){
  assert.equal(routeFor(routePath(key)),key,key+': route');
  assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');
@@ -410,3 +419,26 @@ console.log("Source identity deduplication and source-category filtering passed"
 assert.ok(combinedIndex.rows.find(r=>r.id==="source-erdos-1").aliasIds.includes("source-unsolved-1"));
 assert.ok(linkIndex.rows.find(r=>r.id==="source-mo-123").aliasIds.includes("source-link-mo-123"));
 console.log("Existing cross-source alias preservation passed");
+
+ 
+// The production context review is a historical source audit, not equivalence proof.
+{
+ const raw=await readFile(new URL('../vendor/research-text-context-review.json',import.meta.url));
+ const review=JSON.parse(raw.toString('utf8'));
+ assert.equal(review.schema,1);
+ assert.equal(review.revision,'8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93');
+ assert.equal(review.scope,'Source-context review, not formal equivalence proof. No deletion is authorized.');
+ // Exact reviewed source snapshot: updating this pin requires a reviewed replacement.
+ assert.equal(createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex'),'e072267de854a9789ed621a863ab021c7fc43005');
+ assert.equal(review.decisions.length,55);
+ const groups=new Set(),records=new Set();
+ for(const group of review.decisions){
+  assert.match(group.id,/^[a-f0-9]{24}$/);assert.ok(!groups.has(group.id));groups.add(group.id);
+  assert.equal(group.decision,'retain-pending-equivalence');
+  assert.ok(typeof group.noteZh==='string'&&/[\u3400-\u9fff]/.test(group.noteZh));
+  assert.ok(Array.isArray(group.records)&&group.records.length>=2);
+  for(const record of group.records){assert.match(record,/^oeis:A\d{6}$/);assert.ok(!records.has(record));records.add(record)}
+ }
+ assert.equal(records.size,125);
+ console.log('生产数学上下文审校：55组、125条原始来源记录完整保留；未认证数学等价或授权删除');
+}

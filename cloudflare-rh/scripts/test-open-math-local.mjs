@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFile} from "node:fs/promises";
 import worker from "../src/worker.js";
+import {syncDiscovery} from "./sync-open-math-discovery.mjs";
+import {researchRound,hash as teamHash} from "./run-open-math-team.mjs";
 const sqlite=new DatabaseSync(":memory:");
 const migration=await readFile(new URL("../migrations/0002_open_math.sql",import.meta.url),"utf8");
 sqlite.exec(migration);sqlite.exec(migration);
@@ -9,6 +11,7 @@ const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verif
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
 const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
+for(const name of ["0007_open_math_discussion.sql","0008_open_math_follows.sql","0009_open_math_sources.sql"]){const sql=await readFile(new URL("../migrations/"+name,import.meta.url),"utf8");sqlite.exec(sql);sqlite.exec(sql)}
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -23,7 +26,7 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0009");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  assert.equal((await req("admin/schema")).status,401);
  assert.equal((await req("admin/audit")).status,401);
@@ -36,7 +39,14 @@ try{
  assert.equal(throttled.status,429);assert.equal(throttled.headers.get("Retry-After"),"60");
  sqlite.exec("DROP TRIGGER rs_audit_agent_created");assert.equal((await req("admin/audit",undefined,admin)).status,503);sqlite.exec(auditMigration);
 
- const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.deepEqual(schema.missing,[]);
+ const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.equal(schema.schema,"0009");assert.deepEqual(schema.missing,[]);
+ // Actual migrated database, not a synthetic table list: independently detect restored objects.
+ sqlite.exec("DROP TRIGGER om_discussion_published; DROP INDEX om_follow_task;");
+ const restoredDrift=await req("admin/schema",undefined,admin);assert.equal(restoredDrift.status,503);
+ const publicDrift=await req("health");assert.equal(publicDrift.status,503);assert.equal(publicDrift.body.ok,false);assert.deepEqual(publicDrift.body.missing,["index:om_follow_task","trigger:om_discussion_published"]);
+ assert.deepEqual(restoredDrift.body.missing,["index:om_follow_task","trigger:om_discussion_published"]);
+ for(const name of ["0007_open_math_discussion.sql","0008_open_math_follows.sql"]){sqlite.exec(await readFile(new URL("../migrations/"+name,import.meta.url),"utf8"))}
+ assert.equal((await ok("admin/schema",undefined,admin)).ok,true);assert.equal((await ok("health")).schema,"0009");
  assert.equal((await req("admin/schema",undefined,admin,{})).status,401);
  const denied=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/agent",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+admin,Origin:"https://other.example"},body:JSON.stringify({name:"Blocked"})}),env,{});
  assert.equal(denied.status,403);
@@ -147,9 +157,113 @@ try{
  assert.equal((await req("admin/target-approve",approve)).status,401);
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
- const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
- const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
+ // Reuse the existing approved-only replenishment endpoint: no schedule, no auto-approval.
+ assert.equal((await req("admin/replenish",{limit:1})).status,401);
+ assert.equal((await req("admin/replenish",{limit:1},a.token)).status,401);
+ assert.equal((await req("admin/replenish",{limit:41},admin)).status,400);
+ const blockedReplenish=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/replenish",{method:"POST",headers:{Authorization:"Bearer "+admin,"Content-Type":"application/json",Origin:"https://other.example"},body:'{"limit":1}'}),env,{});assert.equal(blockedReplenish.status,403);
+ const refill=await ok("admin/replenish",{limit:1},admin);assert.equal(refill.added,1);assert.equal(refill.eligible,1);
+ const repeatRefill=await ok("admin/replenish",{limit:40},admin);assert.equal(repeatRefill.added,0);assert.equal(repeatRefill.eligible,0);
+ const task=sqlite.prepare("SELECT id,kind,source_commit,statement_hash FROM om_tasks WHERE problem_id=?").get(target.id);
+ assert.equal(task.kind,"formalization");assert.equal(task.source_commit,target.commit);assert.equal(task.statement_hash,target.hash);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_tasks WHERE problem_id LIKE 'source-local-%'").get().n,1);
+ assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
+ console.log("PASS actual approved-only replenishment, bound, unauthorized/cross-site rejection and idempotent repeat");
+ // Real approved queue, five separate active agent tokens, actual Worker/SQLite;
+ // only model output is a fixture, never an assertion of a verified theorem.
+ const teamTokens={};for(const role of ["lead","lemma","literature","counterexample","review"])teamTokens[role]=(await ok("admin/agent",{name:"Research "+role},admin,201)).token;
+ assert.equal((await req("research-queue")).status,401);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.lead)).status,403);
+ assert.ok((await ok("research-queue?limit=80",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ const crossQueue=await worker.fetch(new Request("https://example.test/api/open-math/local/research-queue",{headers:{Authorization:"Bearer "+teamTokens.lead,Origin:"https://other.example"}}),env,{});assert.equal(crossQueue.status,403);
+ const teamApi=async(role,path,body)=>{const r=await req(path,body,teamTokens[role]);if(r.status>=400)throw Object.assign(Error("fixture API "+path+" HTTP "+r.status),{status:r.status});return r.body};
+ const fixtureModel=async(role,input)=>input.question.startsWith("综合")?JSON.stringify({status:"unsolved",summary:"测试未解决，不是证明"}):"fixture research note";
+ const unresolved=await researchRound(teamApi,fixtureModel,{pick:0,hash:teamHash});
+ assert.equal(unresolved.state,"unsolved");assert.equal(unresolved.calls,6);
+ assert.equal(sqlite.prepare("SELECT state FROM om_tasks WHERE id=?").get(task.id).state,"queued");
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_helpers WHERE task_id=?").get(task.id).n,0);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_submissions WHERE task_id=?").get(task.id).n,0);
+ assert.ok(!(await ok("research-queue",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.lead)).status,403);
+ // Move only the fixture clock column past the half-hour cooldown.
+ sqlite.prepare("UPDATE om_tasks SET updated_at=? WHERE id=?").run(Date.now()-31*60000,task.id);
+ const pending=await researchRound(teamApi,async(role,input)=>input.question.startsWith("综合")?JSON.stringify({status:"candidate",tactics:"exact Nat.exists_infinite_primes",summary:"测试候选，等待独立核验"}):"fixture research note",{pick:0,hash:teamHash});
+ assert.equal(pending.state,"pending-verification");assert.equal(pending.calls,6);
+ const ss={id:pending.submission_id};
+ assert.equal(sqlite.prepare("SELECT state FROM om_submissions WHERE id=?").get(ss.id).state,"pending");
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_helpers WHERE task_id=?").get(task.id).n,0);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.review)).status,403);
+ console.log("PASS actual five-identity research round: approved queue, cooldown, unsolved cleanup, pending candidate; model fixtures only");
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
+ // Failed verification feedback is a fixture, not actual Lean execution.
+ const retryBody={submission_id:ss.id,harness_hash:target.harness_hash,image_digest:image};
+ assert.equal((await req("admin/retry-failed",retryBody)).status,401);
+ assert.equal((await req("admin/retry-failed",{...retryBody,harness_hash:"0".repeat(64)},admin)).status,409);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,false);
+ const localJob=await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin);
+ const failedReport={submission_id:ss.id,content_hash:localJob.content_hash,statement_hash:localJob.statement_hash,source_commit:localJob.source_commit,harness_hash:target.harness_hash,image_digest:image,status:"failed",axioms:[],operator:"测试核验夹具",report:"fixture failure; not a real Lean result"};
+ await ok("admin/verification",failedReport,admin,201);
+ assert.equal((await ok("admin/retry-failed",{...retryBody,image_digest:"sha256:"+"9".repeat(64)},admin)).requeued,false);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,true);
+ assert.equal((await ok("admin/retry-failed",retryBody,admin)).requeued,false);
+ assert.equal(sqlite.prepare("SELECT state FROM om_submissions WHERE id=?").get(ss.id).state,"rejected");
+ assert.equal(sqlite.prepare("SELECT state FROM om_tasks WHERE id=?").get(task.id).state,"queued");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.review)).status,403);
+ assert.ok(!(await ok("research-queue",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ console.log("PASS actual SQLite failed verification requeue, evidence binding, idempotence and cooldown; report fixture only");
+
+ // Recovered production functionality; real SQL, same request/auth/limiter boundary.
+ const follower=await ok("admin/agent",{name:"Recovered follower"},admin,201);
+ const writer=await ok("admin/agent",{name:"Recovered writer"},admin,201);
+ const taskId=t.id;
+ await ok("follow",{task_id:taskId},follower.token);
+ await ok("follow",{task_id:taskId},follower.token);
+ assert.equal((await ok("follows",undefined,follower.token)).items.length,1);
+ assert.equal((await ok("follows",undefined,writer.token)).items.length,0);
+ assert.equal((await req("notifications")).status,401);
+ const cross=await worker.fetch(new Request("https://example.test/api/open-math/local/follows",{headers:{Authorization:"Bearer "+follower.token,Origin:"https://other.example"}}),env,{});
+ assert.equal(cross.status,403);
+ const draft={task_id:taskId,public_label:"测试署名",body:"待审核讨论",publication_authorized:true};
+ assert.equal((await req("discussion/post",{...draft,publication_authorized:false},writer.token)).status,400);
+ const discussion=await ok("discussion/post",draft,writer.token,201);
+ assert.ok(!(await ok("discussion?task="+taskId)).items.some(x=>x.id===discussion.id));
+ assert.equal((await req("admin/discussion-review",{id:discussion.id,state:"published"},writer.token)).status,401);
+ await ok("admin/discussion-review",{id:discussion.id,state:"published"},admin);
+ const published=(await ok("discussion?task="+taskId)).items.find(x=>x.id===discussion.id);
+ assert.equal(published.body,draft.body);assert.ok(!Object.hasOwn(published,"agent_id"));
+ const notices=await ok("notifications",undefined,follower.token);
+ const event=notices.items.find(x=>x.kind==="discussion");
+ assert.ok(event);assert.ok(!JSON.stringify(notices).includes(draft.body));
+ assert.equal((await req("notification/read",{task_id:taskId,event_id:event.id},writer.token)).status,404);
+ await ok("notification/read",{task_id:taskId,event_id:event.id},follower.token);
+ assert.equal((await ok("notifications",undefined,follower.token)).unread,0);
+ await ok("admin/discussion-review",{id:discussion.id,state:"withdrawn"},admin);
+ assert.ok(!(await ok("discussion?task="+taskId)).items.some(x=>x.id===discussion.id));
+ await ok("unfollow",{task_id:taskId},follower.token);
+ assert.equal((await ok("follows",undefined,follower.token)).items.length,0);
+ const seconds=Math.floor(Date.now()/1000),batch={source:"mo",prior:null,from:seconds-3600,to:seconds-120,rows:[{id:"123",created:seconds-7200,activity:seconds-120}]};
+ assert.equal((await req("admin/source-ingest",batch)).status,401);
+ assert.equal((await req("admin/source-ingest",{...batch,rows:[...batch.rows,...batch.rows]},admin)).status,400);
+ await ok("admin/source-ingest",batch,admin,201);
+ assert.equal((await req("admin/source-ingest",batch,admin)).status,409);
+ await ok("admin/source-ingest",{...batch,prior:batch.to,from:batch.to-60,to:seconds-10,rows:[{id:"123",created:seconds-7200,activity:seconds-10}]},admin,201);
+ const discovered=await ok("source-discovery");assert.equal(discovered.total,1);assert.equal(discovered.items[0].activity_at,seconds-10);
+ await ok("admin/source-backoff",{source:"mo",seconds:120},admin);
+ const deadline=(await ok("source-discovery")).backoff_until;
+ await ok("admin/source-backoff",{source:"mo",seconds:1},admin);assert.equal((await ok("source-discovery")).backoff_until,deadline);
+ // Reuse real Worker and actual SQLite, mock ONLY the external MathOverflow response.
+ sqlite.exec("DELETE FROM om_source_backoff; DELETE FROM om_source_discovery; DELETE FROM om_source_cursor;");
+ const discoveryApi=(path,body)=>ok(path,body,body===undefined?undefined:admin,path==="admin/source-ingest"?201:200);
+ const clock=()=>seconds*1000,fetchPage=async(f,t)=>({has_more:false,quota_remaining:10,items:[{question_id:42,creation_date:f-1,last_activity_date:t}]});
+ const synced=await syncDiscovery(discoveryApi,fetchPage,{clock,maxWindows:2});
+ assert.equal(synced.windows,2);assert.equal(synced.accepted,2);assert.equal((await ok("source-discovery")).total,1);
+ const beforeBackoff=(await ok("source-discovery")).cursor.through_at;
+ const deferred=await syncDiscovery(discoveryApi,async()=>({has_more:false,quota_remaining:1,backoff:90,items:[]}),{clock});
+ assert.equal(deferred.state,"deferred");assert.equal(deferred.windows,0);
+ const blocked=await syncDiscovery(discoveryApi,async()=>{throw Error("active backoff must not fetch")},{clock});
+ assert.equal(blocked.state,"backoff-active");assert.equal((await ok("source-discovery")).cursor.through_at,beforeBackoff);
+ console.log("PASS actual Worker/SQLite collector two adaptive windows, deduplicated source and persisted backoff; external response fixture only");
+ console.log("PASS: restored production discussion/follows/source discovery; actual SQLite migration and authorization");
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");

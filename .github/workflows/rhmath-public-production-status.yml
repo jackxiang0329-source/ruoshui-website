@@ -1,0 +1,60 @@
+name: RHMath public production read-only status
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-public-production-status.yml'
+permissions:
+  contents: read
+jobs:
+  public-status:
+    if: ${{ github.repository == 'jackxiang0329-source/ruoshui-website' && github.ref == 'refs/heads/ruoshui/integration-capacity-cloud-metadata-20261212' && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect public production only, no Cloudflare or R2 secrets
+        run: |
+          node --input-type=module <<'JS' | tee "$RUNNER_TEMP/public-status.json"
+          import {createHash} from 'node:crypto';
+          const origin='https://rhmath.pages.dev';
+          const routes=[['homepage','/',2*1024*1024],['release','/open-math-release.json',65536],['health','/api/health',65536],['runtime','/texlyre/core/busytex/rhmath-chinese-overlay.json',65536],['bridge','/texlyre/rhmath-bridge/installation.json',65536]];
+          async function inspect([name,path,max]){
+            let response,reader;
+            try{
+              response=await fetch(origin+path,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal:AbortSignal.timeout(15000)});
+              const row={name,status:response.status,exactURL:response.url===origin+path&&!response.redirected,
+                contentType:response.headers.get('content-type')?.split(';')[0]||null,nosniff:response.headers.get('x-content-type-options')?.toLowerCase()==='nosniff'};
+              if(response.status!==200||!row.exactURL||!response.body||response.headers.has('content-range'))return row;
+              reader=response.body.getReader();
+              const chunks=[];let bytes=0;
+              while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>max)throw Error('body-limit');chunks.push(Buffer.from(value))}
+              const body=Buffer.concat(chunks);
+              row.bytes=bytes;row.sha256=createHash('sha256').update(body).digest('hex');
+              if(name==='homepage'){row.brand=body.includes(Buffer.from('弱水百宝箱'));return row}
+              if(row.contentType!=='application/json'){row.invalidJSON=true;return row}
+              let data;try{data=JSON.parse(body)}catch{row.invalidJSON=true;return row}
+              if(!data||typeof data!=='object'||Array.isArray(data)){row.invalidJSON=true;return row}
+              const version=v=>typeof v==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(v)?v:null;
+              if(name==='release'){row.revision=typeof data.revision==='string'&&/^[a-f0-9]{40}$/.test(data.revision)?data.revision:null;row.matchesKnownMain=row.revision==='cf51dfe06442ef68cda0172ee0e87ce52607753f';row.matchesVerifiedPreview=row.revision==='cf23cda6ab8beb7078c0b38894ebdf3a8cdb7263'}
+              if(name==='health'){row.release=version(data.release);row.ok=data.ok===true}
+              if(name==='runtime'){row.runtime=version(data.runtime);row.release=version(data.release);row.fixedRuntime=row.runtime==='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1'||row.release==='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1'}
+              if(name==='bridge'){row.release=version(data.release);row.fileCount=Object.keys(data.files||{}).length}
+              return row;
+            }catch(error){return {name,status:response?.status||null,error:error?.message==='body-limit'?'body-limit':'network-or-response-error'}}
+            finally{try{if(reader){await reader.cancel();reader.releaseLock()}else await response?.body?.cancel()}catch{}}
+          }
+          const results=await Promise.all(routes.map(inspect));
+          console.log(JSON.stringify({scope:'public-http-observation-not-deployment-or-full-resource-verification',origin,results,remoteWriteAllowed:false}));
+          if(results.every(row=>row.status===null))process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: production-public-status-not-release
+          path: ${{ runner.temp }}/public-status.json
+          if-no-files-found: error
+          retention-days: 7

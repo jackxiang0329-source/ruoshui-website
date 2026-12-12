@@ -27,6 +27,10 @@ export function compileFailureKind(error,log,engineTrace=''){
  // must never combine into a fabricated diagnostic.
  return evidence.some(nativeFontRuntimeFailure)?'native-font-runtime':evidence.some(runtimeCapacityFailure)?'runtime-capacity':'tex-failure';
 }
+// An SDK success flag must not discard a hard diagnostic confined to its callback.
+export function retainRuntimeTrace(result,engineTrace){
+ return result.success&&compileFailureKind('','',engineTrace)==='tex-failure'?result:{...result,engineTrace};
+}
 export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
  const resources=missingResources(input),fonts=missingFonts(input);

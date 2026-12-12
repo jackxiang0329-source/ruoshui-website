@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {rehearseCatalogRelease} from './catalog-sqlite-rehearsal.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const item=(id,extra={})=>({source:'ruoshui-physics-bank',revision:'a'.repeat(40),sourceId:id,title:'合成测试条目',publishedAt:'2026-12-10T00:00:00Z',review:'human-approved',rights:'metadata-redistribution-approved',approvalRef:'synthetic-'+id,...extra});
+const manifest=(...items)=>({schema:1,items});
+const a=item('A'),b=item('B'),c=item('C'),d=item('D',{title:"合成测试 ' ; -- <script>"});
+const updated={...b,title:'更新后的合成测试',approvalRef:'renewed-B',revision:'b'.repeat(40),publishedAt:'2026-12-11T00:00:00Z'};
+const old=manifest(a,b,c),next=manifest(a,updated,d);
+const r=rehearseCatalogRelease(old,next);
+eq(r.mode,'memory-rehearsal-only');eq(r.status,'committed');eq(r.reason,null);eq(r.counts,{previous:3,next:3,additions:1,changes:1,withdrawalCandidates:1,unchanged:1});
+eq(r.finalRows.map(x=>[x.id,x.published]),[['physics-a',1],['physics-b',1],['physics-c',0],['physics-d',1]]);eq(r.finalRows[1].title,updated.title);eq(r.finalRows[1].published_at,updated.publishedAt);eq(r.finalRows[3].title,d.title);eq(r.finalRows[2].title,c.title);eq(r.baseline.length,3);eq(r.baseline.every(x=>x.published===1),true);eq(r.previousDigest===r.nextDigest,false);
+eq(rehearseCatalogRelease(manifest(c,b,a),manifest(d,updated,a)),r);
+const rollback=rehearseCatalogRelease(old,next,{simulateFailure:true});eq(rollback.status,'rolled-back');eq(rollback.reason,'transaction-failed');eq(rollback.finalRows,rollback.baseline);eq(rollback.baseline,r.baseline);
+const clear=rehearseCatalogRelease(old,manifest());eq(clear.status,'blocked');eq(clear.reason,'empty-replacement');eq(clear.finalRows,clear.baseline);
+const reused=rehearseCatalogRelease(old,manifest(a,{...updated,approvalRef:b.approvalRef},c));eq(reused.status,'blocked');eq(reused.reason,'reused-approval');eq(reused.finalRows,reused.baseline);
+const first=rehearseCatalogRelease(manifest(),manifest(a));eq(first.status,'committed');eq(first.baseline,[]);eq(first.finalRows.map(x=>x.id),['physics-a']);
+const noChange=rehearseCatalogRelease(old,old);eq(noChange.status,'committed');eq(noChange.finalRows,noChange.baseline);eq(noChange.previousDigest,noChange.nextDigest);
+const empty=rehearseCatalogRelease(manifest(),manifest());eq(empty.status,'committed');eq(empty.finalRows,[]);
+const mixed=rehearseCatalogRelease(manifest(),manifest(item('A',{source:'ruoshui-chemistry-bank'}),item('A',{source:'ruoshui-national-olympiads-bank'}),a));eq(mixed.finalRows.map(x=>x.id),['chemistry-a','math-a','physics-a']);eq(mixed.finalRows.map(x=>x.subject),['chemistry','math','physics']);
+for(const bad of [manifest({...a,review:'machine-reviewed'}),manifest({...a,rights:'unknown'}),manifest(a,a),{schema:2,items:[]}]){assert.throws(()=>rehearseCatalogRelease(old,bad),/Invalid catalog approval manifest/);n++}
+assert.throws(()=>rehearseCatalogRelease(old,next,{simulateFailure:'true'}),/Invalid rehearsal options/);n++;
+eq(rehearseCatalogRelease(old,next),r);
+console.log('Catalog SQLite rehearsal: '+n+' assertions passed (real in-memory SQLite, synthetic metadata)');

@@ -1,0 +1,25 @@
+name: RHMath live research schema drift audit
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-live-schema-audit.yml'
+      - 'scripts/preflight-rh-public-schema.mjs'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: ${{ github.repository == 'jackxiang0329-source/ruoshui-website' && github.ref == 'refs/heads/ruoshui/integration-capacity-cloud-metadata-20261212' && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/preflight-rh-public-schema.mjs --self-test
+      - run: node scripts/test-rh-deploy-workflow.mjs
+      - run: node scripts/preflight-rh-public-schema.mjs --observe-current-gap

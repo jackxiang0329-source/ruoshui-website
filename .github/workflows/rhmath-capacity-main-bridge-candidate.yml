@@ -1,0 +1,389 @@
+name: RHMath fixed 1 GiB main-site bridge experimental acceptance
+on:
+  pull_request:
+    branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-*', main]
+    paths:
+      - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
+      - 'scripts/test-rh-capacity-main-bridge.py'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-remote.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'scripts/test-rh-capacity-preview-tls.py'
+      - 'scripts/install-rh-capacity-preview-r2.py'
+      - 'scripts/verify-rh-capacity-preview-handoff.py'
+      - 'scripts/verify-rh-capacity-pages-package.mjs'
+      - 'scripts/test-rh-capacity-pages-package.mjs'
+      - 'scripts/build-rh.mjs'
+      - 'scripts/test-rh-capacity-preview-handoff.py'
+      - 'scripts/test-rh-capacity-preview-r2.py'
+      - 'scripts/install-rh-unified-r2.py'
+      - 'cloudflare-rh/latex-workbench/capacity_delivery.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_delivery.py'
+      - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/latex-*.mjs'
+      - 'cloudflare-rh/public/latex.html'
+      - 'scripts/build-rh-latex.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  experimental-main-bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      handoff_sha256: ${{ steps.handoff.outputs.sha256 }}
+    defaults:
+      run:
+        working-directory: cloudflare-rh/latex-workbench
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fixed preview route and actual loopback HTTP readback before expensive build
+        timeout-minutes: 3
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node ../../scripts/test-rh-unified-asset-route.mjs
+          node ../../scripts/test-rh-unified-readback.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-experimental-engine-pair-not-release
+          path: ${{ runner.temp }}/capacity-candidate-input
+          run-id: 48808947864
+          github-token: ${{ github.token }}
+      - name: Verify immutable experimental pair and actual memory declaration
+        run: |
+          cd "$RUNNER_TEMP/capacity-candidate-input"
+          printf '%s  %s\n' 0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08 busytex.js 9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c busytex.wasm | sha256sum -c -
+          test "$(wc -c < busytex.js)" = 271048
+          test "$(wc -c < busytex.wasm)" = 32504998
+          node "$GITHUB_WORKSPACE/scripts/verify-rh-busytex-memory.mjs" busytex.wasm 1073741824
+          cd "$GITHUB_WORKSPACE/cloudflare-rh/latex-workbench"
+          python3 -B -m unittest -v test_capacity_candidate test_capacity_delivery
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from capacity_delivery import verified_retention_receipt, PAIR
+          from capacity_candidate import candidate_identities, fixed_assets
+          directory=Path(os.environ["RUNNER_TEMP"])/"capacity-candidate-input"
+          pair=candidate_identities(directory,fixed_assets())
+          assert pair==PAIR
+          print(verified_retention_receipt(directory,pair))
+          PY
+      - name: Unit test and build isolated overlay-enabled editor
+        run: |
+          python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay test_stage_chinese_overlay
+          docker compose build --build-arg RHMATH_CHINESE_OVERLAY=1 latex
+          docker compose up -d --no-build --pull never latex
+          test -z "$(docker compose ps -q texlive)"
+          mkdir "$RUNNER_TEMP/base-loader"
+          cid="$(docker compose ps -q latex)"
+          for name in texlive-extra.js rhmath-runtime-provenance.json; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/base-loader/$name"
+          done
+      - name: Prepare Python and browser dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/overlay-venv"
+          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0 boto3==1.43.18 botocore==1.43.18
+      - name: Run preview installer and fixed R2 contract regressions without credentials
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/test-rh-capacity-preview-r2.py
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/test-rh-unified-r2-install.py
+      - name: Restore exact-version Chinese package cache
+        id: overlay_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
+            ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
+          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
+      - name: Extract targeted pinned Chinese dependencies and font index
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -B stage_chinese_overlay.py "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/overlay-native"
+          generator="$RUNNER_TEMP/overlay-native/build_font_index.py"
+          curl --fail --location --retry 3 --max-time 120 https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/d45c17bf9e9cff60b1092024730561b51777d453/scripts/build_font_index.py -o "$generator"
+          test "$(git hash-object "$generator")" = 347cc16945ec3ab24f787be9c2edd51aa8d01193
+          "$RUNNER_TEMP/overlay-venv/bin/python" "$generator" --texmf-dist "$RUNNER_TEMP/overlay-native/texmf-dist" --output "$RUNNER_TEMP/overlay-native/texmf-dist/busytex-fontindex.txt"
+      - name: Generate actual Chinese JS and data package with upstream packager
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
+      - name: Verify generated or cached assets and install into isolated editor
+        run: |
+          python3 -B - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from build_chinese_overlay import digest
+          from verify_chinese_overlay import validate_report
+          root=Path(sys.argv[1])
+          out=root/"overlay-output"
+          report=validate_report((out/"rhmath-chinese-overlay.json").read_bytes())
+          assert report["baseLoader"]==digest(root/"base-loader/texlive-extra.js")
+          for name,expected in report["assets"].items():
+              assert digest(out/name)==expected
+          print("PASS: built/cached overlay asset hashes and exact base loader identity")
+          PY
+          cid="$(docker compose ps -q latex)"
+          for name in texlive-rhmath-zh.js texlive-rhmath-zh.data rhmath-chinese-overlay.json; do
+            docker cp "$RUNNER_TEMP/overlay-output/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+          test -z "$(docker compose ps -q texlive)"
+      - name: Install real browser and PDF text verification tools
+        id: browser_ready
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
+      - name: Build actual main-site static editor
+        id: recovery_build
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          cid="$(docker compose -f cloudflare-rh/latex-workbench/compose.yaml ps -q latex)"
+          mkdir "$RUNNER_TEMP/bridge-input"
+          docker cp "$cid:/usr/share/nginx/html/texlyre/rhmath-bridge/." "$RUNNER_TEMP/bridge-input/"
+          for name in rhmath-quick-source.tar.gz texlyre-source.tar.gz texlyre-LICENSE.txt texlyre-source.txt; do
+            docker cp "$cid:/usr/share/nginx/html/$name" "$RUNNER_TEMP/bridge-input/$name"
+          done
+          RHMATH_UNIFIED_DEFAULT=1 RHMATH_UNIFIED_BRIDGE_DIR="$RUNNER_TEMP/bridge-input" node scripts/build-rh-latex.mjs dist-rh-latex
+          test -f dist-rh-latex/texlyre/rhmath-bridge/installation.json
+          test -f dist-rh-latex/texlyre/rhmath-bridge/bridge.html
+      - name: Mount isolated main site and verified experimental pair only
+        run: |
+          cid="$(docker compose ps -q latex)"
+          test -n "$cid"
+          test -z "$(docker compose ps -q texlive)"
+          test "$(docker inspect --format '{{len .Mounts}}' "$cid")" = 0
+          docker cp ../../dist-rh-latex/. "$cid:/usr/share/nginx/html/"
+          for name in busytex.js busytex.wasm; do
+            docker cp "$RUNNER_TEMP/capacity-candidate-input/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+          mkdir "$RUNNER_TEMP/capacity-main-bridge-evidence"
+          set -o pipefail
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-main-bridge.py "$RUNNER_TEMP/capacity-candidate-input" "$RUNNER_TEMP/capacity-main-bridge-evidence" 2>&1 | tee "$RUNNER_TEMP/capacity-main-bridge-evidence/browser.log"
+      - name: Bind completed browser evidence to actual checkout and rollback pins
+        run: |
+          python3 -B - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from capacity_delivery import verify_bridge_acceptance
+          root=Path(os.environ["RUNNER_TEMP"])
+          checkout=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert checkout==os.environ["GITHUB_SHA"]
+          folder=root/"capacity-main-bridge-evidence"
+          receipt=verify_bridge_acceptance(folder/"result.json",root/"capacity-candidate-input",checkout,os.environ["GITHUB_RUN_ID"])
+          with (folder/"verified-bridge-receipt.json").open("x",encoding="utf-8") as handle:
+              json.dump(receipt,handle,indent=2)
+              handle.write("\n")
+          print("PASS: exact nine-trial receipt, candidate and rollback pins; not release authorization")
+          PY
+      - name: Verify complete preview installation plan from actual served bytes (no credentials)
+        run: |
+          cid="$(docker compose ps -q latex)"
+          mkdir "$RUNNER_TEMP/preview-runtime"
+          for name in busytex_worker.js busytex_pipeline.js busytex_biber.js busytex.js busytex.wasm texlive-basic.js texlive-basic.data texlive-recommended.js texlive-recommended.data texlive-extra.js texlive-extra.data biber.js biber.wasm biber.data texlive-rhmath-zh.js texlive-rhmath-zh.data; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/preview-runtime/$name"
+          done
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-capacity-preview-r2.py "$RUNNER_TEMP/preview-runtime" "$RUNNER_TEMP/capacity-candidate-input" "$RUNNER_TEMP/capacity-main-bridge-evidence/result.json" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --output "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-install-plan.json"
+          python3 -B - "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-install-plan.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          plan=json.loads(Path(sys.argv[1]).read_text())
+          assert len(plan["objects"])==16 and plan["totalBytes"]==854861787
+          assert plan["releaseReady"] is False and plan["remoteWriteAllowed"] is False
+          print("PASS: full fixed preview installation plan, no remote writes")
+          PY
+      - name: Real browser HTTPS preview handshake with fixed local assets only
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/capacity-main-bridge-evidence/preview-tls.json"
+      - name: Assemble portable verified preview handoff (no credentials)
+        id: handoff
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/capacity-preview-handoff"
+          mkdir "$root"
+          mv "$RUNNER_TEMP/preview-runtime" "$root/runtime"
+          mkdir "$root/pair" "$root/evidence"
+          for name in busytex.js busytex.wasm SHA256SUMS retention-receipt.json; do
+            cp "$RUNNER_TEMP/capacity-candidate-input/$name" "$root/pair/$name"
+          done
+          for name in result.json verified-bridge-receipt.json preview-install-plan.json preview-tls.json; do
+            cp "$RUNNER_TEMP/capacity-main-bridge-evidence/$name" "$root/evidence/$name"
+          done
+          node ../../scripts/stage-rh-unified-bridge.mjs ../../dist-rh-latex/texlyre/rhmath-bridge "$root/bridge"
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-capacity-preview-r2.py "$root/runtime" "$root/pair" "$root/evidence/result.json" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --output "$root/recomputed-plan.json"
+          cmp "$root/evidence/preview-install-plan.json" "$root/recomputed-plan.json"
+          rm "$root/recomputed-plan.json"
+          python3 -B - "$root" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          tls=json.loads((root/"evidence/preview-tls.json").read_text())
+          assert tls["scope"]=="isolated-local-tls-preview-not-cloudflare"
+          assert tls["complete"] is True and tls["releaseReady"] is False and tls["remoteWriteAllowed"] is False
+          assert set(tls["trials"])=={"preview-xe","preview-lua","reject-baseline"}
+          assert all(row["status"]=="pass" for row in tls["trials"].values())
+          files={}
+          for path in sorted(root.rglob("*")):
+              assert not path.is_symlink()
+              if path.is_dir(): continue
+              assert path.is_file() and path.stat().st_size>0
+              with path.open("rb") as handle:
+                  files[path.relative_to(root).as_posix()]={"bytes":path.stat().st_size,"sha256":hashlib.file_digest(handle,"sha256").hexdigest()}
+          report={"schema":1,"scope":"verified-preview-handoff-not-release","checkout":os.environ["GITHUB_SHA"],
+                  "workflowRun":os.environ["GITHUB_RUN_ID"],"releaseReady":False,"remoteWriteAllowed":False,
+                  "files":files,"totalBytes":sum(v["bytes"] for v in files.values())}
+          with (root/"handoff.json").open("x",encoding="utf-8") as handle:
+              json.dump(report,handle,indent=2)
+              handle.write("\n")
+          print("PASS: portable preview handoff",len(files),"files",report["totalBytes"],"bytes")
+          PY
+          printf 'sha256=%s\n' "$(sha256sum "$root/handoff.json" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: capacity-preview-handoff-not-release
+          path: ${{ runner.temp }}/capacity-preview-handoff/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: capacity-main-bridge-not-release
+          path: ${{ runner.temp }}/capacity-main-bridge-evidence/
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
+          retention-days: 7
+      - name: Stop isolated candidate
+        if: always()
+        run: docker compose down --remove-orphans
+
+  verify-downloaded-handoff:
+    needs: experimental-main-bridge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare independent read-only verifier
+        run: |
+          python3 -m venv "$RUNNER_TEMP/handoff-venv"
+          "$RUNNER_TEMP/handoff-venv/bin/pip" install botocore==1.43.18
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B scripts/test-rh-capacity-preview-handoff.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: capacity-preview-handoff-not-release
+          path: ${{ runner.temp }}/downloaded-preview-handoff
+      - name: Verify transferred bytes and recompute installation plan on fresh runner
+        env:
+          HANDOFF_SHA256: ${{ needs.experimental-main-bridge.outputs.handoff_sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B scripts/verify-rh-capacity-preview-handoff.py "$RUNNER_TEMP/downloaded-preview-handoff" --checkout "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --manifest-sha256 "$HANDOFF_SHA256"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Checkout licensed formal-conjecture snapshot
+        if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: f606af160664c5a10952e9a957b100a1cd45bbeb
+          path: .formal-conjectures-upstream
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Download pinned UnsolvedMath metadata source
+        if: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' }}
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Build complete Pages candidate with verified bridge and unchanged default
+        env:
+          RHMATH_UNIFIED_DEFAULT: '0'
+          RHMATH_UNIFIED_BRIDGE_DIR: ${{ runner.temp }}/downloaded-preview-handoff/bridge
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+          OM_UNSOLVED_SOURCE_JSON: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' && format('{0}/unsolvedmath-problems.json', runner.temp) || '' }}
+          OM_FORMAL_SOURCE_ROOT: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' && format('{0}/.formal-conjectures-upstream', github.workspace) || '' }}
+        run: |
+          node scripts/build-rh.mjs
+          node scripts/verify-rh-latex-dist.mjs dist-rh
+      - name: Install browser tools for exact complete Pages acceptance
+        run: |
+          "$RUNNER_TEMP/handoff-venv/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/handoff-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
+          dpkg-query -W poppler-utils poppler-data
+      - name: Actual complete Pages bytes in isolated HTTPS browser (no remote writes)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/handoff-venv/bin/python" -B -u scripts/test-rh-capacity-preview-tls.py "$RUNNER_TEMP/complete-pages-tls.json" --site dist-rh --runtime "$RUNNER_TEMP/downloaded-preview-handoff/runtime"
+          python3 -B - "$RUNNER_TEMP/complete-pages-tls.json" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          d=json.loads(Path(sys.argv[1]).read_text())
+          assert d["scope"]=="isolated-complete-pages-tls-not-cloudflare"
+          assert d["siteIdentity"]=={"checkout":os.environ["GITHUB_SHA"],"htmlSha256":hashlib.sha256(Path("dist-rh/latex.html").read_bytes()).hexdigest()}
+          assert d["complete"] is True and d["releaseReady"] is False and d["remoteWriteAllowed"] is False
+          assert set(d["trials"])=={"preview-xe","preview-lua","reject-baseline"}
+          assert all(x["status"]=="pass" for x in d["trials"].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: complete-pages-tls-browser-not-release
+          path: ${{ runner.temp }}/complete-pages-tls.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Seal complete Pages preview candidate without remote credentials
+        env:
+          HANDOFF_SHA256: ${{ needs.experimental-main-bridge.outputs.handoff_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/test-rh-capacity-pages-package.mjs
+          mkdir "$RUNNER_TEMP/capacity-pages-package"
+          cp "$RUNNER_TEMP/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json"
+          node scripts/verify-rh-capacity-pages-package.mjs dist-rh "$RUNNER_TEMP/downloaded-preview-handoff" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$HANDOFF_SHA256" "$RUNNER_TEMP/capacity-pages-package/complete-pages-tls.json" "$RUNNER_TEMP/capacity-pages-package/pages-inventory.json"
+          tar -czf "$RUNNER_TEMP/capacity-pages-package/pages-site.tar.gz" -C dist-rh .
+          (cd "$RUNNER_TEMP/capacity-pages-package" && sha256sum pages-site.tar.gz pages-inventory.json complete-pages-tls.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capacity-pages-preview-package-not-release
+          path: ${{ runner.temp }}/capacity-pages-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
