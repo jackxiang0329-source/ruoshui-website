@@ -70,7 +70,7 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
     trace = []
     def event(kind, **data):
         if len(trace)<240:
-            trace.append({"kind":kind,**data})
+            trace.append({"kind":kind,"elapsedMs":round((time.monotonic()-started)*1000),**data})
     def response_trace(response):
         p=urlsplit(response.url)
         if p.netloc==urlsplit(origin).netloc:
@@ -89,7 +89,7 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         if req.method == "GET" and response is not None and response.status == 200:
             finished.add(req.url)
             if req.url.startswith(prefix):
-                event("requestfinished",path=urlsplit(req.url).path,elapsedMs=round((time.monotonic()-started)*1000))
+                event("requestfinished",path=urlsplit(req.url).path)
     context.on("requestfinished", complete)
     try:
         page = context.new_page()
