@@ -51,6 +51,7 @@ jobs:
           node --experimental-sqlite scripts/test-ruoshui-site-security.mjs
           node scripts/test-rhmath-research-hub.mjs
           node scripts/rh-deploy-identity.mjs --self-test
+          node scripts/test-rh-deploy-workflow.mjs --self-test
           node scripts/test-rh-deploy-workflow.mjs
           node scripts/test-rh-capacity-pages-package.mjs
           node scripts/preflight-rh-public-schema.mjs --self-test
