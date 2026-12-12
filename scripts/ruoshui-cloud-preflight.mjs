@@ -99,13 +99,15 @@ export async function verifyShortLinkCloudConfig({account,token,productionDataba
  };
  const p=await get('/pages/projects/rhmath');
  if(p.name!=='rhmath'||p.production_branch!=='main'||p.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ shortLinkSwitchSnapshot(p);
  const configs=p.deployment_configs||{},expected={production:productionDatabase.toLowerCase(),preview:previewDatabase.toLowerCase()};
  const summaries={};
  for(const name of ['production','preview']){
-  const conf=configs[name],bindings=conf?.d1_databases||{},vars=conf?.env_vars||{};
-  if(bindings.SHORT_LINK_DB?.id?.toLowerCase()!==expected[name])throw Error(name+' 短链数据库绑定不符');
-  for(const other of Object.values(configs))for(const [key,value] of Object.entries(other?.d1_databases||{})){
-   if(key!=='SHORT_LINK_DB'&&typeof value?.id==='string'&&Object.values(expected).includes(value.id.toLowerCase()))throw Error('短链数据库与其他业务绑定重用');
+  const conf=configs[name],bindings=map(conf?.d1_databases),vars=conf.env_vars||{};
+  if(!bindings||!validId(bindings.SHORT_LINK_DB?.id)||bindings.SHORT_LINK_DB.id.toLowerCase()!==expected[name])throw Error(name+' 短链数据库绑定不符');
+  for(const [key,value] of Object.entries(bindings)){
+   if(!validId(value?.id))throw Error(name+' D1 绑定身份无法核验');
+   if(key!=='SHORT_LINK_DB'&&Object.values(expected).includes(value.id.toLowerCase()))throw Error('短链数据库与其他业务绑定重用');
   }
   const secret=key=>vars[key]?.type==='secret_text';
   const flag=key=>vars[key]?.type==='plain_text'&&vars[key].value==='1';
@@ -127,10 +129,10 @@ export async function verifyShortLinkCloudConfig({account,token,productionDataba
 
 // The deployment may ship dormant routes without enabling the service.
 // Inspect both environments, not only production; reject unknown switch values.
-export function shortLinkActivation(project){
+function shortLinkSwitchSnapshot(project){
  if(project?.name!=='rhmath'||project?.production_branch!=='main'||project?.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
  const flags=['RUOSHUI_SHORT_LINKS','RUOSHUI_SHORT_LINK_MEMBERS','RUOSHUI_SHORT_LINK_MODERATION','RUOSHUI_SHORT_LINK_TURNSTILE','RUOSHUI_SHORT_LINK_REPUTATION'];
- const active={};
+ const snapshot={};
  for(const name of ['production','preview']){
   const conf=project.deployment_configs?.[name];
   if(!object(conf)||!map(conf.env_vars))throw Error(name+' 配置元数据不完整');
@@ -142,12 +144,16 @@ export function shortLinkActivation(project){
    return v.value==='1';
   });
   if(enabled.slice(1).some(Boolean)&&!enabled[0])throw Error(name+' 短链主开关未启用');
-  active[name]=enabled.some(Boolean);
+  snapshot[name]=enabled;
  }
- return active;
+ return snapshot;
 }
+function activationFromSnapshot(snapshot){
+ return {production:snapshot.production.some(Boolean),preview:snapshot.preview.some(Boolean)};
+}
+export function shortLinkActivation(project){return activationFromSnapshot(shortLinkSwitchSnapshot(project))}
 export async function verifyShortLinkDeploymentGate(project,input,fetcher=fetch){
- const initial=shortLinkActivation(project);
+ const snapshot=shortLinkSwitchSnapshot(project),initial=activationFromSnapshot(snapshot);
  if(!initial.production&&!initial.preview)return {status:'disabled',...initial,scope:'仅配置元数据；未启用短链，不执行迁移'};
  // Verify a fresh project read and explicit database IDs via the existing GET-only contract.
  let checked=false;
@@ -155,8 +161,8 @@ export async function verifyShortLinkDeploymentGate(project,input,fetcher=fetch)
   const response=await fetcher(url,opts);
   if(url.endsWith('/pages/projects/rhmath')&&response.ok){
    const data=await response.json();
-   const current=shortLinkActivation(data.result);
-   if(current.production!==initial.production||current.preview!==initial.preview)throw Error('短链开关在预检期间发生变化');
+   const current=shortLinkSwitchSnapshot(data.result);
+   if(['production','preview'].some(name=>current[name].some((value,index)=>value!==snapshot[name][index])))throw Error('短链开关在预检期间发生变化');
    checked=true;
    return {ok:true,json:async()=>data};
   }
