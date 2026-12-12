@@ -35,3 +35,9 @@ node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
 在已经独立完成资源交付和预览配置的环境，访问该 origin 的 /latex.html?rhmath-runtime=capacity1g 并明确勾选 BusyTeX（或使用已验收的预览默认构建），前端会话和 iframe 必须一致确认固定实验版本后才传递原稿。版本选择在页面加载时固定，切换须重新导航，避免跨版本复用当前页面 PDF 缓存。旧清单、错误版本和混合结果均拒绝。不带参数的原有页面保留旧协议。不得将该示例域名当作已存在部署。
 
 此改动尚未提供实验资源的远程安装授权或预览部署流程；现有安装器仍只接受原固定版本，真实预览桶交付及全字节读回、浏览器完整验证必须另行完成。
+
+## 预览独立安装器（候选实现）
+
+`scripts/install-rh-capacity-preview-r2.py` 从完整15资源目录、固定内核原始保留产物、真实九轮浏览器 result.json、实际 checkout 与 workflow run 重算资源计划；默认仅本地核验，使用 `--output <新JSON文件>` 独立写出，不覆盖现有文件。CI 无凭据执行完整计划验证。任何远程模式必须由受信环境独立核对 CI 成功、产物来源及审批值（不能以自生成报告作为批准）。
+
+只读 `--verify-remote` 与条件安装 `--apply` 互斥。独立环境提供 RHMATH_PREVIEW_R2_ACCOUNT、RHMATH_PREVIEW_R2_BUCKET、RHMATH_PREVIEW_R2_ACCESS_KEY、RHMATH_PREVIEW_R2_SECRET_KEY、现行 RHMATH_R2_BUCKET（必须不同名）、RHMATH_BUSYTEXT_PREVIEW_ORIGIN、RHMATH_PREVIEW_R2_APPROVED_REPORT_SHA256、RHMATH_PREVIEW_R2_APPROVED_CHECKOUT、RHMATH_PREVIEW_R2_APPROVED_RUN，以及 RHMATH_PREVIEW_R2_CONFIRM（预览版本:桶:origin）。写入还须 RHMATH_PREVIEW_R2_ALLOW_WRITE=1。审批变量由受保护环境管理员核对，不能由候选报告自动填充。凭据不得写入源码、日志或命令行；必须真实核对不同桶及最小权限。工具不创建桶、不覆盖对象、不变更 Pages 绑定或默认引擎。未执行远程安装或真实预览验收。
