@@ -53,6 +53,7 @@ def handler(manifests,site=None,runtime=None):
     # R2 bytes come solely from the independently reverified handoff.
     pins=bridge.fixed_assets()
     pins.update(bridge.EXPECTED_PAIR)
+    pins.update(bridge.PREVIEW_EXTRA)
     resource_prefix="/texlyre/core/busytex/"
     def local_file(raw):
         path=unquote(urlsplit(raw).path,errors="strict")
