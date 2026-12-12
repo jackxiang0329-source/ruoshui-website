@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {stageBridge} from './stage-rh-unified-bridge.mjs';
 import {verifyPreviewStaticAsset} from './ruoshui-release-readback.mjs';
 import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
-import {inventoryPages,verifyPagesContract,verifyCompletePagesTls,verifyPreviewSite,verifyPreviewDelivery} from './verify-rh-capacity-pages-package.mjs';
+import {inventoryPages,verifyPagesContract,verifyCompletePagesTls,verifyPreviewSite,verifyPreviewDelivery,buildProductionCandidatePlan,PROPOSED_PRODUCTION_RELEASE} from './verify-rh-capacity-pages-package.mjs';
 const checkout='a'.repeat(40),release={revision:checkout,openMathSchema:'0009',homepage:'ruoshui-toolbox',rhCollection:'retired'},routes={version:1,include:['/api/*','/texlyre/core/busytex/*'],exclude:[]},html='<input id="unifiedBusytex" type="checkbox">';
 verifyPagesContract({release,routes,html},checkout);
 for(const fixture of [{release:{...release,openMathSchema:'0006'},routes,html},{release:{...release,revision:'b'.repeat(40)},routes,html},{release,routes:{...routes,include:['/api/*']},html},{release,routes:{...routes,exclude:['/texlyre/*']},html},{release,routes,html:html.replace('>',' checked>')},{release,routes,html:html+html}]){
@@ -21,6 +21,28 @@ for(const mutate of [
  const bad=structuredClone(tls);mutate(bad);assert.throws(()=>verifyCompletePagesTls(bad,checkout,htmlSha));
 }
 console.log('PASS: complete Pages TLS evidence identity, six fonts, PDF digest, three trials, 16 tamper cases');
+const pinnedRuntime=structuredClone(CAPACITY_PREVIEW_ASSETS);
+const productionPages={scope:'complete-pages-preview-package-not-release',checkout,workflowRun:'123',handoffManifestSha256:'a'.repeat(64),tlsReport:{sha256:'b'.repeat(64)},releaseReady:false,remoteWriteAllowed:false};
+const productionHandoff={scope:'verified-preview-handoff-not-release',checkout,workflowRun:'123',releaseReady:false,remoteWriteAllowed:false,files:Object.fromEntries(Object.entries(pinnedRuntime).map(([n,p])=>['runtime/'+n,p]))};
+const proposed=buildProductionCandidatePlan(productionPages,productionHandoff,pinnedRuntime);
+assert.notEqual(proposed.release,CAPACITY_PREVIEW_RELEASE);
+assert.equal(proposed.release,PROPOSED_PRODUCTION_RELEASE);
+assert.equal(proposed.objects.length,16);
+assert.equal(proposed.totalBytes,854861787);
+assert.equal(proposed.releaseReady,false);assert.equal(proposed.remoteWriteAllowed,false);
+assert.ok(proposed.objects.every(o=>o.key===PROPOSED_PRODUCTION_RELEASE+'/'+o.sha256+'/'+o.name&&o.customMetadata.release===PROPOSED_PRODUCTION_RELEASE));
+assert.ok(proposed.objects.some(o=>o.name==='busytex_biber.js'));
+for(const [p,h,a] of [
+ [{...productionPages,releaseReady:true},productionHandoff,pinnedRuntime],
+ [productionPages,{...productionHandoff,checkout:'c'.repeat(40)},pinnedRuntime],
+ [productionPages,{...productionHandoff,workflowRun:'124'},pinnedRuntime],
+ [productionPages,productionHandoff,{...pinnedRuntime,'busytex.wasm':{...pinnedRuntime['busytex.wasm'],sha256:'0'.repeat(64)}}],
+ [productionPages,productionHandoff,{...pinnedRuntime,'busytex_biber.js':undefined}],
+ [productionPages,productionHandoff,{...pinnedRuntime,extra:{bytes:1,sha256:'0'.repeat(64)}}],
+ [productionPages,{...productionHandoff,files:{}},pinnedRuntime]
+])assert.throws(()=>buildProductionCandidatePlan(p,h,a));
+console.log('PASS: proposed production namespace, sixteen fixed resources and seven mixed-evidence rejections; no authorization');
+
 const root=await mkdtemp(join(tmpdir(),'rhmath-pages-contract-'));
 try{
  await writeFile(join(root,'index.html'),'fixture');
