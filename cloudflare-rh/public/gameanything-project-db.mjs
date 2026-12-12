@@ -16,3 +16,24 @@ export async function saveStoredProjects(projects,expected,{factory=globalThis.i
  const next=encodeProjectSnapshot(projects),db=await openSnapshotDB(PROJECT_DB_NAME,factory);
  try{await snapshotTransaction(db,'write',expected,next.raw,null,codec);return next}finally{db.close()}
 }
+
+export const PROJECT_BACKUP_LIMIT=PROJECT_DB_LIMIT+128;
+export function exportProjectBackup(projects){
+ const {projects:clean}=encodeProjectSnapshot(projects);
+ return JSON.stringify({schema:'ruoshui-game-projects-backup/1',projects:clean});
+}
+export function importProjectBackup(raw){
+ if(typeof raw!=='string'||raw.length>PROJECT_BACKUP_LIMIT)throw Error('工程整库备份容量无效');
+ const v=JSON.parse(raw);
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==2||v.schema!=='ruoshui-game-projects-backup/1'||!Object.hasOwn(v,'projects'))throw Error('工程整库备份格式无效');
+ return encodeProjectSnapshot(v.projects).projects;
+}
+export function mergeProjectBackup(current,incoming){
+ const a=encodeProjectSnapshot(current).projects,b=encodeProjectSnapshot(incoming).projects,map=new Map(a.map(v=>[v.id,v]));
+ for(const v of b){
+  if(map.has(v.id)){
+   if(JSON.stringify(map.get(v.id))!==JSON.stringify(v))throw Error('存在同编号不同内容的工程；请单独导入工程包另存，不覆盖旧版本');
+  }else map.set(v.id,v);
+ }
+ return encodeProjectSnapshot([...map.values()]).projects;
+}
