@@ -78,6 +78,11 @@ export const capacityPreviewObjectKey=name=>{
  if(!Object.hasOwn(CAPACITY_PREVIEW_ASSETS,name))throw Error('未知预览资源');
  return CAPACITY_PREVIEW_RELEASE+'/'+CAPACITY_PREVIEW_ASSETS[name].sha256+'/'+name;
 };
+export const CAPACITY_PREVIEW_QUERY='?rhmath-runtime=capacity1g';
+export const isCapacityPreviewOrigin=origin=>typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.rhmath\.pages\.dev$/.test(origin);
+export function sessionRuntime(location){
+ return isCapacityPreviewOrigin(location?.origin)&&location.search===CAPACITY_PREVIEW_QUERY?CAPACITY_PREVIEW_RELEASE:RELEASE;
+}
 export function capacityPreviewReport(){
  return {...bridgeReport(),runtime:CAPACITY_PREVIEW_RELEASE};
 }
