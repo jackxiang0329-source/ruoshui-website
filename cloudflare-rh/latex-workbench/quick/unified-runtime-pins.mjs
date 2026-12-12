@@ -69,8 +69,11 @@ export function bridgeReport(){
 }
 
 // Isolated candidate profile, never a production release selector.
-export const CAPACITY_PREVIEW_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v1';
+export const CAPACITY_PREVIEW_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v2';
+// Upstream archive audit 48975343298: worker imports this wrapper even before bibliography compilation.
+// The legacy 15-object release remains immutable; only this new preview version includes it.
 export const CAPACITY_PREVIEW_ASSETS=Object.freeze({...ASSETS,
+ 'busytex_biber.js':Object.freeze({bytes:3688,sha256:'e1a3ff55a120e392d3a7ef27f1bff1978c7a9d5978999296e39e1cfeac01d923'}),
  'busytex.js':Object.freeze({bytes:271048,sha256:'0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08'}),
  'busytex.wasm':Object.freeze({bytes:32504998,sha256:'9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c'})
 });
