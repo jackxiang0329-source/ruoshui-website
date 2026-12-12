@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cloudflare-rh/latex-workbench"))
 from capacity_candidate import candidate_identities, fixed_assets
-from capacity_delivery import verified_retention_receipt, PAIR as EXPECTED_PAIR
+from capacity_delivery import verified_retention_receipt, PREVIEW_EXTRA, PAIR as EXPECTED_PAIR
 from local_publication_network import LocalPublicationNetwork
 from playwright.sync_api import sync_playwright, expect
 
@@ -162,7 +162,7 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
             assert archive.read("main.tex").decode("utf-8")==source
             assert archive.read("child.tex")==child
         assert page.locator(bridge_selector).count()==0
-        for name in PAIR+OVERLAY:
+        for name in PAIR+OVERLAY+('busytex_biber.js',):
             assert prefix+name in finished, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
         network.verify()
@@ -184,7 +184,8 @@ def main():
     assert pair == EXPECTED_PAIR
     retention=verified_retention_receipt(candidate,pair)
     pins.update(pair)
-    assert len(pins)==15
+    pins.update(PREVIEW_EXTRA)
+    assert len(pins)==16
     checkout=subprocess.check_output(["git","rev-parse","HEAD"],cwd=Path(__file__).resolve().parents[1],text=True).strip()
     assert re.fullmatch(r"[0-9a-f]{40}",checkout)
     report = {"schema":2,"scope":"experimental loopback main-site bridge","candidate":pair,
