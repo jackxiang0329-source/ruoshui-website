@@ -10,7 +10,7 @@ const raw=encodeLibrary(initialLibrary('a','正文',1));
 function setup(){
  let object=null,revision=0,writes=0,limited=false;
  const env={MDNICE_SYNC_ENABLED:'1',MDNICE_SYNC_TOKEN_SHA256:createHash('sha256').update(token).digest('hex'),MDNICE_SYNC_LIMIT:{limit:async()=>({success:!limited})},MDNICE_PRIVATE_BUCKET:{
-  get:async key=>{assert.equal(key,'private/mdnice/library-v2.json');return object},
+  get:async key=>{assert.equal(key,'private/mdnice/library-v2.json');return object?{...object,body:new Blob([await object.text()]).stream()}:null},
   put:async(key,body,opts)=>{
    assert.equal(key,'private/mdnice/library-v2.json');assert.equal(opts.httpMetadata.cacheControl,'no-store');
    const cond=opts.onlyIf;
@@ -52,6 +52,37 @@ test('invalid and oversized backups never write',async()=>{
  assert.equal((await mdniceSync(req('library','POST',raw,{'If-None-Match':'*','Content-Type':'text/html'}),env)).status,415);
  assert.equal((await mdniceSync(req('library','POST','a'.repeat(4*1024*1024+1),{'If-None-Match':'*'}),env)).status,413);
  assert.equal(writes(),0);
+});
+
+test('private snapshot readback preserves revision and rejects corrupt or unconfirmed writes',async()=>{
+ const good=new TextEncoder().encode(raw);
+ const other=new TextEncoder().encode(encodeLibrary(initialLibrary('b','另一个文稿',2)));
+ for(const mode of ['correct','missing','other-revision','wrong-content','truncated','oversize','bad-utf8','read-error']){
+  const {env}=setup();let writes=0,reads=0,cancelled=0;
+  env.MDNICE_PRIVATE_BUCKET={
+   put:async(key,body,opts)=>{
+    assert.equal(key,'private/mdnice/library-v2.json');assert.equal(body,raw);
+    assert.equal(opts.onlyIf.get('If-None-Match'),'*');writes++;return {httpEtag:'"v1"'};
+   },
+   get:async key=>{
+    assert.equal(key,'private/mdnice/library-v2.json');reads++;
+    if(mode==='missing')return null;
+    if(mode==='read-error')throw Error('fixture read error');
+    const bytes=mode==='wrong-content'||mode==='other-revision'?other:mode==='truncated'?good.slice(0,-1):mode==='bad-utf8'?new Uint8Array([255]):good;
+    const size=mode==='truncated'?good.length:mode==='oversize'?1:bytes.length;
+    return {size,httpEtag:mode==='other-revision'?'"v2"':'"v1"',body:new ReadableStream({start(c){c.enqueue(bytes);if(mode!=='oversize')c.close()},cancel(){cancelled++}})};
+   }
+  };
+  const result=await mdniceSync(req('library','POST',raw,{'If-None-Match':'*'}),env);
+  assert.equal(result.status,mode==='correct'?200:mode==='other-revision'?412:mode==='read-error'?503:502,mode);
+  assert.equal(result.headers.get('etag'),mode==='correct'?'"v1"':null);
+  assert.equal(writes,1);assert.equal(reads,1);
+  const fetched=await mdniceSync(req(),env);
+  assert.equal(fetched.status,['correct','other-revision','wrong-content'].includes(mode)?200:mode==='missing'?404:mode==='read-error'?503:502,mode);
+  assert.equal(fetched.headers.get('cache-control'),'no-store');
+  assert.equal(writes,1);assert.equal(reads,2);
+  if(mode==='oversize')assert.equal(cancelled,2);
+ }
 });
 
 test('public JPEG slots are disabled by default, bounded and never overwritten',async()=>{
