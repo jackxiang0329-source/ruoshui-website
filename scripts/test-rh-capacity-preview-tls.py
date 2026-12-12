@@ -24,6 +24,7 @@ HOST="capacity-fixture.rhmath.pages.dev"
 ORIGIN="https://"+HOST
 MANIFEST="/texlyre/core/busytex/rhmath-chinese-overlay.json"
 QUERY="?rhmath-runtime=capacity1g"
+SELECTION_LABEL="1 GiB 独立预览候选内核"
 
 
 class PreviewNetwork(bridge.LocalPublicationNetwork):
@@ -43,7 +44,7 @@ class PreviewNetwork(bridge.LocalPublicationNetwork):
 
 def reports():
     value=subprocess.check_output(["node","--input-type=module","-e",
-        "import {bridgeReport,capacityPreviewReport} from './cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';console.log(JSON.stringify([bridgeReport(),capacityPreviewReport()]));"],
+        "import {bridgeReport,capacityPreviewReport,capacityProductionReport} from './cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';console.log(JSON.stringify([bridgeReport(),capacityPreviewReport(),capacityProductionReport()]));"],
         cwd=ROOT,text=True,timeout=30)
     return [json.dumps(row,separators=(",",":")).encode() for row in json.loads(value)]
 
@@ -54,7 +55,7 @@ def handler(manifests,site=None,runtime=None):
     pins=bridge.fixed_assets()
     pins.update(bridge.EXPECTED_PAIR)
     pins.update(bridge.PREVIEW_EXTRA)
-    resource_prefix="/texlyre/core/busytex/"
+    resource_prefix=MANIFEST.removesuffix("rhmath-chinese-overlay.json")
     def local_file(raw):
         path=unquote(urlsplit(raw).path,errors="strict")
         if not path.startswith("/") or path.startswith("//") or any(c in path for c in ("\\","\x00")):
@@ -69,6 +70,8 @@ def handler(manifests,site=None,runtime=None):
             target=runtime/name
             base=runtime
         else:
+            if path.startswith("/texlyre/core/busytex/"):
+                return None
             if path in ("/_worker.js","/_headers","/_routes.json") or path.startswith("/api/"):
                 return None
             target=site.joinpath(*parts)
@@ -196,15 +199,15 @@ def verify_explicit_selection(browser):
     context.on("request",lambda req:attempted.append(req.url))
     try:
         page=context.new_page()
-        for query in ("",QUERY+"&x=1",QUERY):
+        for query in ("",QUERY+"&x=1","?rhmath-runtime=capacity1g" if QUERY.endswith("-v1") else "?rhmath-runtime=capacity1g-v1",QUERY):
             page.goto(ORIGIN+"/latex.html"+query,wait_until="domcontentloaded",timeout=30000)
             if query==QUERY:
                 expect(page.locator("#unifiedBusytex")).to_be_checked()
-                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text(SELECTION_LABEL)
                 page.locator("#unifiedBusytex").uncheck()
                 expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
                 page.locator("#unifiedBusytex").check()
-                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text(SELECTION_LABEL)
             else:
                 expect(page.locator("#unifiedBusytex")).not_to_be_checked()
                 expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
@@ -239,22 +242,32 @@ def reject_old_manifest(browser):
         assert page.locator('iframe[src^="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         assert page.locator("#pdfActions").is_hidden()
         network.verify()
-        print("PASS: explicit preview rejects baseline manifest before compiler resources",flush=True)
+        print("PASS: explicit candidate rejects wrong manifest before compiler resources",flush=True)
     finally:
         context.close()
         network.verify()
 
 
 def main():
+    global HOST, ORIGIN, MANIFEST, QUERY, SELECTION_LABEL
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
     parser.add_argument("--site",type=Path)
     parser.add_argument("--runtime",type=Path)
+    parser.add_argument("--production-candidate",action="store_true",help="Only local TLS with fixed production origin; never public DNS")
     args=parser.parse_args()
     if bool(args.site)!=bool(args.runtime):
         parser.error("--site and --runtime must be supplied together")
     site=args.site.resolve(strict=True) if args.site else None
     runtime=args.runtime.resolve(strict=True) if args.runtime else None
+    if args.production_candidate:
+        if site is None:
+            parser.error("production candidate requires complete site and runtime")
+        HOST="rhmath.pages.dev"
+        ORIGIN="https://"+HOST
+        MANIFEST="/texlyre/core/busytex/capacity1g-v1/rhmath-chinese-overlay.json"
+        QUERY="?rhmath-runtime=capacity1g-v1"
+        SELECTION_LABEL="1 GiB 正式发布候选内核"
     identity=None
     if site is not None:
         assert site.is_dir() and runtime.is_dir()
@@ -268,12 +281,12 @@ def main():
 
     if not __debug__:
         raise RuntimeError("Assertions must remain enabled")
-    old,new=reports()
-    manifests=[new]
+    old,new,production=reports()
+    manifests=[production if args.production_candidate else new]
     result={"scope":"isolated-local-tls-preview-not-cloudflare","origin":ORIGIN,
             "releaseReady":False,"remoteWriteAllowed":False,"trials":{}}
     if site is not None:
-        result.update(scope="isolated-complete-pages-tls-not-cloudflare",siteIdentity=identity)
+        result.update(scope="isolated-production-candidate-tls-not-cloudflare" if args.production_candidate else "isolated-complete-pages-tls-not-cloudflare",siteIdentity=identity)
     with tempfile.TemporaryDirectory() as folder:
         cert=Path(folder)/"cert.pem"
         key=Path(folder)/"key.pem"
@@ -300,10 +313,10 @@ def main():
                     browser=p.chromium.launch(args=launch_args)
                     try:
                         result["trials"][label]=bridge.trial(browser,engine,viewport,label,
-                            network=PreviewNetwork(),origin=ORIGIN,preview=True)
+                            network=PreviewNetwork(),origin=ORIGIN,preview=True,production_candidate=args.production_candidate)
                     finally:
                         browser.close()
-                manifests[0]=old
+                manifests[0]=new if args.production_candidate else old
                 browser=p.chromium.launch(args=launch_args)
                 try:
                     reject_old_manifest(browser)
