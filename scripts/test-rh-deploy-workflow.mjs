@@ -187,9 +187,12 @@ jobs:
     uses: ./.github/workflows/rhmath-latex-staged-acceptance.yml
     with:
       release_gate: true
+  research:
+    if: \${{ github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/rhmath-restored-research-compatibility.yml
   deploy:
-    if: \${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' && needs.publication.result == 'success' }}
-    needs: [acceptance, publication]
+    if: \${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' && needs.publication.result == 'success' && needs.research.result == 'success' }}
+    needs: [acceptance, publication, research]
     steps:
       - name: Verify production checkout identity
         run: node scripts/rh-deploy-identity.mjs --checkout
@@ -197,6 +200,8 @@ jobs:
         run: node scripts/test-rh-deploy-workflow.mjs
       - name: Verify build revision before production authorization
         run: node scripts/rh-deploy-identity.mjs --fresh-release
+      - name: Verify live research schema cannot regress before production authorization
+        run: node scripts/preflight-rh-public-schema.mjs --verify-production
       - name: Verify account authorization and production project
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || exit 1
@@ -240,7 +245,7 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('test -n "$CLOUDFLARE_API_TOKEN" || exit 1', 'echo token-check-removed')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;', '404) echo "::error::Missing project" ;;')));
   for(const [name,changed] of deploymentMutations(fixture))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
-  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 18 identity/order/gate negative cases');
+  console.log('RHMath deployment workflow contract self-test passed: 9 existing + '+deploymentMutations(fixture).length+' identity/order/gate negative cases');
 } else {
   const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
   const source = await readFile(path, 'utf8');
