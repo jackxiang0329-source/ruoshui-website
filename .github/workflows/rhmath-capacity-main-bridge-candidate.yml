@@ -1,10 +1,15 @@
 name: RHMath fixed 1 GiB main-site bridge experimental acceptance
 on:
   pull_request:
-    branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-project-planning-20261212']
+    branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-*', main]
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
       - 'scripts/test-rh-capacity-main-bridge.py'
+      - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/latex-*.mjs'
+      - 'cloudflare-rh/public/latex.html'
+      - 'scripts/build-rh-latex.mjs'
   workflow_dispatch:
 permissions:
   contents: read
