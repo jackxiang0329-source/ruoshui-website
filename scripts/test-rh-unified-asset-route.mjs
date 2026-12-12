@@ -46,8 +46,12 @@ assert.equal(cancelled,true);
 console.log('PASS: fixed asset route allowlist, disabled state, HEAD, range, identity, stored HTTP metadata and readiness (mock R2, not actual remote bytes)');
 
 // Candidate profile has a separate namespace for every fixed object, including unchanged files.
-assert.equal(Object.keys(CAPACITY_PREVIEW_ASSETS).length,15);
-assert.equal(Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,p)=>n+p.bytes,0),854858099);
+assert.equal(Object.keys(ASSETS).length,15);
+assert.equal(Object.keys(CAPACITY_PREVIEW_ASSETS).length,16);
+assert.equal(Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,p)=>n+p.bytes,0),854861787);
+assert.equal(CAPACITY_PREVIEW_RELEASE,'texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v2');
+assert.equal(Object.hasOwn(ASSETS,'busytex_biber.js'),false);
+assert.deepEqual(CAPACITY_PREVIEW_ASSETS['busytex_biber.js'],{bytes:3688,sha256:'e1a3ff55a120e392d3a7ef27f1bff1978c7a9d5978999296e39e1cfeac01d923'});
 for(const name of Object.keys(ASSETS)){
  assert.notEqual(capacityPreviewObjectKey(name),objectKey(name));
  assert.equal(CAPACITY_PREVIEW_ASSETS[name]===ASSETS[name],!['busytex.js','busytex.wasm'].includes(name));
@@ -88,3 +92,45 @@ console.log('PASS: separate candidate profile, exact preview origin, independent
 assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'}),previewEnv)).headers.get('ETag'),'"'+CAPACITY_PREVIEW_ASSETS['busytex.wasm'].sha256+'"');
 assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'}),{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_RELEASE:RELEASE})).status,503);
 assert.equal((await configuredAssetResponse(previewReq('busytex.wasm',{method:'HEAD'},'https://rhmath.pages.dev'),{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:'https://rhmath.pages.dev'})).headers.get('ETag'),'"'+ASSETS['busytex.wasm'].sha256+'"');
+
+// V2's worker imports the bibliography wrapper during initialization.
+const wrapper='busytex_biber.js',wrapperKey=capacityPreviewObjectKey(wrapper);
+const wrapperObject=candidateObjects.get(wrapperKey),wrapperTag='"'+CAPACITY_PREVIEW_ASSETS[wrapper].sha256+'"';
+const wrapperSend=(init={})=>configuredAssetResponse(previewReq(wrapper,init),previewEnv);
+const baseReads=reads;
+assert.equal((await unifiedAssetResponse(req(wrapper),env)).status,404);
+assert.equal((await configuredAssetResponse(previewReq(wrapper,{},'https://rhmath.pages.dev'),previewEnv)).status,404);
+assert.equal(reads,baseReads);
+const wrapperHead=await wrapperSend({method:'HEAD'});
+assert.equal(wrapperHead.status,200);
+assert.equal(wrapperHead.headers.get('Content-Type'),'application/javascript');
+assert.equal(wrapperHead.headers.get('Content-Length'),'3688');
+assert.equal(wrapperHead.headers.get('ETag'),wrapperTag);
+const wrapperFull=await wrapperSend();
+assert.equal(wrapperFull.status,200);
+assert.equal(wrapperFull.headers.get('Content-Length'),'3688');
+await wrapperFull.body.cancel();
+for(const [range,contentRange,length] of [['bytes=0-3','bytes 0-3/3688','4'],['bytes=-4','bytes 3684-3687/3688','4'],['bytes=3686-9999','bytes 3686-3687/3688','2']]){
+ const response=await wrapperSend({headers:{Range:range,'If-Range':wrapperTag}});
+ assert.equal(response.status,206);
+ assert.equal(response.headers.get('Content-Range'),contentRange);
+ assert.equal(response.headers.get('Content-Length'),length);
+ await response.body.cancel();
+}
+const wrongTag=await wrapperSend({headers:{Range:'bytes=0-3','If-Range':'"wrong"'}});
+assert.equal(wrongTag.status,200);
+assert.equal(wrongTag.headers.get('Content-Range'),null);
+await wrongTag.body.cancel();
+assert.equal((await wrapperSend({headers:{Range:'bytes=3688-'}})).status,416);
+candidateObjects.delete(wrapperKey);
+assert.equal((await wrapperSend()).status,503);
+assert.equal((await configuredAssetResponse(previewReq('rhmath-chinese-overlay.json'),previewEnv)).status,503);
+candidateObjects.set(wrapperKey,{...wrapperObject,customMetadata:{...wrapperObject.customMetadata,release:'texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v1'}});
+assert.equal((await wrapperSend({method:'HEAD'})).status,503);
+candidateObjects.set(wrapperKey,wrapperObject);
+let rangeCancelled=false;
+const badRangeBucket={...previewBucket,get:async()=>({...wrapperObject,range:{offset:1,length:4},body:new ReadableStream({cancel(){rangeCancelled=true}})})};
+assert.equal((await configuredAssetResponse(previewReq(wrapper,{headers:{Range:'bytes=0-3'}}),{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ASSETS:badRangeBucket})).status,503);
+assert.equal(rangeCancelled,true);
+assert.equal((await configuredAssetResponse(previewReq('rhmath-chinese-overlay.json'),previewEnv)).status,200);
+console.log('PASS: v2 wrapper fixed identity, production exclusion, HTTP HEAD/GET/Range, missing object and range drift (mock R2)');
