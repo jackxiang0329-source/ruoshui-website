@@ -29,9 +29,11 @@ for(const mutate of [
 }
 console.log('PASS: complete Pages TLS evidence identity, six fonts, PDF digest, three trials, 16 tamper cases');
 const pinnedRuntime=structuredClone(CAPACITY_PREVIEW_ASSETS);
-const productionPages={scope:'complete-pages-preview-package-not-release',checkout,workflowRun:'123',handoffManifestSha256:'a'.repeat(64),tlsReport:{sha256:'b'.repeat(64)},releaseReady:false,remoteWriteAllowed:false};
+const productionPages={scope:'complete-pages-preview-package-not-release',checkout,workflowRun:'123',handoffManifestSha256:'a'.repeat(64),tlsReport:{sha256:'b'.repeat(64)},files:{'latex.html':{sha256:htmlSha}},releaseReady:false,remoteWriteAllowed:false};
 const productionHandoff={scope:'verified-preview-handoff-not-release',checkout,workflowRun:'123',releaseReady:false,remoteWriteAllowed:false,files:Object.fromEntries(Object.entries(pinnedRuntime).map(([n,p])=>['runtime/'+n,p]))};
-const proposed=buildProductionCandidatePlan(productionPages,productionHandoff,pinnedRuntime);
+const productionTlsBytes=Buffer.from(JSON.stringify(productionTls));
+const proposed=buildProductionCandidatePlan(productionPages,productionHandoff,pinnedRuntime,productionTlsBytes);
+assert.deepEqual(proposed.productionTlsReport,{name:'production-candidate-tls.json',bytes:productionTlsBytes.length,sha256:createHash('sha256').update(productionTlsBytes).digest('hex')});
 assert.notEqual(proposed.release,CAPACITY_PREVIEW_RELEASE);
 assert.equal(proposed.release,PROPOSED_PRODUCTION_RELEASE);
 assert.equal(proposed.objects.length,16);
@@ -47,8 +49,13 @@ for(const [p,h,a] of [
  [productionPages,productionHandoff,{...pinnedRuntime,'busytex_biber.js':undefined}],
  [productionPages,productionHandoff,{...pinnedRuntime,extra:{bytes:1,sha256:'0'.repeat(64)}}],
  [productionPages,{...productionHandoff,files:{}},pinnedRuntime]
-])assert.throws(()=>buildProductionCandidatePlan(p,h,a));
-console.log('PASS: proposed production namespace, sixteen fixed resources and seven mixed-evidence rejections; no authorization');
+])assert.throws(()=>buildProductionCandidatePlan(p,h,a,productionTlsBytes));
+for(const invalid of [undefined,Buffer.alloc(0),Buffer.alloc(131073),Buffer.from(JSON.stringify(tls)),Buffer.from(JSON.stringify({...productionTls,siteIdentity:{...productionTls.siteIdentity,checkout:'b'.repeat(40)}})),Buffer.from(JSON.stringify({...productionTls,siteIdentity:{...productionTls.siteIdentity,htmlSha256:'e'.repeat(64)}})),Buffer.from(JSON.stringify({...productionTls,complete:false})),Buffer.from(JSON.stringify({...productionTls,remoteWriteAllowed:true}))]){
+ assert.throws(()=>buildProductionCandidatePlan(productionPages,productionHandoff,pinnedRuntime,invalid));
+}
+const changed=Buffer.concat([productionTlsBytes,Buffer.from('\n')]);
+assert.notEqual(buildProductionCandidatePlan(productionPages,productionHandoff,pinnedRuntime,changed).productionTlsReport.sha256,proposed.productionTlsReport.sha256);
+console.log('PASS: proposed production namespace, sixteen fixed resources, seven mixed-evidence and eight production TLS evidence rejections; raw report digest bound; no authorization');
 
 const root=await mkdtemp(join(tmpdir(),'rhmath-pages-contract-'));
 try{
