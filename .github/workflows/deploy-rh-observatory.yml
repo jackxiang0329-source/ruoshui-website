@@ -11,6 +11,10 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-readback.mjs'
+      - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/ruoshui-cloud-preflight.mjs'
       - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
@@ -67,6 +71,12 @@ jobs:
         run: |
           node scripts/rh-deploy-identity.mjs --self-test
           node scripts/rh-deploy-identity.mjs --checkout
+      - name: Check production credential availability before build
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node -e 'const a=process.env.CLOUDFLARE_ACCOUNT_ID||"",t=process.env.CLOUDFLARE_API_TOKEN||"";if(!/^[a-f0-9]{32}$/i.test(a)||!t.trim()||/[\r\n]/.test(t)){console.error("::error::Missing or malformed Cloudflare production credential configuration; no build or production writes attempted");process.exit(1)};console.log("Credential configuration present; actual project authorization still required")'
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -121,7 +131,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           endpoint="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/rhmath"
-          code=$(curl -sS -o /tmp/rhmath.json -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$endpoint")
+          code=$(curl --proto '=https' --connect-timeout 10 --max-time 30 -sS -o /tmp/rhmath.json -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$endpoint")
           case "$code" in
             200) ;;
             404) echo "::error::Cloudflare returned 404 for the existing rhmath Pages project. Refusing to create or replace it; verify account ID, token scope, and project existence."; exit 1 ;;
