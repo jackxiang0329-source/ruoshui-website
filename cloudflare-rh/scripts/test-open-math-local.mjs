@@ -24,7 +24,7 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0009");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  assert.equal((await req("admin/schema")).status,401);
  assert.equal((await req("admin/audit")).status,401);
@@ -41,9 +41,10 @@ try{
  // Actual migrated database, not a synthetic table list: independently detect restored objects.
  sqlite.exec("DROP TRIGGER om_discussion_published; DROP INDEX om_follow_task;");
  const restoredDrift=await req("admin/schema",undefined,admin);assert.equal(restoredDrift.status,503);
+ const publicDrift=await req("health");assert.equal(publicDrift.status,503);assert.equal(publicDrift.body.ok,false);assert.deepEqual(publicDrift.body.missing,["index:om_follow_task","trigger:om_discussion_published"]);
  assert.deepEqual(restoredDrift.body.missing,["index:om_follow_task","trigger:om_discussion_published"]);
  for(const name of ["0007_open_math_discussion.sql","0008_open_math_follows.sql"]){sqlite.exec(await readFile(new URL("../migrations/"+name,import.meta.url),"utf8"))}
- assert.equal((await ok("admin/schema",undefined,admin)).ok,true);
+ assert.equal((await ok("admin/schema",undefined,admin)).ok,true);assert.equal((await ok("health")).schema,"0009");
  assert.equal((await req("admin/schema",undefined,admin,{})).status,401);
  const denied=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/agent",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+admin,Origin:"https://other.example"},body:JSON.stringify({name:"Blocked"})}),env,{});
  assert.equal(denied.status,403);
