@@ -115,6 +115,33 @@ export function applyAiSnapshot(snapshot,result,docId,body){
  return next;
 }
 
+// Bound decoded JSON bytes even when a proxy omits Content-Length or sends
+// compressed data. Do not accept HTML error pages or silently replaced UTF-8.
+export async function readSyncJson(response,signal,maxBytes=4*1024*1024){
+ const length=response.headers.get('Content-Length');
+ if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type')||'')||
+    length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)||!response.body){
+  try{await response.body?.cancel()}catch{}
+  throw Error('同步响应格式或大小无效');
+ }
+ const reader=response.body.getReader(),chunks=[];let total=0,complete=false;
+ try{
+  for(;;){
+   signal.throwIfAborted();
+   const {done,value}=await reader.read();
+   signal.throwIfAborted();
+   if(done){complete=true;break}
+   if(!(value instanceof Uint8Array)||total+value.byteLength>maxBytes)throw Error('同步响应超限');
+   chunks.push(value);total+=value.byteLength;
+  }
+ }finally{
+  if(!complete){try{await reader.cancel()}catch{}}
+  reader.releaseLock();
+ }
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
 export function validatePublishedImage(value,origin,slot){
  if(!value||value.slot!==slot||!Number.isInteger(slot)||slot<1||slot>20||typeof value.sha256!=='string'||!/^[a-f0-9]{64}$/.test(value.sha256))throw Error('图床响应无效');
  const expected=origin+'/api/mdnice/v1/images/'+slot+'/'+value.sha256+'.jpg';
