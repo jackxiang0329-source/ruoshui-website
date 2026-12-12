@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
       - 'scripts/test-rh-capacity-main-bridge.py'
+      - 'cloudflare-rh/latex-workbench/capacity_delivery.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_delivery.py'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/latex-*.mjs'
@@ -152,6 +154,22 @@ jobs:
           mkdir "$RUNNER_TEMP/capacity-main-bridge-evidence"
           set -o pipefail
           "$RUNNER_TEMP/overlay-venv/bin/python" -B -u ../../scripts/test-rh-capacity-main-bridge.py "$RUNNER_TEMP/capacity-candidate-input" "$RUNNER_TEMP/capacity-main-bridge-evidence" 2>&1 | tee "$RUNNER_TEMP/capacity-main-bridge-evidence/browser.log"
+      - name: Bind completed browser evidence to actual checkout and rollback pins
+        run: |
+          python3 -B - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from capacity_delivery import verify_bridge_acceptance
+          root=Path(os.environ["RUNNER_TEMP"])
+          checkout=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert checkout==os.environ["GITHUB_SHA"]
+          folder=root/"capacity-main-bridge-evidence"
+          receipt=verify_bridge_acceptance(folder/"result.json",root/"capacity-candidate-input",checkout,os.environ["GITHUB_RUN_ID"])
+          with (folder/"verified-bridge-receipt.json").open("x",encoding="utf-8") as handle:
+              json.dump(receipt,handle,indent=2)
+              handle.write("\n")
+          print("PASS: exact nine-trial receipt, candidate and rollback pins; not release authorization")
+          PY
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
