@@ -16,6 +16,8 @@ on:
       - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
       - 'scripts/preflight-rh-capacity-preview-deploy.mjs'
       - 'scripts/preflight-rh-public-schema.mjs'
+      - 'scripts/preflight-rh-research-d1.mjs'
+      - 'scripts/test-rh-research-d1.mjs'
       - 'scripts/ruoshui-release-readback.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/test-rh-office-*'
@@ -143,15 +145,21 @@ jobs:
           RHMATH_D1_DATABASE_ID: ${{ vars.RHMATH_D1_DATABASE_ID }}
         run: |
           set -euo pipefail
+          node scripts/preflight-rh-research-d1.mjs --binding-only
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then
-            echo "::notice::D1 automatic migrations disabled; independent research service must be verified separately"
+            echo "::notice::D1 automatic migrations disabled; mandatory read-only schema gate follows"
             exit 0
           fi
-          node -e 'const d=require("/tmp/rhmath.json").result;const id=process.env.RHMATH_D1_DATABASE_ID;const b=d?.deployment_configs?.production?.d1_databases?.DB;if(!/^[0-9a-f-]{36}$/i.test(id||"")||!b||b.id!==id){console.error("Expected exact existing production DB binding; refusing migration");process.exit(1)}'
           for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql cloudflare-rh/migrations/0007_open_math_discussion.sql cloudflare-rh/migrations/0008_open_math_follows.sql cloudflare-rh/migrations/0009_open_math_sources.sql; do
             node scripts/rh-deploy-identity.mjs --fresh-release
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
+      - name: Verify complete production research database before publication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          RHMATH_D1_DATABASE_ID: ${{ vars.RHMATH_D1_DATABASE_ID }}
+        run: node scripts/preflight-rh-research-d1.mjs
       - name: Publish production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -173,8 +181,6 @@ jobs:
       - name: Verify deployed workspace and short link assets
         run: node scripts/ruoshui-release-readback.mjs
       - name: Verify open math release and independent service
-        env:
-          ENABLE_OPEN_MATH_D1_MIGRATIONS: ${{ vars.ENABLE_OPEN_MATH_D1_MIGRATIONS }}
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/open-math-release.json -o /tmp/om-release.json
@@ -207,9 +213,5 @@ jobs:
           test "$(curl -sS -X POST -o /dev/null -w '%{http_code}' https://rhmath.pages.dev/api/admin/collect)" = 410
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-admin.html -o /tmp/om-admin.html
           grep -q '研究贡献登记' /tmp/om-admin.html
-          if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" = "true" ]; then
-            curl --fail --silent --show-error https://rhmath.pages.dev/api/open-math/local/health -o /tmp/om-health.json
-            node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0009"||d.storage!==true)process.exit(1)'
-          else
-            echo "::notice::Open math static release verified; independent D1 service not asserted"
-          fi
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/api/open-math/local/health -o /tmp/om-health.json
+          node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0009"||d.storage!==true)process.exit(1)'
