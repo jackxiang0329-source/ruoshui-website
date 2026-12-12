@@ -82,12 +82,36 @@ def install_object(client, bucket, directory, row):
     return write_status
 
 
+def plan_rows(plan):
+    rows = plan['objects']
+    if (not rows or len({row['key'] for row in rows}) != len(rows)
+            or len({row['name'] for row in rows}) != len(rows)):
+        raise RuntimeError('资源读回清单为空或重复')
+    return rows
+
+
+def audit_objects(client, bucket, plan):
+    """GET-only preflight; missing objects are distinct from corrupt objects."""
+    verified, missing = [], []
+    for row in plan_rows(plan):
+        (verified if read_verified(client, bucket, row) else missing).append(row['name'])
+    return {'verified': verified, 'missing': missing}
+
+
+def install_plan(client, bucket, directory, plan):
+    # Restore the historical whole-set preflight: no PUT until all existing
+    # objects have been checked. Still recheck each key before conditional PUT.
+    audit_objects(client, bucket, plan)
+    for row in plan_rows(plan):
+        result = install_object(client, bucket, directory, row)
+        print('PASS:', row['name'], row['bytes'], result, flush=True)
+    return verify_remote_plan(client, bucket, plan)
+
+
 def verify_remote_plan(client, bucket, plan):
     # Only a locally verified fixed plan reaches this function from the CLI.
     # GET-only: a missing or corrupt object is a failure, never a write request.
-    rows = plan['objects']
-    if not rows or len({row['key'] for row in rows}) != len(rows):
-        raise RuntimeError('资源读回清单为空或重复')
+    rows = plan_rows(plan)
     for row in rows:
         if not read_verified(client, bucket, row):
             raise RuntimeError('固定版本资源缺失：' + row['name'])
@@ -122,12 +146,8 @@ def main():
                                         retries={'total_max_attempts': 1}, s3={'addressing_style': 'path'},
                                         request_checksum_calculation='when_required', response_checksum_validation='when_required'))
     try:
-        if args.apply:
-            for row in plan['objects']:
-                result = install_object(client, bucket, directory, row)
-                print('PASS:', row['name'], row['bytes'], result, flush=True)
-        # Re-read the full set after all writes, not just each object's first check.
-        count = verify_remote_plan(client, bucket, plan)
+        count = (install_plan(client, bucket, directory, plan) if args.apply
+                 else verify_remote_plan(client, bucket, plan))
     finally:
         client.close()
     print('全部固定对象读回通过：', count, '；未修改绑定、默认引擎或站点。')
