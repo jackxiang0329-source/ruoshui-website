@@ -32,7 +32,10 @@ function axioms(log){
 const allowed=new Set(["propext","Classical.choice","Quot.sound"]);
 function evaluate(exit,log,timed){
  if(timed)return {status:"timeout",axioms:[]};
- if(exit!==0)return {status:"failed",axioms:[]};
+ // Docker startup, missing image, signal, OOM and setup errors are infrastructure
+ // failures, not evidence against the candidate. Only a real Lean source
+ // diagnostic with its normal failure exit may enter the mathematical retry queue.
+ if(exit!==0)return {status:exit===1&&/(?:^|[\r\n])(?:\/input\/)?Target\.lean:\d+:\d+: error:/.test(log)?"failed":"runner_error",axioms:[]};
  if(/(?:warning:.*(?:sorry|admit)|error:)/i.test(log))return {status:"policy_rejected",axioms:[]};
  const a=axioms(log);if(a===null||a.some(x=>!allowed.has(x)))return {status:"policy_rejected",axioms:a||[]};
  return {status:"compiled",axioms:a}
@@ -49,6 +52,11 @@ if(v["self-test"]){
  assert.equal(evaluate(0,"'om_target' does not depend on any axioms\n'om_target' does not depend on any axioms",false).status,"policy_rejected");
  assert.ok(assemble(h,"intro h\r\nexact h").includes("  intro h\n  exact h"));
  assert.equal(evaluate(0,"",true).status,"timeout");
+ for(const code of [64,125,126,127,137,143,null,-1])assert.equal(evaluate(code,"/input/Target.lean:3:2: error: fixture",false).status,"runner_error");
+ assert.equal(evaluate(1,"lake: missing dependencies",false).status,"runner_error");
+ assert.equal(evaluate(1,"/input/Target.lean:3:2: error: type mismatch",false).status,"failed");
+ assert.equal(evaluate(1,"Target.lean:3:2: error: type mismatch",false).status,"failed");
+ assert.equal(evaluate(1,"docker: Error response from daemon",false).status,"runner_error");
  console.log("受限 tactic、公理解析及 fail-closed 自测通过（未执行 Lean）");process.exit(0)
 }
 if(v.help||!v.job||!v.harness||!v.image||!v.operator){console.log("用法：node cloudflare-rh/scripts/verify-open-math.mjs --job job.json --harness reviewed.lean --image registry/name@sha256:... --operator 审核人 --out report.json");process.exit(v.help?0:1)}
@@ -72,7 +80,7 @@ try{
    const finish=x=>{if(finished)return;finished=true;clearTimeout(timer);resolveRun({log,timed,overflow,...x})};
    p.on("error",e=>finish({error:e.message,exit:-1}));p.on("close",code=>finish({exit:code}))
   });
-  const verdict=result.error?{status:"runner_error",axioms:[]}:result.timed?{status:"timeout",axioms:[]}:result.overflow?{status:"policy_rejected",axioms:[]}:evaluate(result.exit,result.log,result.timed);
+  const verdict=result.error?{status:"runner_error",axioms:[]}:result.timed?{status:"timeout",axioms:[]}:result.overflow||result.log.length>40000?{status:"runner_error",axioms:[]}:evaluate(result.exit,result.log,result.timed);
   Object.assign(report,verdict,{report:(result.error||result.log||"无运行日志").slice(0,40000)})
  }
 }catch(e){report.status="runner_error";report.report=String(e.message||e).slice(0,40000)}finally{if(dir)await rm(dir,{recursive:true,force:true})}
