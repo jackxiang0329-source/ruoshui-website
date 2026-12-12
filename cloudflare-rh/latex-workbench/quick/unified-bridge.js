@@ -1,6 +1,6 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from 'texlyre-busytex';
 import {runnerOptions} from './busytex-contract.mjs';
-import {validateBridgeReport,sessionRuntime,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS} from './unified-runtime-pins.mjs';
+import {validateSessionBridgeReport,sessionRuntime} from './unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
 const origin=location.origin, runtime=sessionRuntime(location);
 const send=(type,data={},transfer=[])=>parent.postMessage({protocol:UNIFIED_PROTOCOL,type,...data},origin,transfer);
@@ -33,9 +33,7 @@ async function ready(){
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16*1024*1024)throw Error('中文资源清单过大');chunks.push(value)}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
  const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
  const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
- if(runtime===CAPACITY_PREVIEW_RELEASE){
-  if(validateBridgeReport(report,CAPACITY_PREVIEW_ASSETS,runtime)!=='fixed-runtime')throw Error('预览内核必须使用固定版本清单');
- }else validateBridgeReport(report);
+ if(validateSessionBridgeReport(report,location)!==runtime)throw Error('统一引擎版本不匹配');
  window.addEventListener('message',run);send('ready',{runtime});
 }
 ready().catch(error=>send('error',{message:String(error?.message||error).slice(0,2000)}));
