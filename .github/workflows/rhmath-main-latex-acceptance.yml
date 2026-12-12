@@ -86,6 +86,8 @@ on:
       - 'ruoshui/integration-cloud-release-gates-20261212'
       - 'ruoshui/integration-model-capability-20261212'
       - 'ruoshui/integration-project-planning-20261212'
+      # Match current and future stacked integration targets, not only historical names.
+      - 'ruoshui/integration-*'
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/ai-exam*.js'
