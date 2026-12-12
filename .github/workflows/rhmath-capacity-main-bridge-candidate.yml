@@ -47,7 +47,9 @@ jobs:
         with:
           node-version: '22'
       - name: Fixed preview route and actual loopback HTTP readback before expensive build
+        timeout-minutes: 3
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node ../../scripts/test-rh-unified-asset-route.mjs
           node ../../scripts/test-rh-unified-readback.mjs
       - uses: pnpm/action-setup@v4
