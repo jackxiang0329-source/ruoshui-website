@@ -15,6 +15,7 @@ on:
       - 'scripts/ruoshui-cloud-preflight.mjs'
       - 'scripts/preflight-ruoshui-short-links-deploy.mjs'
       - 'scripts/preflight-rh-capacity-preview-deploy.mjs'
+      - 'scripts/preflight-rh-public-schema.mjs'
       - 'scripts/ruoshui-release-readback.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/test-rh-office-*'
@@ -101,6 +102,8 @@ jobs:
         run: node scripts/verify-rh-latex-dist.mjs dist-rh
       - name: Verify build revision before production authorization
         run: node scripts/rh-deploy-identity.mjs --fresh-release
+      - name: Verify live research schema cannot regress before production authorization
+        run: node scripts/preflight-rh-public-schema.mjs --verify-production
       - name: Verify account authorization and production project
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
