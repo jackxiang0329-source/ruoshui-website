@@ -157,7 +157,18 @@ try{
  assert.equal((await req("admin/target-approve",approve)).status,401);
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
- const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
+ // Reuse the existing approved-only replenishment endpoint: no schedule, no auto-approval.
+ assert.equal((await req("admin/replenish",{limit:1})).status,401);
+ assert.equal((await req("admin/replenish",{limit:1},a.token)).status,401);
+ assert.equal((await req("admin/replenish",{limit:41},admin)).status,400);
+ const blockedReplenish=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/replenish",{method:"POST",headers:{Authorization:"Bearer "+admin,"Content-Type":"application/json",Origin:"https://other.example"},body:'{"limit":1}'}),env,{});assert.equal(blockedReplenish.status,403);
+ const refill=await ok("admin/replenish",{limit:1},admin);assert.equal(refill.added,1);assert.equal(refill.eligible,1);
+ const repeatRefill=await ok("admin/replenish",{limit:40},admin);assert.equal(repeatRefill.added,0);assert.equal(repeatRefill.eligible,0);
+ const task=sqlite.prepare("SELECT id,kind,source_commit,statement_hash FROM om_tasks WHERE problem_id=?").get(target.id);
+ assert.equal(task.kind,"formalization");assert.equal(task.source_commit,target.commit);assert.equal(task.statement_hash,target.hash);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_tasks WHERE problem_id LIKE 'source-local-%'").get().n,1);
+ assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
+ console.log("PASS actual approved-only replenishment, bound, unauthorized/cross-site rejection and idempotent repeat");
  // Real approved queue, five separate active agent tokens, actual Worker/SQLite;
  // only model output is a fixture, never an assertion of a verified theorem.
  const teamTokens={};for(const role of ["lead","lemma","literature","counterexample","review"])teamTokens[role]=(await ok("admin/agent",{name:"Research "+role},admin,201)).token;
