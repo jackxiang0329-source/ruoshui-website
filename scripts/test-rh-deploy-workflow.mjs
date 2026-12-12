@@ -103,7 +103,7 @@ function deploymentMutations(source){
 
 async function testReleaseReadback(){
  const file='personal-workspace.html',expected=Buffer.from('fixed fixture'),calls=[];
- const response=(body=expected,init={})=>new Response(body,init);
+ const response=(body=expected,init={})=>new Response(body,{...init,headers:{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff',...init.headers}});
  const redirect=location=>new Response(null,{status:308,headers:{location}});
  const run=(...responses)=>async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'manual');assert.equal(opts.method,'GET');assert.ok(!opts.headers.Authorization);return responses.shift()};
  assert.deepEqual(await verifyAsset(file,expected,run(response())),{file,bytes:expected.length});
@@ -126,8 +126,24 @@ async function testReleaseReadback(){
  assert.equal(calls.length,2);
  calls.length=0;await assert.rejects(()=>verifyAssetWithRetry(file,expected,run(response(Buffer.from('old')),response(Buffer.from('old')),response(Buffer.from('old'))),async()=>{}),/readback failed/);
  assert.equal(calls.length,3);
+ // Exact bytes alone cannot guarantee that a browser can load the asset.
+ const mime=(type,policy='nosniff')=>new Response(expected,{headers:{...(type===null?{}:{'content-type':type}),...(policy===null?{}:{'x-content-type-options':policy})}});
+ for(const [asset,type] of [[file,'text/html; charset=utf-8'],['personal-workspace.css','text/css'],['personal-workspace.mjs','application/javascript'],['toolbox/short-links.js','text/javascript'],['static/latex/math-worker.js','Text/JavaScript; charset=UTF-8']]){
+  assert.deepEqual(await verifyAsset(asset,expected,run(mime(type))),{file:asset,bytes:expected.length});
+ }
+ for(const [asset,type] of [[file,'application/octet-stream'],[file,null],['personal-workspace.css','text/plain'],['personal-workspace.mjs','text/html'],['toolbox/short-links.js','application/json'],['static/latex/math-worker.js','text/javascript, text/html']]){
+  await assert.rejects(()=>verifyAsset(asset,expected,run(mime(type))),/content type/);
+ }
+ for(const policy of [null,'invalid','nosniff, other'])await assert.rejects(()=>verifyAsset(file,expected,run(mime('text/html',policy))),/nosniff/);
+ const wrongRedirect=redirect('/personal-workspace');
+ Object.defineProperty(wrongRedirect,'url',{value:'https://other.example/personal-workspace.html'});
+ calls.length=0;await assert.rejects(()=>verifyAsset(file,expected,run(wrongRedirect)),/identity/);assert.equal(calls.length,1);
+ const followed=response();Object.defineProperty(followed,'redirected',{value:true});
+ await assert.rejects(()=>verifyAsset(file,expected,run(followed)),/identity/);
+ const followedCanonical=response();Object.defineProperty(followedCanonical,'redirected',{value:true});
+ await assert.rejects(()=>verifyAsset(file,expected,run(redirect('/personal-workspace'),followedCanonical)),/response/);
  assert.equal(RELEASE_ASSETS.length,24);assert.equal(new Set(RELEASE_ASSETS).size,24);
- console.log('正式资源读回契约：24 项固定资源、同域规范化、越域拒绝、字节错误、截断及重试模拟通过');
+ console.log('正式资源读回契约：24 项固定资源、同域规范化、越域拒绝、字节错误、截断、MIME、nosniff、响应身份及重试模拟通过');
 }
 await testReleaseReadback();
 
