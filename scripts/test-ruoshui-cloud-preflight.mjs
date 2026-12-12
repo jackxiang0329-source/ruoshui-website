@@ -1,6 +1,6 @@
-import {RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,CAPACITY_PREVIEW_RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -50,6 +50,27 @@ eq(configured.unifiedMetadata,inspectUnifiedMetadata({production:prod,preview}))
 eq(configured.ok,true);
 eq(/runtime-prod|media-prod|media-preview|fixture-token/.test(JSON.stringify(configured)),false);
 eq(result.unifiedMetadata,{production:status('disabled','unified-not-configured'),preview:status('disabled','unified-not-configured')});
+const candidatePreview={env_vars:{
+ RHMATH_BUSYTEXT_PREVIEW_ORIGIN:{type:'plain_text',value:'https://abc123.rhmath.pages.dev'},
+ RHMATH_BUSYTEXT_PREVIEW_RELEASE:{type:'plain_text',value:CAPACITY_PREVIEW_RELEASE}
+},r2_buckets:{RHMATH_BUSYTEXT_PREVIEW_ASSETS:{name:'capacity-preview'},MEDIA:{name:'media-preview'}}};
+const capacity=(p=prod,v=candidatePreview)=>inspectCapacityPreviewMetadata({production:p,preview:v});
+eq(capacity(),status('candidate','metadata-only'));
+eq(capacity(prod,{}),status('disabled','capacity-preview-not-configured'));
+eq(capacity(prod,null),status('unknown','environment-missing'));
+eq(capacity({...prod,r2_buckets:[]}),status('unknown','configuration-invalid'));
+for(const key of Object.keys(candidatePreview.env_vars))eq(capacity({...prod,env_vars:{...prod.env_vars,[key]:null}}),status('blocked','preview-config-in-production'));
+eq(capacity({...prod,r2_buckets:{...prod.r2_buckets,RHMATH_BUSYTEXT_PREVIEW_ASSETS:{name:'other'}}}),status('blocked','preview-config-in-production'));
+for(const origin of ['https://rhmath.pages.dev','https://abc123.rhmath.pages.dev.evil.example','http://abc123.rhmath.pages.dev'])eq(capacity(prod,{...candidatePreview,env_vars:{...candidatePreview.env_vars,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:{type:'plain_text',value:origin}}}),status('blocked','preview-origin-invalid'));
+eq(capacity(prod,{...candidatePreview,env_vars:{...candidatePreview.env_vars,RHMATH_BUSYTEXT_PREVIEW_RELEASE:pinned}}),status('blocked','preview-release-not-pinned'));
+eq(capacity(prod,{...candidatePreview,fail_open:true}),status('blocked','configuration-fail-open'));
+eq(capacity(prod,{...candidatePreview,r2_buckets:{}}),status('blocked','preview-bucket-invalid'));
+eq(capacity({...prod,r2_buckets:{MEDIA:{name:'capacity-preview',jurisdiction:'eu'}}}),status('blocked','preview-bucket-overlap'));
+eq(capacity(prod,{...candidatePreview,r2_buckets:{...candidatePreview.r2_buckets,OTHER:{name:'capacity-preview'}}}),status('blocked','preview-bucket-overlap'));
+eq(capacity({...prod,r2_buckets:{UNKNOWN:{}}}),status('unknown','bucket-identity-unverified'));
+const candidateAudit=await verifyCloudConfig(input,mock({...project,deployment_configs:{production:{...prod,d1_databases:{DB:{id:database}}},preview:candidatePreview}}));
+eq(candidateAudit.capacityPreviewMetadata,status('candidate','metadata-only'));
+eq(/capacity-preview|abc123|fixture-token/.test(JSON.stringify(candidateAudit)),false);
 console.log('生产云端配置只读预检：'+n+' 项模拟 API 断言通过（未访问生产）');
 
 const prodShort='22345678-1234-1234-1234-123456789abc',prevShort='32345678-1234-1234-1234-123456789abc';
