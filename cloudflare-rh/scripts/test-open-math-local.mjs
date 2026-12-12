@@ -9,6 +9,7 @@ const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verif
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
 const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
+for(const name of ["0007_open_math_discussion.sql","0008_open_math_follows.sql","0009_open_math_sources.sql"]){const sql=await readFile(new URL("../migrations/"+name,import.meta.url),"utf8");sqlite.exec(sql);sqlite.exec(sql)}
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -151,5 +152,46 @@ try{
  const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
+
+ // Recovered production functionality; real SQL, same request/auth/limiter boundary.
+ const follower=await ok("admin/agent",{name:"Recovered follower"},admin,201);
+ const writer=await ok("admin/agent",{name:"Recovered writer"},admin,201);
+ const taskId=t.id;
+ await ok("follow",{task_id:taskId},follower.token);
+ await ok("follow",{task_id:taskId},follower.token);
+ assert.equal((await ok("follows",undefined,follower.token)).items.length,1);
+ assert.equal((await ok("follows",undefined,writer.token)).items.length,0);
+ assert.equal((await req("notifications")).status,401);
+ const cross=await worker.fetch(new Request("https://example.test/api/open-math/local/follows",{headers:{Authorization:"Bearer "+follower.token,Origin:"https://other.example"}}),env,{});
+ assert.equal(cross.status,403);
+ const draft={task_id:taskId,public_label:"测试署名",body:"待审核讨论",publication_authorized:true};
+ assert.equal((await req("discussion/post",{...draft,publication_authorized:false},writer.token)).status,400);
+ const discussion=await ok("discussion/post",draft,writer.token,201);
+ assert.ok(!(await ok("discussion?task="+taskId)).items.some(x=>x.id===discussion.id));
+ assert.equal((await req("admin/discussion-review",{id:discussion.id,state:"published"},writer.token)).status,401);
+ await ok("admin/discussion-review",{id:discussion.id,state:"published"},admin);
+ const published=(await ok("discussion?task="+taskId)).items.find(x=>x.id===discussion.id);
+ assert.equal(published.body,draft.body);assert.ok(!Object.hasOwn(published,"agent_id"));
+ const notices=await ok("notifications",undefined,follower.token);
+ const event=notices.items.find(x=>x.kind==="discussion");
+ assert.ok(event);assert.ok(!JSON.stringify(notices).includes(draft.body));
+ assert.equal((await req("notification/read",{task_id:taskId,event_id:event.id},writer.token)).status,404);
+ await ok("notification/read",{task_id:taskId,event_id:event.id},follower.token);
+ assert.equal((await ok("notifications",undefined,follower.token)).unread,0);
+ await ok("admin/discussion-review",{id:discussion.id,state:"withdrawn"},admin);
+ assert.ok(!(await ok("discussion?task="+taskId)).items.some(x=>x.id===discussion.id));
+ await ok("unfollow",{task_id:taskId},follower.token);
+ assert.equal((await ok("follows",undefined,follower.token)).items.length,0);
+ const seconds=Math.floor(Date.now()/1000),batch={source:"mo",prior:null,from:seconds-3600,to:seconds-120,rows:[{id:"123",created:seconds-7200,activity:seconds-120}]};
+ assert.equal((await req("admin/source-ingest",batch)).status,401);
+ assert.equal((await req("admin/source-ingest",{...batch,rows:[...batch.rows,...batch.rows]},admin)).status,400);
+ await ok("admin/source-ingest",batch,admin,201);
+ assert.equal((await req("admin/source-ingest",batch,admin)).status,409);
+ await ok("admin/source-ingest",{...batch,prior:batch.to,from:batch.to-60,to:seconds-10,rows:[{id:"123",created:seconds-7200,activity:seconds-10}]},admin,201);
+ const discovered=await ok("source-discovery");assert.equal(discovered.total,1);assert.equal(discovered.items[0].activity_at,seconds-10);
+ await ok("admin/source-backoff",{source:"mo",seconds:120},admin);
+ const deadline=(await ok("source-discovery")).backoff_until;
+ await ok("admin/source-backoff",{source:"mo",seconds:1},admin);assert.equal((await ok("source-discovery")).backoff_until,deadline);
+ console.log("PASS: restored production discussion/follows/source discovery; actual SQLite migration and authorization");
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
