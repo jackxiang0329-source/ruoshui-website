@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mountGameProjects} from '../cloudflare-rh/src/gameanything-ai-projects.js';
 import {createProject,exportProject} from '../cloudflare-rh/public/gameanything-projects.mjs';
-import {encodeProjectSnapshot} from '../cloudflare-rh/public/gameanything-project-db.mjs';
+import {encodeProjectSnapshot,exportProjectBackup,importProjectBackup} from '../cloudflare-rh/public/gameanything-project-db.mjs';
 import {sampleVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
 let n=0;const ok=v=>{assert.ok(v);n++},eq=(a,b)=>{assert.deepEqual(a,b);n++};
 const nodes=new Map(),doc={getElementById(id){if(!nodes.has(id))nodes.set(id,{value:'',disabled:false,textContent:'',children:[],replaceChildren(){this.children=[];this.value=''},append(o){this.children.push(o);if(this.children.length===1)this.value=o.value}});return nodes.get(id)},createElement(){return {value:'',textContent:''}}};
@@ -39,4 +39,16 @@ const savingDuringAi=$('New').onclick();active=true;ui.update();
 releaseWrite();await savingDuringAi;deferWrite=null;active=false;ui.update();
 ok($('New').disabled&&$('Import').disabled);ok($('Status').textContent.includes('已提交'));
 await $('Refresh').onclick();ok(!$('New').disabled);
+// Whole-library backup is independent of selected project and game state.
+await $('Backup').onclick();eq(importProjectBackup(downloads.at(-1)[0]),data.projects);
+eq(downloads.at(-1)[1],'ruoshui-game-projects-backup.json');
+const incoming=createProject('backup-only','备份工程','voxel',sampleVoxel,30),prior=data;
+const importWhole=async projects=>{$('Merge').files=[{size:500,text:async()=>exportProjectBackup(projects)}];await $('Merge').onchange()};
+allow=false;await importWhole([incoming]);eq(data,prior);allow=true;
+await importWhole([incoming]);eq(data.projects,[...prior.projects,incoming]);
+const merged=data,notifications=serial;
+await importWhole([incoming]);eq(data,merged);eq(serial,notifications);
+await importWhole([{...incoming,name:'冲突名称'}]);eq(data,merged);eq(serial,notifications);ok($('Status').textContent.includes('同编号'));
+channel.onmessage();ok($('Backup').disabled&&$('Merge').disabled);
+await $('Refresh').onclick();ok(!$('Backup').disabled&&!$('Merge').disabled);
 console.log('GameAnything 工程异步控制器：'+n+'项断言通过');
