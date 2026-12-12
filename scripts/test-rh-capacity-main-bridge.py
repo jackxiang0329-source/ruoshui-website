@@ -56,11 +56,12 @@ def verify_http(network, pins):
     print("PASS: full served byte identities", len(pins), flush=True)
     return {"resources":len(pins),"bytes":sum(pin["bytes"] for pin in pins.values())}
 
-def trial(browser, engine, viewport, label, cancel_first=False, *, network=None, origin=ORIGIN, preview=False):
+def trial(browser, engine, viewport, label, cancel_first=False, *, network=None, origin=ORIGIN, preview=False, production_candidate=False):
     started=time.monotonic()
     network = network or LocalPublicationNetwork(ORIGIN)
-    prefix = origin + "/texlyre/core/busytex/"
-    query = "?rhmath-runtime=capacity1g" if preview else ""
+    assert not production_candidate or (preview and origin=="https://rhmath.pages.dev")
+    prefix = origin + "/texlyre/core/busytex/" + ("capacity1g-v1/" if production_candidate else "")
+    query = "?rhmath-runtime=capacity1g-v1" if production_candidate else "?rhmath-runtime=capacity1g" if preview else ""
     bridge_selector = 'iframe[src="/texlyre/rhmath-bridge/bridge.html'+query+'"]'
     context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True, ignore_https_errors=preview)
     network.bind(context)
@@ -170,6 +171,8 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         for name in PAIR+OVERLAY+('busytex_biber.js',):
             assert prefix+name in finished, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
+        if production_candidate:
+            assert not any(url.startswith(origin+"/texlyre/core/busytex/") and not url.startswith(prefix) for url in attempted), "Unversioned resource request in production candidate"
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
         return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first,"engine":engine,"viewport":viewport,"elapsedMs":round((time.monotonic()-started)*1000),"embeddedFonts":sorted(embedded)}
