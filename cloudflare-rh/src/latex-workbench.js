@@ -39,7 +39,7 @@ import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from './latex-engine-gate.js';
-import {compileInSession} from './latex-session-client.js';
+import {compileInSession,explicitCapacityPreview} from './latex-session-client.js';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
 import { checkReplyFormulas, latexProblem } from '../../src/services/markdown/latexPreflight.ts';
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
@@ -2152,9 +2152,18 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
+// An exact preview URL is an explicit user selection, independent of the build default.
+const capacityPreview=explicitCapacityPreview();
+if(capacityPreview)$('unifiedBusytex').checked=true;
+function renderRuntimeSelection(){
+ $('runtimeSelectionInfo').textContent=$('unifiedBusytex').checked
+  ?(capacityPreview?'当前选择：1 GiB 独立预览候选内核。仍需通过同源固定资源握手，失败不回退。':'当前选择：统一 BusyTeX 固定内核。')
+  :'当前选择：旧 Siglum 兼容路径；XeLaTeX 字体故障仍可能存在。';
+}
+renderRuntimeSelection();
 function selectedRuntime(){return $('unifiedBusytex').checked?'busytex':'siglum'}
 function invalidateRuntimeResult(){lastCompile=null;idleCompile.cancel();editGeneration++;resetChapterPreview();clearResult();clearExamPdf();$('examCompileInfo').textContent='编译内核已切换，请重新编译试卷。'}
-$('unifiedBusytex').onchange=()=>{invalidateRuntimeResult();showHandoff(true);status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；自动识别 LuaLaTeX 源码，只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
+$('unifiedBusytex').onchange=()=>{invalidateRuntimeResult();showHandoff(true);renderRuntimeSelection();status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；自动识别 LuaLaTeX 源码，只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
 $('isolatedCompile').onchange=()=>{invalidateRuntimeResult();status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
