@@ -45,3 +45,7 @@ node scripts/verify-rh-unified-remote.mjs https://rhmath.pages.dev
 ## 隔离 TLS 预览浏览器验收
 
 原有九轮回环 HTTP 编译保留，不替代预览版本握手。新增本地自签 TLS 测试：Chromium 将固定虚拟预览域名解析到 127.0.0.1 临时端口，禁止其他 HTTP(S) 及 WebSocket 目标；只从已核验本地 nginx 流式读取真实资源。正向执行 XeLaTeX 桌面、LuaLaTeX 移动端中文六字体 PDF；负向在相同预览入口返回旧固定清单，要求编译失败且不请求内核资源。浏览器仅在此隔离测试忽略自签证书。该测试不是实际 Cloudflare 域名、R2 或公网 TLS 验收；不更改任何远程配置。
+
+## 完整候选资源移交（待新版 CI 验证）
+
+成功完成九轮回环实编、完整安装计划和隔离 HTTPS 双引擎/错误版本拒绝后，工作流额外输出 `capacity-preview-handoff-not-release`（7日保留）。包含 runtime/（15项真实资源）、pair/（固定内核及保留收据）、evidence/（原始九轮、验收收据、安装计划、TLS报告）、bridge/（真实构建桥接及对应源码）、handoff.json（实际 checkout、run、全部文件长度与SHA-256）。重新移交前从实际字节重算安装计划并与原计划逐字节比较；仅全部通过才上传该成品。原诊断产物仍保留。该产物不具备远程写入授权；受信发布环境必须独立核实 GitHub run 成功及 artifact 身份、重算摘要并经明确审批，禁止直接将 handoff.json 当作签名或启用生产。完整网站仍须在目标提交下构建，并显式传入桥接目录；此产物不是 Pages 全站部署包。
