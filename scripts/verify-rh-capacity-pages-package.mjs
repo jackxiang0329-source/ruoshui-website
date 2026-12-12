@@ -5,6 +5,8 @@ import {lstat,readdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {verifyStagedBridge} from './stage-rh-unified-bridge.mjs';
+import {isCapacityPreviewOrigin} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {verifyPreviewStaticAsset,isPreviewStaticAsset} from './ruoshui-release-readback.mjs';
 const MAX=25*1024*1024;
 const sha=/^[a-f0-9]{64}$/;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -82,10 +84,43 @@ export async function verifyPagesPackage(root,handoff,checkout,run,manifestSha,t
  return {schema:1,scope:'complete-pages-preview-package-not-release',checkout,workflowRun:run,handoffManifestSha256:manifestSha,tlsReport:{name:'complete-pages-tls.json',...tlsIdentity},
   releaseReady:false,remoteWriteAllowed:false,files,totalBytes:Object.values(files).reduce((n,x)=>n+x.bytes,0)};
 }
+// Read only a separately approved, already extracted complete Pages candidate.
+// Verify the entire local inventory and browser receipt before issuing any public GET.
+export async function verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,origin,checkout,run},fetcher=fetch){
+ if(!isCapacityPreviewOrigin(origin)||!/^[a-f0-9]{40}$/.test(checkout)||!/^[1-9][0-9]{0,19}$/.test(run)||!sha.test(approvedSha))throw Error('Expected fixed preview origin and approved inventory identity');
+ const inventoryIdentity=await regular(inventoryPath,8*1024*1024),raw=await readFile(inventoryPath);
+ if(inventoryIdentity.sha256!==approvedSha||raw.length!==inventoryIdentity.bytes||digest(raw)!==approvedSha)throw Error('Approved Pages inventory mismatch');
+ const report=JSON.parse(raw);
+ if(!fields(report,['schema','scope','checkout','workflowRun','handoffManifestSha256','tlsReport','releaseReady','remoteWriteAllowed','files','totalBytes'])
+ ||report.schema!==1||report.scope!=='complete-pages-preview-package-not-release'||report.checkout!==checkout||report.workflowRun!==run||!sha.test(report.handoffManifestSha256)
+ ||report.releaseReady!==false||report.remoteWriteAllowed!==false)throw Error('Approved Pages scope mismatch');
+ const files=await inventoryPages(root);
+ if(JSON.stringify(files)!==JSON.stringify(report.files)||Object.values(files).reduce((n,x)=>n+x.bytes,0)!==report.totalBytes)throw Error('Local Pages inventory mismatch');
+ const tlsIdentity=await regular(tlsPath,131072),tlsRaw=await readFile(tlsPath);
+ if(!fields(report.tlsReport,['name','bytes','sha256'])||report.tlsReport.name!=='complete-pages-tls.json'||report.tlsReport.bytes!==tlsIdentity.bytes||report.tlsReport.sha256!==tlsIdentity.sha256||tlsRaw.length!==tlsIdentity.bytes||digest(tlsRaw)!==tlsIdentity.sha256)throw Error('Approved TLS report mismatch');
+ verifyCompletePagesTls(JSON.parse(tlsRaw),checkout,files['latex.html']?.sha256);
+ verifyPagesContract({release:JSON.parse(await readFile(join(root,'open-math-release.json'),'utf8')),routes:JSON.parse(await readFile(join(root,'_routes.json'),'utf8')),html:await readFile(join(root,'latex.html'),'utf8')},checkout);
+ const bridge=await verifyStagedBridge(join(root,'texlyre/rhmath-bridge'));
+ const names=['latex.html','open-math-release.json','static/latex/workbench.js','texlyre/rhmath-bridge/bridge.html','texlyre/rhmath-bridge/installation.json',...Object.keys(bridge.files).filter(name=>name.startsWith('assets/')).map(name=>'texlyre/rhmath-bridge/'+name)];
+ if(names.length<6||!names.every(name=>isPreviewStaticAsset(name)&&files[name]?.bytes>0&&files[name].bytes<=8*1024*1024))throw Error('Invalid public preview asset inventory');
+ const checked=[];
+ for(const name of names){
+  const bytes=await readFile(join(root,name));
+  if(bytes.length!==files[name].bytes||digest(bytes)!==files[name].sha256)throw Error('Local asset changed: '+name);
+  checked.push(await verifyPreviewStaticAsset(origin,name,bytes,fetcher));
+ }
+ return {scope:'verified-preview-public-static-bytes-only',checkout,workflowRun:run,inventorySha256:approvedSha,assets:checked,releaseReady:false,remoteWriteAllowed:false};
+}
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ if(process.argv[2]==='--verify-preview'){
+  if(process.argv.length!==10)throw Error('Usage: verifier --verify-preview <extracted site> <inventory> <TLS report> <approved inventory SHA256> <preview origin> <checkout> <run>');
+  const [root,inventoryPath,tlsPath,approvedSha,origin,checkout,run]=process.argv.slice(3);
+  console.log(JSON.stringify(await verifyPreviewSite({root,inventoryPath,tlsPath,approvedSha,origin,checkout,run}),null,2));
+ }else{
  if(process.argv.length!==9)throw Error('Usage: verifier <site> <handoff> <checkout> <run> <manifestSha> <complete TLS report> <new inventory>');
  const [root,handoff,checkout,run,manifestSha,tlsPath,out]=process.argv.slice(2);
  const report=await verifyPagesPackage(root,handoff,checkout,run,manifestSha,tlsPath);
  await writeFile(out,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
  console.log('PASS: complete Pages candidate',Object.keys(report.files).length,report.totalBytes,'bytes; no remote writes');
+ }
 }
