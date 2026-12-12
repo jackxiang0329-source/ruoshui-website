@@ -229,6 +229,78 @@ def verify_tls_framing(port,cert):
         connection.close()
 
 
+def worker_network_differential(browser):
+    """Read the same immutable bytes in a dedicated Worker with two routing modes.
+
+    The selective route still blocks every non-allowlisted URL and WebSocket.
+    Neither mode changes the actual compiler acceptance or its original assertions.
+    """
+    name="texlive-rhmath-zh.data"
+    url=ORIGIN+MANIFEST.removesuffix("rhmath-chinese-overlay.json")+name
+    pin=bridge.fixed_assets()[name]
+    outcomes=[]
+    for mode in ("intercept-all","intercept-denied-only"):
+        network=PreviewNetwork()
+        context=browser.new_context(ignore_https_errors=True,service_workers="block")
+        finished=[]
+        failed=[]
+        try:
+            if mode=="intercept-all":
+                network.bind(context)
+            else:
+                def observe(request):
+                    if request.url.startswith(("http:","https:")) and not network.allowed(request.url):
+                        network.blocked+=1
+                def websocket(item):
+                    network.blocked+=1
+                    item.close(code=1008,reason="Local publication WebSocket forbidden")
+                context.on("request",observe)
+                context.route(lambda target:not network.allowed(target),lambda item:item.abort())
+                context.route_web_socket("**/*",websocket)
+            context.on("requestfinished",lambda req:finished.append(req.url) if req.url==url else None)
+            context.on("requestfailed",lambda req:failed.append(req.failure) if req.url==url else None)
+            page=context.new_page()
+            # A fixed same-origin JSON document avoids running any site scripts.
+            page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
+            assert page.evaluate("location.origin")==ORIGIN
+            observed=page.evaluate("""({url,bytes,sha256})=>new Promise((resolve,reject)=>{
+                const script=`
+                self.onmessage=async({data})=>{
+                  try{
+                    const xhr=new XMLHttpRequest();
+                    xhr.open('GET',data.url);
+                    xhr.responseType='arraybuffer';
+                    xhr.timeout=60000;
+                    const buffer=await new Promise((ok,bad)=>{
+                      xhr.onload=()=>xhr.status===200&&xhr.responseURL===data.url
+                        &&xhr.getResponseHeader('Content-Length')===String(data.bytes)
+                        &&!xhr.getResponseHeader('Content-Range')
+                        ?ok(xhr.response):bad(Error('Worker response identity mismatch'));
+                      xhr.onerror=xhr.onabort=xhr.ontimeout=()=>bad(Error('Worker XHR failed'));
+                      xhr.send();
+                    });
+                    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+                      x=>x.toString(16).padStart(2,'0')).join('');
+                    self.postMessage({bytes:buffer.byteLength,sha256:digest});
+                  }catch(e){self.postMessage({error:String(e).slice(0,200)})}
+                };`;
+                const objectURL=URL.createObjectURL(new Blob([script],{type:'text/javascript'}));
+                const worker=new Worker(objectURL);
+                const finish=(error,result)=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(objectURL);error?reject(error):resolve(result)};
+                const timer=setTimeout(()=>finish(Error('Worker diagnostic timeout')),75000);
+                worker.onmessage=({data})=>finish(data.error?Error(data.error):null,data);
+                worker.onerror=()=>finish(Error('Worker diagnostic error'));
+                worker.postMessage({url,bytes,sha256});
+            })""",{"url":url,**pin})
+            assert observed==pin, "Dedicated Worker received wrong fixed bytes"
+            network.verify()
+            outcomes.append({"mode":mode,"observed":observed,"completedEvents":len(finished),"failedEvents":failed})
+        finally:
+            context.close()
+            network.verify()
+    print("WORKER_NETWORK_DIFFERENTIAL "+json.dumps({"scope":"diagnostic-only-not-compiler-acceptance","outcomes":outcomes}),flush=True)
+
+
 def verify_explicit_selection(browser):
     network=PreviewNetwork()
     context=browser.new_context(ignore_https_errors=True,service_workers="block")
@@ -345,6 +417,10 @@ def main():
             # The request allowlist additionally rejects every other HTTP(S)/WebSocket destination.
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
             with sync_playwright() as p:
+                if site is not None:
+                    browser=p.chromium.launch(args=launch_args)
+                    try:worker_network_differential(browser)
+                    finally:browser.close()
                 browser=p.chromium.launch(args=launch_args)
                 try:verify_explicit_selection(browser)
                 finally:browser.close()
