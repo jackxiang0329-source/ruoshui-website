@@ -1,6 +1,6 @@
 import {RELEASE,CAPACITY_PREVIEW_RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyCapacityPreviewDeploymentGate,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -71,6 +71,19 @@ eq(capacity({...prod,r2_buckets:{UNKNOWN:{}}}),status('unknown','bucket-identity
 const candidateAudit=await verifyCloudConfig(input,mock({...project,deployment_configs:{production:{...prod,d1_databases:{DB:{id:database}}},preview:candidatePreview}}));
 eq(candidateAudit.capacityPreviewMetadata,status('candidate','metadata-only'));
 eq(/capacity-preview|abc123|fixture-token/.test(JSON.stringify(candidateAudit)),false);
+const gateProject=(production=prod,preview=candidatePreview)=>({...project,deployment_configs:{production,preview}});
+eq(verifyCapacityPreviewDeploymentGate(gateProject()).status,'candidate');
+eq(verifyCapacityPreviewDeploymentGate(gateProject(prod,{})).status,'disabled');
+for(const p of [
+ {...gateProject(),name:'other'}, {...gateProject(),subdomain:'other.pages.dev'}, {...gateProject(),production_branch:'preview'},
+ gateProject(prod,null),gateProject({...prod,r2_buckets:[]}),
+ gateProject({...prod,r2_buckets:{...prod.r2_buckets,RHMATH_BUSYTEXT_PREVIEW_ASSETS:{name:'other'}}}),
+ gateProject({...prod,r2_buckets:{MEDIA:{name:'capacity-preview'}}}),
+ gateProject(prod,{...candidatePreview,fail_open:true}),
+ gateProject(prod,{...candidatePreview,env_vars:{}}),
+ gateProject({...prod,r2_buckets:{UNKNOWN:{}}})
+]){assert.throws(()=>verifyCapacityPreviewDeploymentGate(p));n++}
+eq(/capacity-preview|abc123|runtime-prod/.test(JSON.stringify(verifyCapacityPreviewDeploymentGate(gateProject()))),false);
 console.log('生产云端配置只读预检：'+n+' 项模拟 API 断言通过（未访问生产）');
 
 const prodShort='22345678-1234-1234-1234-123456789abc',prevShort='32345678-1234-1234-1234-123456789abc';
