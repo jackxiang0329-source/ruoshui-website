@@ -81,10 +81,35 @@ export const capacityPreviewObjectKey=name=>{
  if(!Object.hasOwn(CAPACITY_PREVIEW_ASSETS,name))throw Error('未知预览资源');
  return CAPACITY_PREVIEW_RELEASE+'/'+CAPACITY_PREVIEW_ASSETS[name].sha256+'/'+name;
 };
+// Proposed production resources have their own immutable namespace and URL prefix.
+// No existing session selector or public route is activated by these declarations.
+export const CAPACITY_PRODUCTION_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-v1';
+export const CAPACITY_PRODUCTION_PREFIX=PREFIX+'capacity1g-v1/';
+export const CAPACITY_PRODUCTION_ASSETS=CAPACITY_PREVIEW_ASSETS;
+export function capacityProductionObjectKey(name){
+ if(!Object.hasOwn(CAPACITY_PRODUCTION_ASSETS,name))throw Error('未知正式候选资源');
+ return CAPACITY_PRODUCTION_RELEASE+'/'+CAPACITY_PRODUCTION_ASSETS[name].sha256+'/'+name;
+}
+export function capacityProductionReport(){
+ return {...bridgeReport(),runtime:CAPACITY_PRODUCTION_RELEASE};
+}
+export const CAPACITY_PRODUCTION_QUERY='?rhmath-runtime=capacity1g-v1';
 export const CAPACITY_PREVIEW_QUERY='?rhmath-runtime=capacity1g';
 export const isCapacityPreviewOrigin=origin=>typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.rhmath\.pages\.dev$/.test(origin);
 export function sessionRuntime(location){
+ if(location?.origin==='https://rhmath.pages.dev'&&location.search===CAPACITY_PRODUCTION_QUERY)return CAPACITY_PRODUCTION_RELEASE;
  return isCapacityPreviewOrigin(location?.origin)&&location.search===CAPACITY_PREVIEW_QUERY?CAPACITY_PREVIEW_RELEASE:RELEASE;
+}
+export function runtimeResourcePrefix(runtime){
+ if(runtime===CAPACITY_PRODUCTION_RELEASE)return CAPACITY_PRODUCTION_PREFIX;
+ if(runtime===RELEASE||runtime===CAPACITY_PREVIEW_RELEASE)return PREFIX;
+ throw Error('未知编译内核版本');
+}
+export function runtimeSessionQuery(runtime){
+ if(runtime===CAPACITY_PRODUCTION_RELEASE)return CAPACITY_PRODUCTION_QUERY;
+ if(runtime===CAPACITY_PREVIEW_RELEASE)return CAPACITY_PREVIEW_QUERY;
+ if(runtime===RELEASE)return '';
+ throw Error('未知编译内核版本');
 }
 export function capacityPreviewReport(){
  return {...bridgeReport(),runtime:CAPACITY_PREVIEW_RELEASE};
@@ -111,7 +136,7 @@ export function validateSessionBridgeReport(report,location){
  const runtime=sessionRuntime(location);
  const mode=runtime===CAPACITY_PREVIEW_RELEASE
   ?validateBridgeReport(report,CAPACITY_PREVIEW_ASSETS,runtime)
-  :validateBridgeReport(report);
+  :runtime===CAPACITY_PRODUCTION_RELEASE?validateBridgeReport(report,CAPACITY_PRODUCTION_ASSETS,runtime):validateBridgeReport(report);
  if(mode==='fixed-runtime')return runtime;
  let loopback=false;
  try{

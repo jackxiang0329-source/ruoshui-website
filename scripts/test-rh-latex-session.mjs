@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {compileInSession,protocol} from '../cloudflare-rh/src/latex-session-client.js';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,UNIFIED_BRIDGE,unifiedSnapshot,unifiedOptions,unifiedResult} from '../cloudflare-rh/latex-workbench/quick/unified-compile.mjs';
-import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime,validateSessionBridgeReport,bridgeReport,capacityPreviewReport,ASSETS} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime,validateSessionBridgeReport,bridgeReport,capacityPreviewReport,ASSETS,CAPACITY_PRODUCTION_RELEASE,CAPACITY_PRODUCTION_QUERY,CAPACITY_PRODUCTION_PREFIX,capacityProductionReport,runtimeResourcePrefix,runtimeSessionQuery} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 function fixture(runtime='siglum',location={origin:'https://rhmath.example'}){
  const listeners=new Set(),sent=[],stages=[];let removed=0,frame;
  const host={location,addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
@@ -112,3 +112,40 @@ assert.throws(()=>validateSessionBridgeReport(localBuild,previewLocation),/固�
 assert.throws(()=>validateSessionBridgeReport(fixed,previewLocation),/版本不匹配/);
 assert.throws(()=>validateSessionBridgeReport(capacityPreviewReport(),{origin:previewLocation.origin,search:''}),/版本不匹配/);
 console.log('PASS: loopback-only candidate build reports; production/preview fixed version required (unit contract).');
+
+import {runnerOptions} from '../cloudflare-rh/latex-workbench/quick/busytex-contract.mjs';
+const productionLocation={origin:'https://rhmath.pages.dev',search:CAPACITY_PRODUCTION_QUERY};
+assert.equal(sessionRuntime(productionLocation),CAPACITY_PRODUCTION_RELEASE);
+assert.equal(runtimeSessionQuery(CAPACITY_PRODUCTION_RELEASE),CAPACITY_PRODUCTION_QUERY);
+assert.equal(runtimeResourcePrefix(CAPACITY_PRODUCTION_RELEASE),CAPACITY_PRODUCTION_PREFIX);
+for(const loc of [
+ {...productionLocation,origin:previewLocation.origin},
+ {...productionLocation,origin:'https://rhmath.pages.dev.evil.example'},
+ {...productionLocation,origin:'http://rhmath.pages.dev'},
+ {...productionLocation,search:''},
+ {...productionLocation,search:CAPACITY_PRODUCTION_QUERY+'&x=1'},
+ {...productionLocation,search:CAPACITY_PRODUCTION_QUERY+CAPACITY_PRODUCTION_QUERY}
+])assert.equal(sessionRuntime(loc),UNIFIED_RUNTIME);
+assert.equal(validateSessionBridgeReport(capacityProductionReport(),productionLocation),CAPACITY_PRODUCTION_RELEASE);
+for(const report of [fixed,capacityPreviewReport(),localBuild])assert.throws(()=>validateSessionBridgeReport(report,productionLocation));
+assert.throws(()=>validateSessionBridgeReport(capacityProductionReport(),previewLocation));
+const releaseSession=fixture('busytex',productionLocation),rp=releaseSession.run();
+assert.equal(releaseSession.frame.src,UNIFIED_BRIDGE+CAPACITY_PRODUCTION_QUERY);
+releaseSession.emit('ready',{runtime:CAPACITY_PRODUCTION_RELEASE});
+assert.equal(releaseSession.sent.length,1);
+releaseSession.emit('result',{result:{runtime:CAPACITY_PRODUCTION_RELEASE,success:true,pdf:bytes}});
+assert.equal((await rp).runtime,CAPACITY_PRODUCTION_RELEASE);
+for(const other of [UNIFIED_RUNTIME,CAPACITY_PREVIEW_RELEASE]){
+ const oldSession=fixture('busytex',productionLocation),p=oldSession.run();
+ oldSession.emit('ready',{runtime:other});await assert.rejects(p,/版本不匹配/);assert.equal(oldSession.sent.length,0);
+ const wrongPdf=fixture('busytex',productionLocation),q=wrongPdf.run();wrongPdf.emit('ready',{runtime:CAPACITY_PRODUCTION_RELEASE});
+ wrongPdf.emit('result',{result:{runtime:other,success:true,pdf:bytes}});await assert.rejects(q,/无效结果/);
+}
+const load=runnerOptions('extra',()=>{},true,CAPACITY_PRODUCTION_RELEASE);
+assert.equal(load.busytexBasePath,CAPACITY_PRODUCTION_PREFIX.slice(0,-1));
+assert.deepEqual(load.preloadDataPackages,['texlive-extra.js','texlive-rhmath-zh.js'].map(n=>CAPACITY_PRODUCTION_PREFIX+n));
+assert.equal(runnerOptions('extra',()=>{},true).busytexBasePath,'/texlyre/core/busytex');
+assert.equal(runnerOptions('extra',()=>{},true,CAPACITY_PREVIEW_RELEASE).busytexBasePath,'/texlyre/core/busytex');
+assert.throws(()=>runnerOptions('extra',()=>{},true,'https://elsewhere.example'),/未知编译内核/);
+assert.equal((await unifiedResult({success:false},CAPACITY_PRODUCTION_RELEASE)).runtime,CAPACITY_PRODUCTION_RELEASE);
+console.log('PASS: explicit production candidate session, fixed versioned runner paths, mixed-version refusal and ordinary default unchanged (mock frame)');

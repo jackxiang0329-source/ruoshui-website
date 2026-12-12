@@ -39,7 +39,7 @@ import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from './latex-engine-gate.js';
-import {compileInSession,explicitCapacityPreview} from './latex-session-client.js';
+import {compileInSession,explicitCapacityPreview,explicitCapacityProduction} from './latex-session-client.js';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
 import { checkReplyFormulas, latexProblem } from '../../src/services/markdown/latexPreflight.ts';
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
@@ -2154,10 +2154,11 @@ $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;
 function release(job){clearTimeout(job.timer)}
 // An exact preview URL is an explicit user selection, independent of the build default.
 const capacityPreview=explicitCapacityPreview();
-if(capacityPreview)$('unifiedBusytex').checked=true;
+const capacityProduction=explicitCapacityProduction();
+if(capacityPreview||capacityProduction)$('unifiedBusytex').checked=true;
 function renderRuntimeSelection(){
  $('runtimeSelectionInfo').textContent=$('unifiedBusytex').checked
-  ?(capacityPreview?'当前选择：1 GiB 独立预览候选内核。仍需通过同源固定资源握手，失败不回退。':'当前选择：统一 BusyTeX 固定内核。')
+  ?(capacityProduction?'当前选择：1 GiB 正式发布候选内核。需要独立版本资源服务，未启用或握手失败时不回退。':capacityPreview?'当前选择：1 GiB 独立预览候选内核。仍需通过同源固定资源握手，失败不回退。':'当前选择：统一 BusyTeX 固定内核。')
   :'当前选择：旧 Siglum 兼容路径；XeLaTeX 字体故障仍可能存在。';
 }
 renderRuntimeSelection();

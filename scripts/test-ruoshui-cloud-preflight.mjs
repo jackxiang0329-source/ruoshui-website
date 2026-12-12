@@ -1,6 +1,6 @@
-import {RELEASE,CAPACITY_PREVIEW_RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,CAPACITY_PREVIEW_RELEASE,CAPACITY_PRODUCTION_RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import assert from 'node:assert/strict';
-import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,verifyCapacityPreviewDeploymentGate,verifyCapacityCloudMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
+import {verifyCloudConfig,inspectUnifiedMetadata,inspectCapacityPreviewMetadata,inspectCapacityProductionActivation,verifyCapacityPreviewDeploymentGate,verifyCapacityCloudMetadata,verifyShortLinkCloudConfig,verifyShortLinkDeploymentGate,shortLinkActivation} from './ruoshui-cloud-preflight.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const rejects=async(f,r)=>{await assert.rejects(f,r);n++};
 const account='a'.repeat(32),database='12345678-1234-1234-1234-123456789abc',token='fixture-token';
 const input={account,database,token};
@@ -84,6 +84,27 @@ for(const p of [
  gateProject({...prod,r2_buckets:{UNKNOWN:{}}})
 ]){assert.throws(()=>verifyCapacityPreviewDeploymentGate(p));n++}
 eq(/capacity-preview|abc123|runtime-prod/.test(JSON.stringify(verifyCapacityPreviewDeploymentGate(gateProject()))),false);
+const activationKey='RHMATH_BUSYTEXT_PRODUCTION_CANDIDATE_RELEASE';
+const inactive=status('disabled','production-candidate-flag-absent');
+eq(inspectCapacityProductionActivation(gateProject().deployment_configs),inactive);
+eq(result.capacityProductionActivation,inactive);
+for(const env of ['production','preview']){
+ for(const value of [null,{type:'plain_text',value:CAPACITY_PRODUCTION_RELEASE},{type:'plain_text',value:'0'},{type:'secret_text',value:'never-output'}]){
+  const p=gateProject(),conf=p.deployment_configs[env];
+  p.deployment_configs[env]={...conf,env_vars:{...conf.env_vars,[activationKey]:value}};
+  const expected=status('blocked',env==='preview'?'production-candidate-flag-in-preview':'production-candidate-activation-not-implemented');
+  eq(inspectCapacityProductionActivation(p.deployment_configs),expected);
+  assert.throws(()=>verifyCapacityPreviewDeploymentGate(p),/正式候选内核配置阻塞发布/);n++;
+  const audit=await verifyCapacityCloudMetadata({account,token},mock(p));
+  eq(audit.capacityProductionActivation,expected);
+  eq(/never-output|fixture-token/.test(JSON.stringify(audit)),false);
+ }
+}
+for(const cfg of [{production:prod},{production:prod,preview:{env_vars:[]}}]){
+ eq(inspectCapacityProductionActivation(cfg).status,'unknown');
+ assert.throws(()=>verifyCapacityPreviewDeploymentGate({...project,deployment_configs:cfg}),/正式候选内核配置阻塞发布/);n++;
+}
+console.log('PASS: dormant production candidate switch fails closed in both environments, eight flag fixtures and two malformed configurations; read-only mock API');
 console.log('生产云端配置只读预检：'+n+' 项模拟 API 断言通过（未访问生产）');
 
 const prodShort='22345678-1234-1234-1234-123456789abc',prevShort='32345678-1234-1234-1234-123456789abc';

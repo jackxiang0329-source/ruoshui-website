@@ -90,9 +90,24 @@ export function inspectCapacityPreviewMetadata(configs){
  }
  return result('candidate','metadata-only');
 }
+// The proposed versioned route is intentionally not mounted. Never allow an
+// attempted activation to pass the current deployment gate, including null or
+// secret-typed configuration. This is a temporary fail-closed rollout boundary.
+export function inspectCapacityProductionActivation(configs){
+ const result=(status,reason)=>({status,reason});
+ if(!object(configs?.production)||!object(configs?.preview))return result('unknown','environment-missing');
+ const prod=map(configs.production.env_vars),preview=map(configs.preview.env_vars);
+ if(!prod||!preview)return result('unknown','configuration-invalid');
+ const key='RHMATH_BUSYTEXT_PRODUCTION_CANDIDATE_RELEASE';
+ if(Object.hasOwn(preview,key))return result('blocked','production-candidate-flag-in-preview');
+ if(Object.hasOwn(prod,key))return result('blocked','production-candidate-activation-not-implemented');
+ return result('disabled','production-candidate-flag-absent');
+}
 // Fail closed on malformed or unsafe preview configuration before production writes.
 export function verifyCapacityPreviewDeploymentGate(project){
  if(project?.name!=='rhmath'||project?.production_branch!=='main'||project?.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ const activation=inspectCapacityProductionActivation(project.deployment_configs);
+ if(activation.status!=='disabled')throw Error('正式候选内核配置阻塞发布：'+activation.reason);
  const audit=inspectCapacityPreviewMetadata(project.deployment_configs);
  if(!['disabled','candidate'].includes(audit.status))throw Error('独立预览配置阻塞发布：'+audit.reason);
  return {...audit,scope:'仅配置元数据；未验证远程资源、权限或预览编译，不启用内核'};
@@ -126,7 +141,7 @@ export async function verifyCapacityCloudMetadata({account,token,previewTarget},
    throw Error('独立预览实际桶绑定、域名或默认管辖区不符');
   return {projectVerified:true,previewTargetVerified:true,scope:'仅只读配置核验；不授权写入、不证明资源内容'};
  }
- return {projectVerified:true,capacityPreviewMetadata:inspectCapacityPreviewMetadata(project.deployment_configs),
+ return {projectVerified:true,capacityPreviewMetadata:inspectCapacityPreviewMetadata(project.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(project.deployment_configs),
   unifiedMetadata:inspectUnifiedMetadata(project.deployment_configs),
   scope:'仅Pages配置元数据；未验证远程资源字节、运行权限或部署状态'};
 }
@@ -147,7 +162,7 @@ export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const d=await get('/d1/database/'+database);
  if(d.uuid!==database)throw Error('D1 元数据身份不符');
  const vars=prod.env_vars||{};
- return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:p.deployment_configs?.preview?.d1_databases?.DB?.id===database,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
+ return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:p.deployment_configs?.preview?.d1_databases?.DB?.id===database,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
 }
 
 // Separate short-link database preflight. Requires explicit preview and production IDs.

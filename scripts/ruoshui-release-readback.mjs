@@ -2,6 +2,7 @@
 import {readFile,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {isCapacityPreviewOrigin} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 export const ORIGIN='https://rhmath.pages.dev';
 export const RELEASE_ASSETS=Object.freeze([
  'personal-workspace.html','personal-workspace.css','personal-workspace.mjs',
@@ -22,14 +23,26 @@ function validContentType(file,header){
  const type=header?.split(';',1)[0].trim().toLowerCase();
  if(file.endsWith('.html'))return type==='text/html';
  if(file.endsWith('.css'))return type==='text/css';
+ if(file.endsWith('.json'))return type==='application/json';
  return /\.m?js$/.test(file)&&javascriptTypes.has(type);
 }
 async function stop(response){try{await response.body?.cancel()}catch{}}
 export async function verifyAsset(file,expected,fetcher=fetch){
- if(!RELEASE_ASSETS.includes(file)||!Buffer.isBuffer(expected)||!expected.length||expected.length>maxBytes)throw Error('Invalid release asset input');
- const original=ORIGIN+'/'+file,canonical=file.endsWith('.html')?ORIGIN+'/'+file.slice(0,-5):null;
+ if(!RELEASE_ASSETS.includes(file))throw Error('Invalid release asset input');
+ return verifyExactPublicAsset(ORIGIN,file,expected,fetcher);
+}
+export function isPreviewStaticAsset(file){
+ return typeof file==='string'&&(['latex.html','open-math-release.json','static/latex/workbench.js','texlyre/rhmath-bridge/bridge.html','texlyre/rhmath-bridge/installation.json'].includes(file)||/^texlyre\/rhmath-bridge\/assets\/[A-Za-z0-9_-]+\.(?:js|mjs|css)$/.test(file));
+}
+export async function verifyPreviewStaticAsset(origin,file,expected,fetcher=fetch){
+ if(!isCapacityPreviewOrigin(origin)||!isPreviewStaticAsset(file))throw Error('Invalid isolated preview asset input');
+ return verifyExactPublicAsset(origin,file,expected,fetcher);
+}
+async function verifyExactPublicAsset(origin,file,expected,fetcher){
+ if(!Buffer.isBuffer(expected)||!expected.length||expected.length>maxBytes)throw Error('Invalid release asset input');
+ const original=origin+'/'+file,canonical=file.endsWith('.html')?origin+'/'+file.slice(0,-5):null;
  const signal=AbortSignal.timeout(45000);
- const opts={method:'GET',redirect:'manual',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal};
+ const opts={method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal};
  let url=original,response=await fetcher(url,opts);
  if(response.redirected||(response.url&&response.url!==url)){await stop(response);throw Error('Unexpected asset response identity')}
  if(redirects.has(response.status)){
