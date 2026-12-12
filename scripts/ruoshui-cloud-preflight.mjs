@@ -97,6 +97,24 @@ export function verifyCapacityPreviewDeploymentGate(project){
  if(!['disabled','candidate'].includes(audit.status))throw Error('独立预览配置阻塞发布：'+audit.reason);
  return {...audit,scope:'仅配置元数据；未验证远程资源、权限或预览编译，不启用内核'};
 }
+// Dedicated read-only Pages metadata check, independent of database migrations.
+export async function verifyCapacityCloudMetadata({account,token},fetcher=fetch){
+ if(typeof account!=='string'||!/^[0-9a-f]{32}$/i.test(account)||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户或令牌');
+ let response;
+ try{
+  response=await fetcher('https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/rhmath',{
+   method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(15000)
+  });
+ }catch{throw Error('Cloudflare 元数据请求失败')}
+ if(!response.ok)throw Error('Cloudflare 元数据读取失败 HTTP '+response.status);
+ let data;try{data=await response.json()}catch{throw Error('Cloudflare 响应无效')}
+ if(data?.success!==true||!object(data.result))throw Error('Cloudflare 响应无效');
+ const project=data.result;
+ if(project.name!=='rhmath'||project.production_branch!=='main'||project.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
+ return {projectVerified:true,capacityPreviewMetadata:inspectCapacityPreviewMetadata(project.deployment_configs),
+  unifiedMetadata:inspectUnifiedMetadata(project.deployment_configs),
+  scope:'仅Pages配置元数据；未验证远程资源字节、运行权限或部署状态'};
+}
 export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  if(!/^[0-9a-f]{32}$/i.test(account||'')||!uuid.test(database||'')||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户、只读令牌或目标数据库 UUID');
