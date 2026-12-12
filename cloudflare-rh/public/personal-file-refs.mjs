@@ -1,11 +1,33 @@
 // Reuse the existing project schema and IndexedDB store; no second database or uploads.
-import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,executeProjectBatch,prepareProjectBatchResume} from './research-project-core.mjs';
+import {fileReference,auditProjectSources,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,executeProjectBatch,prepareProjectBatchResume,projectWorkflowView} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,commitProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 export function initPersonalFileRefs(){
  let db=null,project=null,busy=false,loaded=false,proposal=null,controller=null,resultBundle=null;
+ let shownProject,shownProposal;
  const status=t=>{$('fileRefStatus').textContent=t};
+ function renderWorkflow(){
+  if(project===shownProject&&proposal===shownProposal)return;
+  shownProject=project;shownProposal=proposal;
+  const root=$('workflowLevels'),summary=$('workflowSummary');
+  root.replaceChildren();
+  if(!project){summary.textContent='请选择本机项目。';return}
+  let view;
+  try{view=projectWorkflowView(project,proposal)}catch{summary.textContent='依赖视图不可用，请重新读取项目。';return}
+  summary.textContent='项目版本 '+view.revision+' · '+view.total+' 项任务 · '+view.selected+' 项候选 · '+view.direct+' 项直接执行回执（仅当前快照）';
+  for(const [i,level] of view.levels.entries()){
+   const group=node('section');group.className='workflow-level';
+   group.append(node('h4','依赖层 '+(i+1)));
+   const list=node('ol');list.className='workflow-nodes';
+   for(const item of level){
+    const card=node('li');card.className='workflow-node';card.dataset.task=item.id;card.dataset.selected=String(item.selected);card.dataset.receipt=item.receipt;
+    card.append(node('strong','#'+item.number+' '+item.title),node('p',item.module+' · '+(item.selected?'已选候选':'未选候选')),node('p',item.dependsOn.length?'前序：'+item.dependsOn.map(n=>'#'+n).join('、'):'无前序任务'),node('p',item.receipt==='direct'?'已有直接执行回执':item.receipt==='verified-record'?'已有复核记录（非直接执行回执）':'尚无回执'),node('p',item.reason));
+    list.append(card);
+   }
+   group.append(list);root.append(group);
+  }
+ }
  function lock(){
   $('fileRefLoad').disabled=busy;
   for(const id of ['fileRefProject','fileRefSearch'])$(id).disabled=busy||!loaded;
@@ -19,6 +41,7 @@ export function initPersonalFileRefs(){
   $('planResultInfo').textContent=resultBundle?'内存历史结果：项目 '+resultBundle.projectId+' · v'+resultBundle.revision+' · '+resultBundle.records.length+' 项；请下载保存。':'当前页面无待保存结果包。';
   $('planResumeFile').disabled=busy||!project;
   $('planResume').disabled=busy||!project;
+  renderWorkflow();
  }
  function clearPlan(){proposal=null;$('planImportFile').value='';$('planRunFiles').value='';$('planResumeFile').value='';$('planRunStatus').textContent='';$('planMessages').value='';$('planReply').value='';$('planGoal').value='';$('planPreview').textContent='';$('planStatus').textContent='';}
  function clearSelections(){
@@ -88,7 +111,7 @@ export function initPersonalFileRefs(){
  async function freshProject(){
   if(!project)throw Error('no project');
   const latest=await getProject(db,project.id);
-  if(!latest||latest.revision!==project.revision){await refresh(project.id);throw Error('stale project')}
+  if(!latest||latest.revision!==project.revision||JSON.stringify(latest)!==JSON.stringify(project)){await refresh(project.id);throw Error('stale project')}
   return latest;
  }
  $('planPrepare').addEventListener('click',()=>run(async()=>{
@@ -112,10 +135,16 @@ export function initPersonalFileRefs(){
   proposal=null;$('planRunFiles').value='';$('planPreview').textContent='';if(id==='planGoal')$('planMessages').value='';
   $('planStatus').textContent='内容已修改，请重新核验。';lock();
  });
+ $('planImportFile').addEventListener('change',()=>{
+  proposal=null;$('planRunFiles').value='';$('planReply').value='';$('planPreview').textContent='';$('planRunStatus').textContent='';
+  $('planStatus').textContent='候选文件已变化，请明确导入并核验。';lock();
+ });
  $('planImport').addEventListener('click',()=>run(async()=>{
-  const p=await freshProject(),file=$('planImportFile').files[0];
+  $('planStatus').textContent='正在核验候选计划…';
+  const file=$('planImportFile').files[0];
   proposal=null;$('planPreview').textContent='';$('planRunFiles').value='';$('planReply').value='';
   try{
+   const p=await freshProject();
    if(!file||file.size<1||file.size>16000)throw Error('invalid plan file');
    const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
    const candidate=JSON.parse(raw);

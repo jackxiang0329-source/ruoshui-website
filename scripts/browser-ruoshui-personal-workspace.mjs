@@ -159,6 +159,7 @@ try{
  const importPlan=async candidate=>{
   await page.locator('#planImportFile').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
   await page.locator('#planImport').click();
+  await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled&&document.getElementById('planImportFile').files.length===0);
  };
  const candidate={schema:'rhmath-project-batch-plan/1',projectId,revision:4,taskIds:tasks};
  for(const bad of [{...candidate,revision:3},{...candidate,projectId:'9'.repeat(32)},{...candidate,taskIds:[tasks[1]]},{...candidate,extra:'do not execute'}]){
@@ -167,6 +168,14 @@ try{
  await importPlan({...candidate,taskIds:[...tasks].reverse()});await waitText(page,'planStatus','已导入并核验同版本候选计划');
  assert.equal(await page.locator('#planRun').isEnabled(),true);assert.equal(await page.locator('#planResultExport').isDisabled(),true);
  assert.equal(await page.locator('#planReply').inputValue(),JSON.stringify({taskIds:tasks}));
+ assert.equal(await page.locator('#workflowLevels .workflow-level').count(),2);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),2);
+ await waitText(page,'workflowSummary','2 项候选');
+ assert.match(await page.locator('#workflowLevels [data-task="'+tasks[1]+'"]').innerText(),/前序：#1/);
+ await page.locator('#planImportFile').setInputFiles({name:'new-plan.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+ assert.equal(await page.locator('#planRun').isDisabled(),true);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),0);
+ await importPlan(candidate);await waitText(page,'planStatus','已导入并核验同版本候选计划');
  await waitText(page,'fileRefSummary','版本 4');
  await page.locator('#planGoal').fill('清除导入计划');assert.equal(await page.locator('#planRun').isDisabled(),true);
  console.log('个人工作台候选计划导入：严格项目/版本/依赖/字段拒绝，正确计划只核验不执行');
@@ -225,6 +234,10 @@ try{
  assert.equal(await page.locator('#planResultExport').isDisabled(),true);
  await confirmClick(page,'#planRun',true,'明确执行 3 项');await waitText(page,'planRunStatus','已提交 3/3 项');
  await waitText(page,'fileRefSummary','版本 9');
+ await page.waitForFunction(()=>!document.getElementById('fileRefLoad').disabled);
+ await waitText(page,'workflowSummary','3 项直接执行回执');
+ assert.equal(await page.locator('#workflowLevels [data-receipt="direct"]').count(),3);
+ assert.equal(await page.locator('#workflowLevels [data-selected="true"]').count(),0);
  const resultDownload=page.waitForEvent('download');await confirmClick(page,'#planResultExport',true,'下载本机结果包');
  const bundle=JSON.parse(await readFile(await (await resultDownload).path(),'utf8'));
  assert.equal(bundle.schema,'rhmath-project-batch-result/1');assert.equal(bundle.failure,null);assert.equal(bundle.revision,9);
