@@ -3,6 +3,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFile} from "node:fs/promises";
 import worker from "../src/worker.js";
 import {syncDiscovery} from "./sync-open-math-discovery.mjs";
+import {researchRound,hash as teamHash} from "./run-open-math-team.mjs";
 const sqlite=new DatabaseSync(":memory:");
 const migration=await readFile(new URL("../migrations/0002_open_math.sql",import.meta.url),"utf8");
 sqlite.exec(migration);sqlite.exec(migration);
@@ -157,7 +158,31 @@ try{
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
  const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
- const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
+ // Real approved queue, five separate active agent tokens, actual Worker/SQLite;
+ // only model output is a fixture, never an assertion of a verified theorem.
+ const teamTokens={};for(const role of ["lead","lemma","literature","counterexample","review"])teamTokens[role]=(await ok("admin/agent",{name:"Research "+role},admin,201)).token;
+ assert.equal((await req("research-queue")).status,401);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.lead)).status,403);
+ assert.ok((await ok("research-queue?limit=80",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ const crossQueue=await worker.fetch(new Request("https://example.test/api/open-math/local/research-queue",{headers:{Authorization:"Bearer "+teamTokens.lead,Origin:"https://other.example"}}),env,{});assert.equal(crossQueue.status,403);
+ const teamApi=async(role,path,body)=>{const r=await req(path,body,teamTokens[role]);if(r.status>=400)throw Object.assign(Error("fixture API "+path+" HTTP "+r.status),{status:r.status});return r.body};
+ const fixtureModel=async(role,input)=>input.question.startsWith("综合")?JSON.stringify({status:"unsolved",summary:"测试未解决，不是证明"}):"fixture research note";
+ const unresolved=await researchRound(teamApi,fixtureModel,{pick:0,hash:teamHash});
+ assert.equal(unresolved.state,"unsolved");assert.equal(unresolved.calls,6);
+ assert.equal(sqlite.prepare("SELECT state FROM om_tasks WHERE id=?").get(task.id).state,"queued");
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_helpers WHERE task_id=?").get(task.id).n,0);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_submissions WHERE task_id=?").get(task.id).n,0);
+ assert.ok(!(await ok("research-queue",undefined,teamTokens.lead)).items.some(x=>x.id===task.id));
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.lead)).status,403);
+ // Move only the fixture clock column past the half-hour cooldown.
+ sqlite.prepare("UPDATE om_tasks SET updated_at=? WHERE id=?").run(Date.now()-31*60000,task.id);
+ const pending=await researchRound(teamApi,async(role,input)=>input.question.startsWith("综合")?JSON.stringify({status:"candidate",tactics:"exact Nat.exists_infinite_primes",summary:"测试候选，等待独立核验"}):"fixture research note",{pick:0,hash:teamHash});
+ assert.equal(pending.state,"pending-verification");assert.equal(pending.calls,6);
+ const ss={id:pending.submission_id};
+ assert.equal(sqlite.prepare("SELECT state FROM om_submissions WHERE id=?").get(ss.id).state,"pending");
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM om_helpers WHERE task_id=?").get(task.id).n,0);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,teamTokens.review)).status,403);
+ console.log("PASS actual five-identity research round: approved queue, cooldown, unsolved cleanup, pending candidate; model fixtures only");
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
 
