@@ -10,6 +10,7 @@ on:
       - 'scripts/serve-rh-restored-research.mjs'
       - 'cloudflare-rh/scripts/test-open-math-local.mjs'
       - 'cloudflare-rh/scripts/test-open-math.mjs'
+      - 'cloudflare-rh/vendor/research-text-context-review.json'
       - 'cloudflare-rh/scripts/sync-open-math-discovery.mjs'
       - 'cloudflare-rh/scripts/run-open-math-team.mjs'
       - 'cloudflare-rh/scripts/verify-open-math-batch.mjs'
