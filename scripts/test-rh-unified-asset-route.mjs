@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {RELEASE,PREFIX,ASSETS,objectKey} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
-import {unifiedAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
+import {RELEASE,PREFIX,ASSETS,objectKey,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport,validateBridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {unifiedAssetResponse,capacityPreviewAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
 const mime=n=>n.endsWith('.js')?'application/javascript':n.endsWith('.wasm')?'application/wasm':'application/octet-stream';
 const objects=new Map(Object.keys(ASSETS).map(n=>[objectKey(n),{size:ASSETS[n].bytes,customMetadata:{sha256:ASSETS[n].sha256,release:RELEASE},httpMetadata:{contentType:mime(n)}}]));
 let reads=0;
@@ -44,3 +44,43 @@ const inconsistent={...bucket,get:async()=>({...original,httpMetadata:{contentTy
 assert.equal((await unifiedAssetResponse(req('busytex.wasm'),{...env,RHMATH_BUSYTEXT_ASSETS:inconsistent})).status,503);
 assert.equal(cancelled,true);
 console.log('PASS: fixed asset route allowlist, disabled state, HEAD, range, identity, stored HTTP metadata and readiness (mock R2, not actual remote bytes)');
+
+// Candidate profile has a separate namespace for every fixed object, including unchanged files.
+assert.equal(Object.keys(CAPACITY_PREVIEW_ASSETS).length,15);
+assert.equal(Object.values(CAPACITY_PREVIEW_ASSETS).reduce((n,p)=>n+p.bytes,0),854858099);
+for(const name of Object.keys(ASSETS)){
+ assert.notEqual(capacityPreviewObjectKey(name),objectKey(name));
+ assert.equal(CAPACITY_PREVIEW_ASSETS[name]===ASSETS[name],!['busytex.js','busytex.wasm'].includes(name));
+}
+assert.throws(()=>capacityPreviewObjectKey('constructor'));
+assert.throws(()=>validateBridgeReport(capacityPreviewReport()));
+assert.equal(validateBridgeReport(capacityPreviewReport(),CAPACITY_PREVIEW_ASSETS,CAPACITY_PREVIEW_RELEASE),'fixed-runtime');
+const previewOrigin='https://abc123.rhmath.pages.dev';
+const candidateObjects=new Map(Object.keys(CAPACITY_PREVIEW_ASSETS).map(n=>[capacityPreviewObjectKey(n),{size:CAPACITY_PREVIEW_ASSETS[n].bytes,customMetadata:{sha256:CAPACITY_PREVIEW_ASSETS[n].sha256,release:CAPACITY_PREVIEW_RELEASE},httpMetadata:{contentType:mime(n)}}]));
+let previewReads=0;
+const previewBucket={head:async key=>{previewReads++;return candidateObjects.get(key)},get:async(key,options)=>{previewReads++;const o=candidateObjects.get(key);return o&&{...o,range:options.range,body:new ReadableStream({start(c){c.enqueue(Uint8Array.of(0,97,115,109));c.close()}})}}};
+const previewEnv={...env,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:previewOrigin,RHMATH_BUSYTEXT_PREVIEW_RELEASE:CAPACITY_PREVIEW_RELEASE,RHMATH_BUSYTEXT_PREVIEW_ASSETS:previewBucket};
+const previewReq=(name,init={},origin=previewOrigin)=>new Request(origin+PREFIX+name,init);
+for(const [origin,configuration] of [
+ ['https://rhmath.pages.dev',previewEnv],
+ ['https://other.rhmath.pages.dev',previewEnv],
+ [previewOrigin,{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:'https://rhmath.pages.dev'}],
+ [previewOrigin,{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ORIGIN:'https://abc123.rhmath.pages.dev.evil.example'}],
+ [previewOrigin,{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_ASSETS:bucket}],
+ [previewOrigin,{...previewEnv,RHMATH_BUSYTEXT_PREVIEW_RELEASE:RELEASE}]
+]){
+ const before=previewReads;assert.equal((await capacityPreviewAssetResponse(previewReq('busytex.wasm',{},origin),configuration)).status,503);assert.equal(previewReads,before);
+}
+assert.equal((await unifiedAssetResponse(previewReq('busytex.wasm'),{...env,RHMATH_BUSYTEXT_RELEASE:CAPACITY_PREVIEW_RELEASE})).status,503);
+const previewManifest=await capacityPreviewAssetResponse(previewReq('rhmath-chinese-overlay.json'),previewEnv);
+assert.equal(previewManifest.status,200);assert.deepEqual(await previewManifest.json(),capacityPreviewReport());
+const previewHead=await capacityPreviewAssetResponse(previewReq('busytex.wasm',{method:'HEAD'}),previewEnv);
+assert.equal(previewHead.status,200);assert.equal(previewHead.headers.get('Content-Length'),String(CAPACITY_PREVIEW_ASSETS['busytex.wasm'].bytes));
+assert.equal(previewHead.headers.get('ETag'),'"'+CAPACITY_PREVIEW_ASSETS['busytex.wasm'].sha256+'"');
+const candidateKey=capacityPreviewObjectKey('busytex.wasm'),candidateOriginal=candidateObjects.get(candidateKey);
+candidateObjects.set(candidateKey,original);
+assert.equal((await capacityPreviewAssetResponse(previewReq('busytex.wasm'),previewEnv)).status,503);
+assert.equal((await capacityPreviewAssetResponse(previewReq('rhmath-chinese-overlay.json'),previewEnv)).status,503);
+candidateObjects.set(candidateKey,candidateOriginal);
+assert.equal((await unifiedAssetResponse(req('busytex.wasm'),env)).headers.get('ETag'),'"'+ASSETS['busytex.wasm'].sha256+'"');
+console.log('PASS: separate candidate profile, exact preview origin, independent binding, mixed-version refusal (mock R2; preview entrypoint not deployed)');
