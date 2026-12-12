@@ -35,7 +35,7 @@ export async function inventoryPages(root){
  await walk();return rows;
 }
 export function verifyPagesContract({release,routes,html},checkout){
- if(release?.revision!==checkout||release.openMathSchema!=='0006'||release.homepage!=='ruoshui-toolbox'||release.rhCollection!=='retired')throw Error('Pages revision mismatch');
+ if(release?.revision!==checkout||release.openMathSchema!=='0009'||release.homepage!=='ruoshui-toolbox'||release.rhCollection!=='retired')throw Error('Pages revision mismatch');
  if(routes?.version!==1||!Array.isArray(routes.include)||!routes.include.includes('/texlyre/core/busytex/*')||!routes.include.includes('/api/*')||!Array.isArray(routes.exclude)||routes.exclude.length)throw Error('Pages Worker route missing or excluded');
  const inputs=[...html.matchAll(/<input\b[^>]*\bid="unifiedBusytex"[^>]*>/gi)];
  if(inputs.length!==1||/\schecked(?:\s|=|\/?>)/i.test(inputs[0][0]))throw Error('Preview package must not enable unified engine globally');
