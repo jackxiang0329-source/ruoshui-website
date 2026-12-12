@@ -10,6 +10,7 @@ on:
       - 'scripts/serve-rh-restored-research.mjs'
       - 'cloudflare-rh/scripts/test-open-math-local.mjs'
       - 'cloudflare-rh/scripts/sync-open-math-discovery.mjs'
+      - 'cloudflare-rh/scripts/run-open-math-team.mjs'
       - 'cloudflare-rh/public/open-math*'
       - 'cloudflare-rh/src/worker.js'
       - 'cloudflare-rh/src/site-security.mjs'
@@ -39,6 +40,10 @@ jobs:
         run: |
           node cloudflare-rh/scripts/sync-open-math-discovery.mjs --self-test
           node cloudflare-rh/scripts/sync-open-math-discovery.mjs
+      - name: Five-identity research algorithm regression (no model requests)
+        run: |
+          node cloudflare-rh/scripts/run-open-math-team.mjs --self-test
+          node cloudflare-rh/scripts/run-open-math-team.mjs
       - name: Actual SQLite migration and Worker endpoint regression
         run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
       - name: Verify schema structure and generated research directory
