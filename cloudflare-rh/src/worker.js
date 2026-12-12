@@ -1,6 +1,6 @@
 import {routeCatalogBoundary} from './catalog-api.mjs';
 import {shortLinks} from './short-links.mjs';
-import {unifiedAssetResponse} from './unified-asset-route.mjs';
+import {configuredAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {networkLab} from './network-lab.mjs';
 import {mdniceSync} from './mdnice-sync.mjs';
@@ -229,7 +229,7 @@ const boundary=await routeCatalogBoundary(request,env);if(boundary)return bounda
 if(p.startsWith('/api/short-links/')||p.startsWith('/s/'))return shortLinks(request,env);
 if(p==='/api/auth'||p.startsWith('/api/auth/'))return googleLoginApi(request,env);
 if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(request,env);
-if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
+if(p.startsWith('/texlyre/core/busytex/'))return configuredAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
 if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
 // The existing outer API gate remains authoritative. No production binding is enabled.
