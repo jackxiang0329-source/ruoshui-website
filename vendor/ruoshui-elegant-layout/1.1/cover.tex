@@ -1,0 +1,63 @@
+% Pure TikZ cover. Different titles select a stable motif; an optional
+% positive integer \RuoshuiCoverSeed overrides automatic selection.
+\providecommand{\RuoshuiCoverMotto}{}
+\providecommand{\RuoshuiCoverSeed}{0}
+\makeatletter
+\def\rs@firstsix#1#2#3#4#5#6#7\relax{#1#2#3#4#5#6}
+\ifnum\RuoshuiCoverSeed=0\relax
+  \edef\rs@hash{\mdfivesum{\RuoshuiCoverTitle}}
+  \edef\rs@seed{\number\numexpr"\expandafter\rs@firstsix\rs@hash\relax\relax}
+\else
+  \edef\rs@seed{\RuoshuiCoverSeed}
+\fi
+\ExplSyntaxOn
+\edef\rsvariant{\int_mod:nn{\rs@seed}{8}}
+\edef\rsphase{\int_mod:nn{\rs@seed}{71}}
+\edef\rspetals{\int_eval:n{5+\int_mod:nn{\rs@seed}{5}}}
+\ExplSyntaxOff
+\makeatother
+\SetWatermarkText{}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[teal!85!cyan] ([yshift=-7mm]current page.north west) rectangle ([yshift=-29mm]current page.north east);
+\node[anchor=north west,font=\sffamily\fontsize{25}{33}\selectfont,align=left,text width=173mm,inner sep=0pt] (rstitle) at ([xshift=15mm,yshift=-64mm]current page.north west) {\RuoshuiCoverTitle};
+\node[anchor=north west,font=\rmfamily\bfseries\large,text=black!75,text width=173mm,align=left,inner sep=0pt] (rssubtitle) at ([yshift=-10mm]rstitle.south west) {\RuoshuiCoverSubtitle};
+\node[anchor=north west,font=\small,text=black!65,text width=173mm,align=left,inner sep=0pt] at ([yshift=-7mm]rssubtitle.south west) {\RuoshuiCoverInfo};
+\begin{scope}[shift={([xshift=-52mm,yshift=70mm]current page.south east)},rotate=\rsphase,scale=.95]
+\ifcase\rsvariant
+  % Rotated ellipses: floral symmetry.
+  \foreach \a in {0,15,...,165}{\draw[teal!65,line width=.45pt,rotate=\a] (0,0) ellipse (1.2 and 3.1);}
+  \foreach \r in {.35,.7,1.05}{\draw[gold!80,line width=.45pt] (0,0) circle (\r);}
+\or
+  % Hypotrochoid: smooth rolling curves.
+  \foreach \d in {0,30,...,90}{\draw[teal!65!gold,opacity=.7,line width=.45pt,rotate=\d] plot[domain=0:360,samples=121,smooth,variable=\t] ({1.9*cos(\t)+.95*cos(4*\t)},{1.9*sin(\t)-.95*sin(4*\t)});}
+\or
+  % Logarithmic spirals.
+  \foreach \a in {0,45,...,315}{\draw[teal!70!gold,line width=.5pt,rotate=\a] plot[domain=0:630,samples=90,smooth,variable=\t] ({.13*exp(\t/200)*cos(\t)},{.13*exp(\t/200)*sin(\t)});}
+\or
+  % Nested rotating regular polygons.
+  \foreach \i in {1,...,18}{\pgfmathsetmacro{\r}{3.15*pow(.91,\i-1)}\pgfmathsetmacro{\rot}{\i*5}\draw[teal!65!gold,line width=.48pt,rotate=\rot] (0:\r) \foreach \j in {1,...,\rspetals}{-- ({360*\j/\rspetals}:\r)} -- cycle;}
+\or
+  % Modular chord envelope.
+  \draw[gold!65,line width=.5pt] (0,0) circle (3.1);
+  \foreach \i in {0,...,71}{\draw[teal!65,opacity=.45,line width=.35pt] ({5*\i}:3.1) -- ({mod(5*\i*\rspetals,360)}:3.1);}
+\or
+  % Polar rose family.
+  \foreach \k in {0,...,3}{\pgfmathsetmacro{\r}{3.1-.42*\k}\draw[teal!70!gold,line width=.5pt,rotate=\k*5] plot[domain=0:360,samples=181,smooth,variable=\t] ({\r*cos(\rspetals*\t)*cos(\t)},{\r*cos(\rspetals*\t)*sin(\t)});}
+\or
+  % Harmonograph / Lissajous curves.
+  \foreach \d in {0,20,...,60}{\draw[teal!70!gold,line width=.45pt,opacity=.8] plot[domain=0:360,samples=181,smooth,variable=\t] ({2.8*sin(3*\t+\d)},{2.8*sin(4*\t)});}
+\or
+  % Interlocking circles: radial geometry.
+  \foreach \a in {0,30,...,330}{\draw[teal!65,line width=.48pt] (\a:1.5) circle (1.5);}
+  \draw[gold!75,line width=.55pt] (0,0) circle (3.0);
+\fi
+\end{scope}
+\node[font=\small,text=black!65,align=center,text width=180mm] at ([yshift=23mm]current page.south) {\RuoshuiCoverMotto};
+\end{tikzpicture}
+\null\vfill
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\SetWatermarkText{\RuoshuiWatermarkText}
