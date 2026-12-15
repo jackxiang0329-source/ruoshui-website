@@ -162,10 +162,8 @@ def main():
                                       retries={"total_max_attempts":1},s3={"addressing_style":"path"},
                                       request_checksum_calculation="when_required",response_checksum_validation="when_required"))
     try:
-        if args.apply:
-            for row in plan["objects"]:
-                print("PASS preview:",row["name"],installer.install_object(client,bucket,directory,row),flush=True)
-        count=installer.verify_remote_plan(client,bucket,plan)
+        count=(installer.install_plan(client,bucket,directory,plan) if args.apply
+               else installer.verify_remote_plan(client,bucket,plan))
     finally:
         client.close()
     print("PASS preview objects:",count,"; no Pages deployment or binding change")

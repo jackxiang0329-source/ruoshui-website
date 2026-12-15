@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {RELEASE,PREFIX,ASSETS,objectKey,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport,validateBridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
-import {unifiedAssetResponse,capacityPreviewAssetResponse,configuredAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
+import {RELEASE,PREFIX,ASSETS,objectKey,CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_ASSETS,capacityPreviewObjectKey,capacityPreviewReport,validateBridgeReport,CAPACITY_PRODUCTION_RELEASE,CAPACITY_PRODUCTION_PREFIX,CAPACITY_PRODUCTION_ASSETS,capacityProductionObjectKey,capacityProductionReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {unifiedAssetResponse,capacityPreviewAssetResponse,configuredAssetResponse,capacityProductionAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
 const mime=n=>n.endsWith('.js')?'application/javascript':n.endsWith('.wasm')?'application/wasm':'application/octet-stream';
 const objects=new Map(Object.keys(ASSETS).map(n=>[objectKey(n),{size:ASSETS[n].bytes,customMetadata:{sha256:ASSETS[n].sha256,release:RELEASE},httpMetadata:{contentType:mime(n)}}]));
 let reads=0;
@@ -134,3 +134,46 @@ assert.equal((await configuredAssetResponse(previewReq(wrapper,{headers:{Range:'
 assert.equal(rangeCancelled,true);
 assert.equal((await configuredAssetResponse(previewReq('rhmath-chinese-overlay.json'),previewEnv)).status,200);
 console.log('PASS: v2 wrapper fixed identity, production exclusion, HTTP HEAD/GET/Range, missing object and range drift (mock R2)');
+
+const releaseObjects=new Map(Object.keys(CAPACITY_PRODUCTION_ASSETS).map(n=>[capacityProductionObjectKey(n),{size:CAPACITY_PRODUCTION_ASSETS[n].bytes,customMetadata:{sha256:CAPACITY_PRODUCTION_ASSETS[n].sha256,release:CAPACITY_PRODUCTION_RELEASE},httpMetadata:{contentType:mime(n)}}]));
+let releaseReads=0;
+const releaseBucket={head:async key=>{releaseReads++;return releaseObjects.get(key)},get:async(key,options)=>{releaseReads++;const o=releaseObjects.get(key);return o&&{...o,range:options.range,body:new ReadableStream({start(c){c.enqueue(Uint8Array.of(0,97,115,109));c.close()}})}}};
+const releaseEnv={...env,RHMATH_BUSYTEXT_ASSETS:releaseBucket,RHMATH_BUSYTEXT_PRODUCTION_CANDIDATE_RELEASE:CAPACITY_PRODUCTION_RELEASE,RHMATH_BUSYTEXT_PREVIEW_ASSETS:previewBucket};
+const releaseReq=(name,init={},origin='https://rhmath.pages.dev')=>new Request(origin+CAPACITY_PRODUCTION_PREFIX+name,init);
+assert.equal(CAPACITY_PRODUCTION_ASSETS,CAPACITY_PREVIEW_ASSETS);
+for(const name of Object.keys(CAPACITY_PRODUCTION_ASSETS)){
+ assert.notEqual(capacityProductionObjectKey(name),capacityPreviewObjectKey(name));
+ if(Object.hasOwn(ASSETS,name))assert.notEqual(capacityProductionObjectKey(name),objectKey(name));
+}
+assert.throws(()=>capacityProductionObjectKey('constructor'));
+assert.equal(await capacityProductionAssetResponse(req('busytex.wasm'),releaseEnv),null);
+for(const [origin,configuration] of [
+ [previewOrigin,releaseEnv],['https://rhmath.pages.dev.evil.example',releaseEnv],
+ ['https://rhmath.pages.dev',{...releaseEnv,RHMATH_BUSYTEXT_PRODUCTION_CANDIDATE_RELEASE:undefined}],
+ ['https://rhmath.pages.dev',{...releaseEnv,RHMATH_BUSYTEXT_PRODUCTION_CANDIDATE_RELEASE:CAPACITY_PREVIEW_RELEASE}],
+ ['https://rhmath.pages.dev',{...releaseEnv,RHMATH_BUSYTEXT_ASSETS:previewBucket}]
+]){
+ const before=releaseReads;
+ assert.equal((await capacityProductionAssetResponse(releaseReq('busytex.wasm',{},origin),configuration)).status,503);
+ assert.equal(releaseReads,before);
+}
+// Existing production dispatcher must NOT activate the proposed route.
+assert.equal((await configuredAssetResponse(releaseReq('busytex.wasm'),releaseEnv)).status,404);
+assert.equal(releaseReads,0);
+const sendRelease=(name,init)=>capacityProductionAssetResponse(releaseReq(name,init),releaseEnv);
+assert.deepEqual(await (await sendRelease('rhmath-chinese-overlay.json')).json(),capacityProductionReport());
+assert.throws(()=>validateBridgeReport(capacityProductionReport()));
+assert.throws(()=>validateBridgeReport(capacityProductionReport(),CAPACITY_PREVIEW_ASSETS,CAPACITY_PREVIEW_RELEASE));
+assert.equal(validateBridgeReport(capacityProductionReport(),CAPACITY_PRODUCTION_ASSETS,CAPACITY_PRODUCTION_RELEASE),'fixed-runtime');
+const releaseHead=await sendRelease(wrapper,{method:'HEAD'});
+assert.equal(releaseHead.status,200);assert.equal(releaseHead.headers.get('Content-Length'),'3688');
+const releaseRange=await sendRelease(wrapper,{headers:{Range:'bytes=0-3','If-Range':wrapperTag}});
+assert.equal(releaseRange.status,206);assert.equal(releaseRange.headers.get('Content-Range'),'bytes 0-3/3688');await releaseRange.body.cancel();
+const releaseKey=capacityProductionObjectKey(wrapper),releaseOriginal=releaseObjects.get(releaseKey);
+releaseObjects.set(releaseKey,wrapperObject);
+assert.equal((await sendRelease(wrapper)).status,503);
+assert.equal((await sendRelease('rhmath-chinese-overlay.json')).status,503);
+releaseObjects.set(releaseKey,releaseOriginal);
+assert.equal((await sendRelease('private.dat')).status,404);
+assert.equal((await sendRelease(wrapper,{method:'POST',body:'x'})).status,405);
+console.log('PASS: dormant production versioned route, immutable namespaces, origin and activation refusal, HEAD/Range and mixed metadata (mock R2; no public mount)');

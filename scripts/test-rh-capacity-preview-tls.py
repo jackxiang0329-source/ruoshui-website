@@ -24,12 +24,30 @@ HOST="capacity-fixture.rhmath.pages.dev"
 ORIGIN="https://"+HOST
 MANIFEST="/texlyre/core/busytex/rhmath-chinese-overlay.json"
 QUERY="?rhmath-runtime=capacity1g"
+SELECTION_LABEL="1 GiB 独立预览候选内核"
 
 
 class PreviewNetwork(bridge.LocalPublicationNetwork):
-    def __init__(self):
+    def __init__(self, *, selective=False):
         super().__init__(bridge.ORIGIN)
         self.origin=ORIGIN
+        self.selective=selective
+
+    def bind(self, context):
+        if not self.selective:
+            return super().bind(context)
+        # Leave allowed requests on Chromium's native path; do not pause and
+        # continue them through DevTools Fetch interception. DNS remains pinned
+        # to loopback and all other HTTP(S) requests and WebSockets are blocked.
+        def observe(request):
+            if request.url.startswith(("http:","https:")) and not self.allowed(request.url):
+                self.blocked+=1
+        def websocket(item):
+            self.blocked+=1
+            item.close(code=1008,reason="Local publication WebSocket forbidden")
+        context.on("request",observe)
+        context.route(lambda target:not self.allowed(target),lambda item:item.abort())
+        context.route_web_socket("**/*",websocket)
 
     def allowed(self,url):
         if not isinstance(url,str) or any(ord(ch)<=32 or ord(ch)==127 or ch=="\\" for ch in url):
@@ -43,7 +61,7 @@ class PreviewNetwork(bridge.LocalPublicationNetwork):
 
 def reports():
     value=subprocess.check_output(["node","--input-type=module","-e",
-        "import {bridgeReport,capacityPreviewReport} from './cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';console.log(JSON.stringify([bridgeReport(),capacityPreviewReport()]));"],
+        "import {bridgeReport,capacityPreviewReport,capacityProductionReport} from './cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';console.log(JSON.stringify([bridgeReport(),capacityPreviewReport(),capacityProductionReport()]));"],
         cwd=ROOT,text=True,timeout=30)
     return [json.dumps(row,separators=(",",":")).encode() for row in json.loads(value)]
 
@@ -54,7 +72,7 @@ def handler(manifests,site=None,runtime=None):
     pins=bridge.fixed_assets()
     pins.update(bridge.EXPECTED_PAIR)
     pins.update(bridge.PREVIEW_EXTRA)
-    resource_prefix="/texlyre/core/busytex/"
+    resource_prefix=MANIFEST.removesuffix("rhmath-chinese-overlay.json")
     def local_file(raw):
         path=unquote(urlsplit(raw).path,errors="strict")
         if not path.startswith("/") or path.startswith("//") or any(c in path for c in ("\\","\x00")):
@@ -69,6 +87,8 @@ def handler(manifests,site=None,runtime=None):
             target=runtime/name
             base=runtime
         else:
+            if path.startswith("/texlyre/core/busytex/"):
+                return None
             if path in ("/_worker.js","/_headers","/_routes.json") or path.startswith("/api/"):
                 return None
             target=site.joinpath(*parts)
@@ -80,7 +100,13 @@ def handler(manifests,site=None,runtime=None):
         return target
 
     class Proxy(BaseHTTPRequestHandler):
-        protocol_version="HTTP/1.0"
+        # Complete Pages uses length-framed HTTP/1.1, avoiding a TLS shutdown
+        # immediately after each large data response. The nginx proxy fixture
+        # remains HTTP/1.0 because upstream framing is not always preserved.
+        protocol_version="HTTP/1.1" if site is not None else "HTTP/1.0"
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(120)
         def log_message(self,*args):
             pass
 
@@ -144,8 +170,8 @@ def handler(manifests,site=None,runtime=None):
                                           "expectedBytes":pins[name]["bytes"],"state":"server-interrupted",
                                           "errorType":type(error).__name__}),flush=True)
                                     raise
-                    except (BrokenPipeError,ConnectionResetError,ssl.SSLError):
-                        pass
+                    except (BrokenPipeError,ConnectionResetError,ssl.SSLError,TimeoutError):
+                        self.close_connection=True
                 return
             # All resources are streamed from the existing verified local nginx, not the public DNS name.
             connection=http.client.HTTPConnection("127.0.0.1",4173,timeout=120)
@@ -188,6 +214,166 @@ def handler(manifests,site=None,runtime=None):
     return Proxy
 
 
+def verify_tls_framing(port,cert):
+    # Pin the ephemeral local CA. The connection is to loopback only, with
+    # a fixed Host header; the browser separately checks the isolated origin.
+    trust=ssl.create_default_context(cafile=str(cert))
+    trust.check_hostname=False
+    connection=http.client.HTTPSConnection("127.0.0.1",port,context=trust,timeout=15)
+    try:
+        headers={"Host":HOST,"Accept-Encoding":"identity"}
+        connection.request("GET",MANIFEST,headers=headers)
+        response=connection.getresponse()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert int(response.headers["Content-Length"])>0
+        assert len(response.read())==int(response.headers["Content-Length"])
+        sock=connection.sock
+        assert sock is not None
+        path=MANIFEST.removesuffix("rhmath-chinese-overlay.json")+"busytex_biber.js"
+        connection.request("HEAD",path,headers=headers)
+        response=connection.getresponse()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert int(response.headers["Content-Length"])==3688 and response.read()==b""
+        assert connection.sock is sock
+        connection.request("GET",path,headers=headers)
+        response=connection.getresponse()
+        body=response.read()
+        assert response.status==200 and response.version==11 and not response.will_close
+        assert len(body)==3688 and hashlib.sha256(body).hexdigest()==bridge.PREVIEW_EXTRA["busytex_biber.js"]["sha256"]
+        assert connection.sock is sock
+        print("PASS: actual local TLS HTTP/1.1 manifest/HEAD/GET framing and persistent socket, fixed wrapper bytes",flush=True)
+    finally:
+        connection.close()
+
+
+def phase(name):
+    # Flush before each potentially blocking browser API; usable even if the
+    # outer command deadline terminates the process before its final report.
+    print("TLS_BROWSER_PHASE "+json.dumps({"phase":name}),flush=True)
+
+
+def bounded_browser_probe(page, expression, argument=None, *, timeout):
+    # evaluate() awaits returned promises without a Playwright timeout.
+    # Start the async work without returning its promise, then use a bounded
+    # wait_for_function. The outer process deadline still covers driver hangs.
+    page.evaluate("""arg=>{
+        const probe=globalThis.__rhmathAcceptanceProbe={done:false};
+        Promise.resolve().then(()=>("""+expression+""")(arg))
+          .then(value=>{probe.value=value;probe.done=true},
+                error=>{probe.error=String(error).slice(0,240);probe.done=true});
+    }""",argument)
+    page.wait_for_function("globalThis.__rhmathAcceptanceProbe?.done===true",timeout=timeout)
+    result=page.evaluate("globalThis.__rhmathAcceptanceProbe")
+    if "error" in result:
+        raise AssertionError(result["error"])
+    return result["value"]
+
+
+def worker_network_differential(browser):
+    """Read the same immutable bytes in a dedicated Worker with two routing modes.
+
+    The selective route still blocks every non-allowlisted URL and WebSocket.
+    Neither mode changes the actual compiler acceptance or its original assertions.
+    """
+    name="texlive-rhmath-zh.data"
+    url=ORIGIN+MANIFEST.removesuffix("rhmath-chinese-overlay.json")+name
+    pin=bridge.fixed_assets()[name]
+    outcomes=[]
+    for mode in ("intercept-all","intercept-denied-only"):
+        phase("worker-"+mode+"-context")
+        network=PreviewNetwork(selective=mode=="intercept-denied-only")
+        context=browser.new_context(ignore_https_errors=True,service_workers="block")
+        finished=[]
+        failed=[]
+        try:
+            phase("worker-"+mode+"-bind")
+            network.bind(context)
+            context.on("requestfinished",lambda req:finished.append(req.url) if req.url==url else None)
+            context.on("requestfailed",lambda req:failed.append(req.failure) if req.url==url else None)
+            page=context.new_page()
+            # A fixed same-origin JSON document avoids running any site scripts.
+            phase("worker-"+mode+"-navigate")
+            page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
+            assert page.evaluate("location.origin")==ORIGIN
+            phase("worker-"+mode+"-xhr")
+            observed=bounded_browser_probe(page,"""({url,bytes,sha256})=>new Promise((resolve,reject)=>{
+                const script=`
+                self.onmessage=async({data})=>{
+                  try{
+                    const xhr=new XMLHttpRequest();
+                    xhr.open('GET',data.url);
+                    xhr.responseType='arraybuffer';
+                    xhr.timeout=60000;
+                    const buffer=await new Promise((ok,bad)=>{
+                      xhr.onload=()=>xhr.status===200&&xhr.responseURL===data.url
+                        &&xhr.getResponseHeader('Content-Length')===String(data.bytes)
+                        &&!xhr.getResponseHeader('Content-Range')
+                        ?ok(xhr.response):bad(Error('Worker response identity mismatch'));
+                      xhr.onerror=xhr.onabort=xhr.ontimeout=()=>bad(Error('Worker XHR failed'));
+                      xhr.send();
+                    });
+                    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+                      x=>x.toString(16).padStart(2,'0')).join('');
+                    self.postMessage({bytes:buffer.byteLength,sha256:digest});
+                  }catch(e){self.postMessage({error:String(e).slice(0,200)})}
+                };`;
+                const objectURL=URL.createObjectURL(new Blob([script],{type:'text/javascript'}));
+                const worker=new Worker(objectURL);
+                const finish=(error,result)=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(objectURL);error?reject(error):resolve(result)};
+                const timer=setTimeout(()=>finish(Error('Worker diagnostic timeout')),75000);
+                worker.onmessage=({data})=>finish(data.error?Error(data.error):null,data);
+                worker.onerror=()=>finish(Error('Worker diagnostic error'));
+                worker.postMessage({url,bytes,sha256});
+            })""",{"url":url,**pin},timeout=90000)
+            assert observed==pin, "Dedicated Worker received wrong fixed bytes"
+            network.verify()
+            outcomes.append({"mode":mode,"observed":observed,"completedEvents":len(finished),"failedEvents":failed})
+        finally:
+            phase("worker-"+mode+"-close-context")
+            context.close()
+            network.verify()
+    print("WORKER_NETWORK_DIFFERENTIAL "+json.dumps({"scope":"diagnostic-only-not-compiler-acceptance","outcomes":outcomes}),flush=True)
+
+
+def verify_selective_blocking(browser):
+    # Exercise the same network policy used by the complete-site compiler.
+    # Deliberately denied requests stay in this separate negative-test context.
+    phase("selective-negative-context")
+    network=PreviewNetwork(selective=True)
+    context=browser.new_context(ignore_https_errors=True,service_workers="block")
+    phase("selective-negative-bind")
+    network.bind(context)
+    denied=[]
+    context.on("requestfailed",lambda req:denied.append(req.url))
+    try:
+        phase("selective-negative-new-page")
+        page=context.new_page()
+        phase("selective-negative-navigate")
+        page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
+        assert page.evaluate("location.origin")==ORIGIN
+        phase("selective-negative-http")
+        assert bounded_browser_probe(page,"""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""",timeout=10000)
+        assert "https://blocked.invalid/resource" in denied
+        phase("selective-negative-websocket")
+        assert bounded_browser_probe(page,"""()=>new Promise(resolve=>{
+            const socket=new WebSocket('wss://'+location.host+'/blocked-test');
+            const timer=setTimeout(()=>{socket.close();resolve(false)},5000);
+            socket.onopen=()=>{clearTimeout(timer);socket.close();resolve(false)};
+            socket.onclose=()=>{clearTimeout(timer);resolve(true)};
+        })""",timeout=10000)
+        assert network.blocked>=2
+        try:
+            network.verify()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Denied network attempts were not reported")
+        print("PASS: selective network blocks nonlocal HTTPS and same-origin WebSocket; negative context only",flush=True)
+    finally:
+        phase("selective-negative-close-context")
+        context.close()
+
+
 def verify_explicit_selection(browser):
     network=PreviewNetwork()
     context=browser.new_context(ignore_https_errors=True,service_workers="block")
@@ -196,15 +382,15 @@ def verify_explicit_selection(browser):
     context.on("request",lambda req:attempted.append(req.url))
     try:
         page=context.new_page()
-        for query in ("",QUERY+"&x=1",QUERY):
+        for query in ("",QUERY+"&x=1","?rhmath-runtime=capacity1g" if QUERY.endswith("-v1") else "?rhmath-runtime=capacity1g-v1",QUERY):
             page.goto(ORIGIN+"/latex.html"+query,wait_until="domcontentloaded",timeout=30000)
             if query==QUERY:
                 expect(page.locator("#unifiedBusytex")).to_be_checked()
-                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text(SELECTION_LABEL)
                 page.locator("#unifiedBusytex").uncheck()
                 expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
                 page.locator("#unifiedBusytex").check()
-                expect(page.locator("#runtimeSelectionInfo")).to_contain_text("1 GiB 独立预览候选内核")
+                expect(page.locator("#runtimeSelectionInfo")).to_contain_text(SELECTION_LABEL)
             else:
                 expect(page.locator("#unifiedBusytex")).not_to_be_checked()
                 expect(page.locator("#runtimeSelectionInfo")).to_contain_text("旧 Siglum")
@@ -239,22 +425,32 @@ def reject_old_manifest(browser):
         assert page.locator('iframe[src^="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         assert page.locator("#pdfActions").is_hidden()
         network.verify()
-        print("PASS: explicit preview rejects baseline manifest before compiler resources",flush=True)
+        print("PASS: explicit candidate rejects wrong manifest before compiler resources",flush=True)
     finally:
         context.close()
         network.verify()
 
 
 def main():
+    global HOST, ORIGIN, MANIFEST, QUERY, SELECTION_LABEL
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
     parser.add_argument("--site",type=Path)
     parser.add_argument("--runtime",type=Path)
+    parser.add_argument("--production-candidate",action="store_true",help="Only local TLS with fixed production origin; never public DNS")
     args=parser.parse_args()
     if bool(args.site)!=bool(args.runtime):
         parser.error("--site and --runtime must be supplied together")
     site=args.site.resolve(strict=True) if args.site else None
     runtime=args.runtime.resolve(strict=True) if args.runtime else None
+    if args.production_candidate:
+        if site is None:
+            parser.error("production candidate requires complete site and runtime")
+        HOST="rhmath.pages.dev"
+        ORIGIN="https://"+HOST
+        MANIFEST="/texlyre/core/busytex/capacity1g-v1/rhmath-chinese-overlay.json"
+        QUERY="?rhmath-runtime=capacity1g-v1"
+        SELECTION_LABEL="1 GiB 正式发布候选内核"
     identity=None
     if site is not None:
         assert site.is_dir() and runtime.is_dir()
@@ -268,12 +464,12 @@ def main():
 
     if not __debug__:
         raise RuntimeError("Assertions must remain enabled")
-    old,new=reports()
-    manifests=[new]
+    old,new,production=reports()
+    manifests=[production if args.production_candidate else new]
     result={"scope":"isolated-local-tls-preview-not-cloudflare","origin":ORIGIN,
             "releaseReady":False,"remoteWriteAllowed":False,"trials":{}}
     if site is not None:
-        result.update(scope="isolated-complete-pages-tls-not-cloudflare",siteIdentity=identity)
+        result.update(scope="isolated-production-candidate-tls-not-cloudflare" if args.production_candidate else "isolated-complete-pages-tls-not-cloudflare",siteIdentity=identity)
     with tempfile.TemporaryDirectory() as folder:
         cert=Path(folder)/"cert.pem"
         key=Path(folder)/"key.pem"
@@ -288,24 +484,48 @@ def main():
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
+            if site is not None:
+                verify_tls_framing(port,cert)
             # Chromium's fixed host resolver sends the named HTTPS origin solely to local TLS.
             # The request allowlist additionally rejects every other HTTP(S)/WebSocket destination.
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
             with sync_playwright() as p:
-                browser=p.chromium.launch(args=launch_args)
-                try:verify_explicit_selection(browser)
-                finally:browser.close()
-                for label,engine,viewport in (("preview-xe","xelatex",{"width":1280,"height":900}),
-                                             ("preview-lua","lualatex",{"width":390,"height":844})):
+                if site is not None:
+                    phase("diagnostic-browser-launch")
                     browser=p.chromium.launch(args=launch_args)
                     try:
-                        result["trials"][label]=bridge.trial(browser,engine,viewport,label,
-                            network=PreviewNetwork(),origin=ORIGIN,preview=True)
+                        phase("selective-negative-start")
+                        verify_selective_blocking(browser)
+                        phase("worker-differential-start")
+                        worker_network_differential(browser)
                     finally:
+                        phase("diagnostic-browser-close")
                         browser.close()
-                manifests[0]=old
+                phase("explicit-selection-browser-launch")
                 browser=p.chromium.launch(args=launch_args)
                 try:
+                    phase("explicit-selection-start")
+                    verify_explicit_selection(browser)
+                finally:
+                    phase("explicit-selection-browser-close")
+                    browser.close()
+                print("COMPILER_NETWORK_MODE "+("intercept-denied-only" if site is not None else "intercept-all"),flush=True)
+                for label,engine,viewport in (("preview-xe","xelatex",{"width":1280,"height":900}),
+                                             ("preview-lua","lualatex",{"width":390,"height":844})):
+                    phase(label+"-browser-launch")
+                    browser=p.chromium.launch(args=launch_args)
+                    try:
+                        phase(label+"-compiler-start")
+                        result["trials"][label]=bridge.trial(browser,engine,viewport,label,
+                            network=PreviewNetwork(selective=site is not None),origin=ORIGIN,preview=True,production_candidate=args.production_candidate)
+                    finally:
+                        phase(label+"-browser-close")
+                        browser.close()
+                manifests[0]=new if args.production_candidate else old
+                phase("wrong-manifest-browser-launch")
+                browser=p.chromium.launch(args=launch_args)
+                try:
+                    phase("wrong-manifest-start")
                     reject_old_manifest(browser)
                     result["trials"]["reject-baseline"]={"status":"pass"}
                 finally:
@@ -315,6 +535,7 @@ def main():
                 print("PASS: exact complete Pages default-off HTML, no rewrite; fixed handoff runtime",flush=True)
             result["complete"]=True
         finally:
+            phase("tls-server-shutdown")
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)

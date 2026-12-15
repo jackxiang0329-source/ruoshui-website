@@ -56,11 +56,12 @@ def verify_http(network, pins):
     print("PASS: full served byte identities", len(pins), flush=True)
     return {"resources":len(pins),"bytes":sum(pin["bytes"] for pin in pins.values())}
 
-def trial(browser, engine, viewport, label, cancel_first=False, *, network=None, origin=ORIGIN, preview=False):
+def trial(browser, engine, viewport, label, cancel_first=False, *, network=None, origin=ORIGIN, preview=False, production_candidate=False):
     started=time.monotonic()
     network = network or LocalPublicationNetwork(ORIGIN)
-    prefix = origin + "/texlyre/core/busytex/"
-    query = "?rhmath-runtime=capacity1g" if preview else ""
+    assert not production_candidate or (preview and origin=="https://rhmath.pages.dev")
+    prefix = origin + "/texlyre/core/busytex/" + ("capacity1g-v1/" if production_candidate else "")
+    query = "?rhmath-runtime=capacity1g-v1" if production_candidate else "?rhmath-runtime=capacity1g" if preview else ""
     bridge_selector = 'iframe[src="/texlyre/rhmath-bridge/bridge.html'+query+'"]'
     context = browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True, ignore_https_errors=preview)
     network.bind(context)
@@ -167,9 +168,54 @@ def trial(browser, engine, viewport, label, cancel_first=False, *, network=None,
         print("PDF_ZIP_VERIFIED "+json.dumps({"trial":label,"engine":engine,"pdfBytes":len(raw),
               "pdfSha256":hashlib.sha256(raw).hexdigest(),"embeddedFonts":sorted(embedded),
               "completedRequired":[name for name in PAIR+OVERLAY+('busytex_biber.js',) if prefix+name in finished]}),flush=True)
-        for name in PAIR+OVERLAY+('busytex_biber.js',):
-            assert prefix+name in finished, "No completed HTTP GET: "+name
+        required=PAIR+OVERLAY+('busytex_biber.js',)
+        # Freeze the original compiler request evidence BEFORE any diagnostic
+        # fetch. The latter may never satisfy the original assertion.
+        missing=[name for name in required if prefix+name not in finished]
+        if preview and "texlive-rhmath-zh.data" in missing:
+            name="texlive-rhmath-zh.data"
+            pin=fixed_assets()[name]
+            event_offset=len(trace)
+            try:
+                observation=page.evaluate("""async ({url,bytes,sha256})=>{
+                    const r=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',
+                        signal:AbortSignal.timeout(60000)});
+                    if(r.status!==200||r.redirected||r.url!==url||r.headers.has('Content-Range')
+                        ||r.headers.get('Content-Length')!==String(bytes)
+                        ||r.headers.get('Content-Type')?.split(';')[0]!=='application/octet-stream'
+                        ||!r.body)throw Error('diagnostic response identity mismatch');
+                    const buffer=new Uint8Array(bytes),reader=r.body.getReader();
+                    let offset=0,complete=false;
+                    try{
+                        for(;;){
+                            const {done,value}=await reader.read();
+                            if(done){complete=true;break}
+                            if(offset+value.byteLength>bytes)throw Error('diagnostic body too large');
+                            buffer.set(value,offset);offset+=value.byteLength;
+                        }
+                    }finally{
+                        if(!complete){try{await reader.cancel()}catch{}}
+                        reader.releaseLock();
+                    }
+                    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+                        x=>x.toString(16).padStart(2,'0')).join('');
+                    return {bytes:offset,sha256:digest,identityVerified:offset===bytes&&digest===sha256};
+                }""",{"url":prefix+name,**pin})
+                print("INDEPENDENT_BROWSER_READBACK "+json.dumps({
+                    "trial":label,"name":name,"observation":observation,
+                    "events":[e for e in trace[event_offset:] if e.get("path")==urlsplit(prefix+name).path],
+                    "scope":"diagnostic-only-not-original-compile-request"
+                }),flush=True)
+            except Exception as error:
+                print("INDEPENDENT_BROWSER_READBACK "+json.dumps({
+                    "trial":label,"name":name,"error":str(error)[:500],
+                    "scope":"diagnostic-only-not-original-compile-request"
+                }),flush=True)
+        for name in required:
+            assert name not in missing, "No completed HTTP GET: "+name
         assert not any("/rhmath-texlive/" in url or url.endswith("/static/latex/worker.js") for url in attempted)
+        if production_candidate:
+            assert not any(url.startswith(origin+"/texlyre/core/busytex/") and not url.startswith(prefix) for url in attempted), "Unversioned resource request in production candidate"
         network.verify()
         print("PASS:",label,engine,"six embedded fonts, actual PDF text, original ZIP bytes, fixed pair GET and bridge cleanup",flush=True)
         return {"status":"pass","pdfBytes":len(raw),"pdfSha256":hashlib.sha256(raw).hexdigest(),"cancelledBeforeRetry":cancel_first,"engine":engine,"viewport":viewport,"elapsedMs":round((time.monotonic()-started)*1000),"embeddedFonts":sorted(embedded)}

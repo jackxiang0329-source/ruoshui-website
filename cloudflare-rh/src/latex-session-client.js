@@ -1,12 +1,13 @@
 // One ephemeral same-origin browsing context per operation. This is lifecycle isolation,
 // not a security boundary; the trusted compiler script has the same origin as RHMath.
-import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PREVIEW_QUERY,sessionRuntime} from '../latex-workbench/quick/unified-runtime-pins.mjs';
+import {CAPACITY_PREVIEW_RELEASE,CAPACITY_PRODUCTION_RELEASE,runtimeSessionQuery,sessionRuntime} from '../latex-workbench/quick/unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,UNIFIED_BRIDGE} from '../latex-workbench/quick/unified-compile.mjs';
 export const protocol='rhmath-latex-session-v1';
 // Freeze the real document selection for its lifetime, including cached PDFs.
 // A different profile requires a fresh navigation, not a history query change.
 const documentRuntime=typeof window==='undefined'?null:sessionRuntime(window.location);
 export const explicitCapacityPreview=()=>documentRuntime===CAPACITY_PREVIEW_RELEASE;
+export const explicitCapacityProduction=()=>documentRuntime===CAPACITY_PRODUCTION_RELEASE;
 export function compileInSession(payload,{signal,onProgress=()=>{},host=window,createFrame=()=>document.createElement('iframe'),mount=frame=>document.body.append(frame),startupMs=20000,runtime='siglum'}={}){
  if(!['siglum','busytex'].includes(runtime))throw Error('无效编译运行时');
  const unified=runtime==='busytex',expectedProtocol=unified?UNIFIED_PROTOCOL:protocol;
@@ -41,7 +42,7 @@ export function compileInSession(payload,{signal,onProgress=()=>{},host=window,c
    frame.hidden=true;frame.title='独立 LaTeX 编译会话';frame.setAttribute('aria-hidden','true');
    frame.setAttribute('sandbox','allow-scripts allow-same-origin');
    // Fixed HTML only. Neither source text nor user paths are interpolated.
-   if(unified)frame.src=UNIFIED_BRIDGE+(expectedRuntime===CAPACITY_PREVIEW_RELEASE?CAPACITY_PREVIEW_QUERY:'');
+   if(unified)frame.src=UNIFIED_BRIDGE+runtimeSessionQuery(expectedRuntime);
    else frame.srcdoc='<!doctype html><meta charset="utf-8"><script type="module" src="/static/latex/session.js"></script>';
    timer=setTimeout(()=>finish(Error('独立编译会话启动超时；请检查当前同源编译服务')),startupMs);
    mount(frame);

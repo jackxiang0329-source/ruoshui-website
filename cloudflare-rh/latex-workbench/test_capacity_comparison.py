@@ -18,7 +18,7 @@ class ComparisonTests(unittest.TestCase):
                     "--output", str(out)]
             # Orchestration cases mock already-validated browser evidence;
             # dedicated parser cases below exercise real log files.
-            with patch.object(runner, "summarize_trial_log", return_value={"complete": True}), \
+            with patch.object(runner, "summarize_trial_log", return_value={"complete": True}) as summarize, \
                     patch("sys.argv", argv), patch.object(runner, "fixed_assets", return_value={}), \
                     patch.object(runner, "candidate_identities", return_value={"test": "synthetic"}), \
                     patch.object(runner, "verified_overlay", return_value=root / "report.json"), \
@@ -29,6 +29,7 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(trial.call_args_list[1].args[4], root / "candidate")
                 self.assertEqual(trial.call_args_list[1].args[6], 3)
                 self.assertEqual(trial.call_args_list[1].args[7], "article")
+                self.assertEqual([call.kwargs["expected_limit"] for call in summarize.call_args_list], [603979776, 1073741824])
             report = json.loads((out / "comparison.json").read_text())
             self.assertFalse(report["releaseReady"])
             self.assertEqual(report["scope"], runner.SCOPE)
@@ -52,11 +53,11 @@ class ComparisonTests(unittest.TestCase):
 
 
 class BrowserEvidenceTests(unittest.TestCase):
-    def summarize(self, lines, code=0, repetitions=2, fixture="article"):
+    def summarize(self, lines, code=0, repetitions=2, fixture="article", expected_limit=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "browser.log"
             path.write_text("\n".join(lines), encoding="utf-8")
-            return runner.summarize_trial_log(path, repetitions, code, fixture)
+            return runner.summarize_trial_log(path, repetitions, code, fixture, expected_limit)
 
     def test_complete_pass(self):
         rows = self.summarize(["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass",
@@ -95,6 +96,24 @@ class BrowserEvidenceTests(unittest.TestCase):
         self.assertFalse(self.summarize([start, end, end], repetitions=1)["complete"])
         self.assertFalse(self.summarize([end, start], repetitions=1)["complete"])
         self.assertFalse(self.summarize([start, end], code=1, repetitions=1)["complete"])
+
+    def test_capacity_limit_must_match_runtime_pair(self):
+        rows = ["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail",
+                'CAPACITY: lua/article/cold-1 {"requestedBytes":603992064,"limitBytes":603979776}']
+        self.assertTrue(self.summarize(rows, code=1, repetitions=1, expected_limit=603979776)["complete"])
+        self.assertFalse(self.summarize(rows, code=1, repetitions=1, expected_limit=1073741824)["complete"])
+        expanded = rows[:-1]+['CAPACITY: lua/article/cold-1 {"requestedBytes":1073750016,"limitBytes":1073741824}']
+        self.assertTrue(self.summarize(expanded, code=1, repetitions=1, expected_limit=1073741824)["complete"])
+        self.assertFalse(self.summarize(expanded, code=1, repetitions=1, expected_limit=603979776)["complete"])
+
+    def test_failure_without_fresh_browser_is_not_complete_comparison(self):
+        rows = ["START: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 fail"]
+        self.assertFalse(self.summarize(rows, code=1, repetitions=1)["complete"])
+
+    def test_unexpected_engine_or_malformed_terminal_is_not_ignored(self):
+        rows = ["START: lua/article/cold-1", "COLD-PROCESS: lua/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 pass"]
+        for extra in ("START: xe/article/cold-1", "TRIAL-RESULT: lua/article/cold-1 unknown", "CAPACITY: invalid"):
+            self.assertFalse(self.summarize(rows+[extra], repetitions=1)["complete"])
 
     def test_invalid_capacity_evidence_cannot_pass(self):
         start = "START: lua/article/cold-1"

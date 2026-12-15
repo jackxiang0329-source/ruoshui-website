@@ -513,6 +513,35 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
+        # Real bounded TeX grouping-stack exhaustion, not an injected result or
+        # a fabricated log. Check the independent workbench's recovery behavior.
+        capacity_source=r"\documentclass{article}\begin{document}\def\RHMathCapacity{\begingroup\RHMathCapacity}\RHMathCapacity\end{document}"
+        capacity_engine=engines[0]
+        page.select_option("#engine",capacity_engine)
+        page.select_option("#collection","basic")
+        page.fill("#source",capacity_source)
+        page.check("#autoCompile")
+        page.click("#compile")
+        expect(page.locator("#compile")).to_be_enabled(timeout=950000)
+        expect(page.locator("#log")).to_contain_text("TeX capacity exceeded")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#compileInfo")).to_contain_text("已关闭自动编译")
+        expect(page.locator("#download")).to_be_hidden()
+        expect(page.locator("#source")).to_have_value(capacity_source)
+        expect(page.locator("#engine")).to_have_value(capacity_engine)
+        with page.expect_download() as failure_log:
+            page.click("#logDownload")
+        assert "TeX capacity exceeded" in Path(failure_log.value.path()).read_text(encoding="utf-8")
+        with page.expect_download() as preserved:
+            page.click("#exportZip")
+        with zipfile.ZipFile(preserved.value.path()) as archive:
+            assert archive.read("main.tex").decode("utf-8")==capacity_source
+        page.fill("#source",r"\documentclass{article}\begin{document}RHMathCapacityRecovery\end{document}")
+        page.wait_for_timeout(5500)
+        expect(page.locator("#download")).to_be_hidden()
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        compile_pdf(page,capacity_engine,"basic",("RHMathCapacityRecovery",))
+        print("PASS: actual TeX capacity fault stops auto compilation, preserves original ZIP/log and permits explicit recovery",flush=True)
         browser.close()
         raise SystemExit(0)
     if args.mode in ("book","remote-book"):
