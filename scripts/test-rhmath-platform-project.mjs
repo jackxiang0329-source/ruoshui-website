@@ -573,3 +573,25 @@ const manualOnly=apply(newProject(id(241),'未接入模块'),{type:'add-task',ta
 assert.equal(projectWorkflowView(manualOnly).levels[0][0].eligible,false);
 assert.equal(projectWorkflowView(manualOnly).levels[0][0].ready,false);
 console.log('工作流选择资格与执行就绪分别判定合同通过');
+
+ // Transaction stub tests actual store control flow, not browser IndexedDB behavior.
+ {
+  let saved=structuredClone(q),writes=0;
+  const db={transaction(name,mode){
+   assert.equal(name,'projects');assert.equal(mode,'readwrite');
+   let pending=0,aborted=false;
+   const tx={abort(){aborted=true;queueMicrotask(()=>tx.onabort())},objectStore(){
+    function request(value){const req={result:value};pending++;queueMicrotask(()=>{if(aborted)return;req.onsuccess();pending--;if(!pending&&!aborted)queueMicrotask(()=>{if(!aborted)tx.oncomplete()})});return req}
+    return {get(key){assert.equal(key,saved.id);return request(structuredClone(saved))},put(value){writes++;saved=structuredClone(value);return request(value.id)}}
+   }};
+   return tx;
+  }};
+  const {commitProject}=await import('../cloudflare-rh/public/research-project-store.mjs');
+  assert.deepEqual(await commitProject(db,q.id,q.revision,{type:'add-file',file:{...f,name:'同内容.csv'}}),q);
+  assert.equal(writes,0);
+  await assert.rejects(commitProject(db,q.id,0,{type:'add-file',file:f}),/版本/);
+  await assert.rejects(commitProject(db,q.id,q.revision,{type:'add-file',file:{...f,bytes:9}}),/冲突/);
+  assert.equal(writes,0);
+  const updated=await commitProject(db,q.id,q.revision,{type:'rename',title:'新名称'});
+  assert.equal(updated.revision,q.revision+1);assert.equal(writes,1);assert.deepEqual(saved,updated);
+ }
