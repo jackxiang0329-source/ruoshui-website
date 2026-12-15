@@ -16,7 +16,7 @@
 
 1. 从 Cobalt 官方包选择已审核的版本与镜像摘要，在模板目录创建本地 `.env`，设置 `COBALT_IMAGE=ghcr.io/imputnet/cobalt@sha256:<已核对摘要>`、`COBALT_API_URL=https://<你的媒体域名>/`。不采用自动更新或不固定的 latest。
 2. 执行 `node init-keys.mjs`（Node 22），产生本地 keys.json 与 rhmath-media-secrets.local。两个文件不能提交；确认容器运行用户对挂载的 keys.json 有最小读取权限（不要直接公开文件），按需配置 UID/GID 或 ACL。失败时检查是否部分生成，不能直接覆盖已有密钥。
-3. 使用 `docker compose config --quiet` 检查配置后运行 `docker compose up -d`。模板仅绑定 127.0.0.1:9000；另行配置 TLS 反向代理、拒绝访问内部地址的出站策略及流量预算。反向代理应关闭 URL 查询及令牌日志。初始限额：单实例、1 CPU、1 GiB、30 分钟视频、每分钟 10 次解析、每分钟 20 次 tunnel 请求。按实际压力测试调整；应用层限制不等于全主机流量上限。
+3. 先运行 `node scripts/deploy/cobalt/check-config.mjs`（从仓库根目录执行），只验证本地 `.env` 的固定镜像及独立 HTTPS 域名格式，不访问网络、不输出密钥。通过后在模板目录使用 `docker compose config --quiet` 检查配置，再运行 `docker compose up -d`。格式预检不是镜像内容、DNS、网络或真实实例验收。模板仅绑定 127.0.0.1:9000；另行配置 TLS 反向代理、拒绝访问内部地址的出站策略及流量预算。反向代理应关闭 URL 查询及令牌日志。初始限额：单实例、1 CPU、1 GiB、30 分钟视频、每分钟 10 次解析、每分钟 20 次 tunnel 请求。按实际压力测试调整；应用层限制不等于全主机流量上限。
 4. 把对应配置安全写入现有 rhmath Pages 的环境变量和 Secrets，不在代码或 Actions 日志中打印。上游 API key 必须符合 Cobalt UUIDv4 格式；RHMath 拒绝官方 api.cobalt.tools、IP 字面量、无效或过长密钥配置。
 5. 在媒体页面输入访问口令，点击“检查实例状态”。此操作使用上游 GET / 核对版本和登记平台，不证明解析鉴权或下载成功；之后以自有或获授权的公开视频测试视频、音频、无声模式以及真实文件保存。核对签名 URL 有效期及文件内容。只有完整链路验收后才能标记生产可用。
 

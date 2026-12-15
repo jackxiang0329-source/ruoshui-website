@@ -6,6 +6,8 @@ on:
       - 'cloudflare-rh/src/media*'
       - 'cloudflare-rh/src/worker.js'
       - 'scripts/test-rhmath-media*.mjs'
+      - 'scripts/test-rhmath-cobalt*.mjs'
+      - 'scripts/deploy/cobalt/**'
       - '.github/workflows/rhmath-media-gateway-acceptance.yml'
   workflow_dispatch:
 permissions:
@@ -25,6 +27,8 @@ jobs:
           node --check cloudflare-rh/src/worker.js
           node --check cloudflare-rh/public/toolbox/media.js
           node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-cobalt-config.mjs
+          node scripts/test-rhmath-cobalt-keys.mjs
           node --experimental-sqlite scripts/test-rhmath-worker-resource-isolation.mjs
           node scripts/test-rhmath-media-upstream-limit.mjs
           node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs
