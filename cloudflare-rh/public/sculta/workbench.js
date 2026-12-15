@@ -1,13 +1,15 @@
 import {parseScript,messages,canRepair} from './ai-core.mjs';
 import {assetName,validateAsset,encodeProject,decodeProject,ASSET_LIMIT,PROJECT_LIMIT} from './project-core.mjs';
 import {validate} from './model-core.mjs';
+import {templateScript} from './templates.mjs';
+import {imageMime,imageParts} from './image-core.mjs';
 const $=id=>document.getElementById(id);
 const examples={flange:'units("mm")\nflange = box(80, 40, 8) | cut(cyl(10, 20))',box:'units("mm")\nbody = box(60, 40, 20) | bevel(vertical, 2)',assembly:'units("mm")\nbase = box(40, 40, 4)\npost = cyl(5, 20, z0=4)'};
 const mime={glb:'model/gltf-binary',stl:'model/stl',step:'application/step',obj:'text/plain','3mf':'model/3mf',svg:'image/svg+xml',png:'image/png'};
 examples.geometry='units("mm")\nsolid = box(30, 30, 30)';examples.pipe='units("mm")\npipe = cyl(15, 40) | cut(cyl(10, 60))';
 let active=null,previewUrl=null,verifiedCode=null,viewer=null,asset=null;
 const status=s=>{$('status').textContent=s},aiStatus=s=>{$('aiStatus').textContent=s};
-function controls(){const busy=!!active;for(const id of ['run','spec','generate','profile','loadExample','view','format','protocol','endpoint','model','key','task','repair','revise','meshFile','projectFile','importMesh','removeMesh','openProject','saveProject'])$(id).disabled=busy;$('code').readOnly=busy;$('cancel').disabled=!busy;$('export').disabled=busy||verifiedCode!==$('code').value;$('interactive').disabled=$('export').disabled;$('resetView').disabled=busy||!viewer}
+function controls(){const busy=!!active;for(const id of ['run','spec','generate','profile','loadExample','view','format','protocol','endpoint','model','key','task','repair','revise','meshFile','projectFile','importMesh','removeMesh','openProject','saveProject','template','paramA','paramB','paramC','applyTemplate','referenceImages','visionConsent'])$(id).disabled=busy;$('code').readOnly=busy;$('cancel').disabled=!busy;$('export').disabled=busy||verifiedCode!==$('code').value;$('interactive').disabled=$('export').disabled;$('resetView').disabled=busy||!viewer}
 function closeViewer(){viewer?.dispose();viewer=null;$('viewer').hidden=true;$('viewerStatus').textContent=''}
 function clearPreview(){closeViewer();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$('preview').hidden=true;$('preview').removeAttribute('src');$('report').textContent=''}
 function save(bytes,name,type){const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -37,14 +39,20 @@ $('generate').onclick=()=>task(async signal=>{
  const demand=$('task').value.trim(),repair=$('repair').checked,prior=$('revise').checked?$('code').value:'';
  if(!demand||!config.key.trim()||!config.model)throw Error('请填写建模需求、API Key 与具体模型 ID');
  const endpoint=aiEndpoint(config.endpoint,config.protocol,config.model);
- if(!confirm('向 '+endpoint+' 发送建模需求、引擎规范'+(prior?'及当前脚本':'')+'？模型：'+config.model+'。最多 '+(repair?2:1)+' 次计费请求；自动修复时会发送候选脚本与本地报错。'))return;
+ const files=[...$('referenceImages').files];
+ if(files.length>2||files.some(file=>file.size>2*1024*1024||!file.size))throw Error('最多两张参考图片，每张 2 MiB');
+ if(files.length&&!$('visionConsent').checked)throw Error('请确认所选模型支持视觉输入且同意发送图片');
+ if(!confirm('向 '+endpoint+' 发送建模需求、引擎规范'+(prior?'及当前脚本':'')+(files.length?'及 '+files.length+' 张原始参考图片（可能含元数据）':'')+'？模型：'+config.model+'。最多 '+(repair?2:1)+' 次计费请求；自动修复时会发送候选脚本与本地报错。'))return;
+ const images=[];
+ for(const file of files){const bytes=new Uint8Array(await file.arrayBuffer());signal.throwIfAborted();const type=imageMime(bytes);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));images.push('data:'+type+';base64,'+btoa(binary))}
+ imageParts(images);
  const spec=(await local('spec','',signal)).spec;
  let candidate='',error='';
  try{for(let attempt=0;attempt<=(repair?1:0);attempt++){
   signal.throwIfAborted();aiStatus('模型请求 '+(attempt+1)+' / '+(repair?2:1)+'；可能产生费用');
   const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(Error('模型请求超时')),120000);
   const abort=()=>timeout.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});
-  try{signal.throwIfAborted();candidate=parseScript(await requestAiProject({...config,messages:messages({task:demand,spec,prior:attempt?candidate:prior,error}),signal:timeout.signal}))}finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+  try{signal.throwIfAborted();candidate=parseScript(await requestAiProject({...config,messages:messages({task:demand,spec,prior:attempt?candidate:prior,error,images:attempt?[]:images}),signal:timeout.signal}))}finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
   try{const data=await local('preview',candidate,signal);signal.throwIfAborted();$('code').value=candidate;show(data,candidate);aiStatus('AI 脚本通过严格几何检查；请核对实际尺寸与需求。');return}
   catch(e){if(signal.aborted||attempt||!repair||!canRepair(e))throw e;error=e.message;aiStatus('本地几何检查失败，准备唯一一次修复请求。')}
  }}catch(e){aiStatus('生成未通过；原有脚本及预览未替换。');throw e}
@@ -68,6 +76,9 @@ $('openProject').onclick=()=>task(async signal=>{
  const raw=await file.text();signal.throwIfAborted();const p=/\.sculta$/i.test(file.name)?{code:raw,asset:null}:decodeProject(raw);
  validate(p.code,'quad','glb');setAsset(p.asset);$('code').value=p.code;invalidate();status('项目已载入，尚未验证；请生成预览。');
 });
+function templateFields(){const kind=$('template').value;$('labelA').textContent=({sphere:'半径（mm）',ellipsoid:'半轴 a（mm）',torus:'大半径（mm）',cone:'底半径（mm）',water:'O–H 距离（示意 mm）',sc:'晶格边长（示意 mm）',bcc:'晶格边长（示意 mm）',fcc:'晶格边长（示意 mm）'})[kind];$('paramBRow').hidden=!['ellipsoid','torus','cone'].includes(kind);$('labelB').textContent=kind==='ellipsoid'?'半轴 b（mm）':kind==='torus'?'小半径（mm）':'高度（mm）';$('paramCRow').hidden=kind!=='ellipsoid'}
+$('template').onchange=templateFields;templateFields();
+$('applyTemplate').onclick=()=>task(async signal=>{const code=templateScript($('template').value,{a:$('paramA').value,b:$('paramB').value,c:$('paramC').value});if(!confirm('生成模板将替换当前脚本及参考网格；通过严格检查后才生效。继续？'))return;const data=await local('preview',code,signal,'png',null);signal.throwIfAborted();setAsset(null);$('code').value=code;show(data,code)});
 $('saveCode').onclick=()=>save($('code').value,'ruoshui-model.sculta','text/plain;charset=utf-8');
 fetch('./vendor/version.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(v=>{$('version').textContent='Sculta '+v.version+' · '+v.gitHead+' / Three.js '+v.threeVersion;$('source').href=v.source}).catch(()=>{$('version').textContent='引擎尚未构建或不可用'});
-window.addEventListener('pagehide',()=>{active?.abort();clearPreview();$('key').value=''});window.addEventListener('pageshow',()=>{if(!previewUrl)verifiedCode=null;controls()});controls();
+window.addEventListener('pagehide',()=>{active?.abort();clearPreview();$('key').value='';$('referenceImages').value='';$('visionConsent').checked=false});window.addEventListener('pageshow',()=>{if(!previewUrl)verifiedCode=null;controls()});controls();

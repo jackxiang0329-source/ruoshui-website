@@ -13,3 +13,5 @@ assert.equal(canRepair({kind:'model',message:'invalid syntax'}),true);
 assert.equal(canRepair({kind:'model',message:'WebAssembly out of memory'}),false);
 assert.equal(canRepair({kind:'engine',message:'invalid'}),false);
 console.log('Sculta AI script boundary and repair policy: 10 assertions passed');
+
+const vision=messages({task:'参考照片建模',spec:'box(x,y,z)',images:['data:image/png;base64,AAAA']});assert.equal(vision[1].content[1].type,'image_url');assert.throws(()=>messages({task:'x',spec:'y',images:['data:image/svg+xml;base64,AAAA']}));
