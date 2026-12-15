@@ -14,6 +14,8 @@ const routes=[
  ['exam-ai','AI 智能组卷','教育','/exam-ai/','考试 试卷 解析 模型','service'],
  ['exam-live','在线练习','教育','/exam-live/','练习 试题','mixed'],
  ['media','本地媒体处理','媒体','/toolbox/media-local.html','音频 视频 转换','browser'],
+ ['mdnice','Markdown Nice 排版','文档','/toolbox/mdnice.html','Markdown 主题 富文本 公式 SVG PNG','mixed'],
+ ['media-download','授权视频与音频下载','媒体','/toolbox/media.html','Cobalt 公开授权链接 视频 音频 批量下载','service'],
  ['subtitles','字幕工作台','媒体','/toolbox/media-subtitles.html','字幕 SRT VTT 时间轴','browser'],
  ['network','网络诊断中心','网络','/network-lab.html','IP DNS WebRTC 测速','mixed'],
  ['pdf-collector','PDF 智能采集','采集','/pdf-collector/','下载 资料 归档','desktop'],

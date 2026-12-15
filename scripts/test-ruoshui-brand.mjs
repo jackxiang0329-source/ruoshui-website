@@ -31,7 +31,14 @@ const {resolveToolDirectoryEntry}=await import('../cloudflare-rh/public/toolbox/
 const {searchEntries}=await import('../cloudflare-rh/public/rh-unified-search.js');
 const {STORAGE_KEY,normalizePersonal,loadPersonal,savePersonal,toggleFavorite,recordLaunch,setRemember,searchRegistry}=await import('../cloudflare-rh/public/ruoshui-personal-core.mjs');
 const rows=registryEntries(),byId=new Map(rows.map(r=>[r.id,r]));
-assert.equal(rows.length,ALL_TOOLS.length+23);
+assert.equal(rows.length,ALL_TOOLS.length+25);
+assert.equal(byId.get('mdnice')?.href,'/toolbox/mdnice.html');
+assert.equal(byId.get('mdnice')?.mode,'mixed');
+assert.equal(byId.get('media-download')?.href,'/toolbox/media.html');
+assert.equal(byId.get('media-download')?.mode,'service');
+assert.ok(searchRegistry(rows,'Markdown 排版').some(r=>r.id==='mdnice'));
+assert.ok(searchRegistry(rows,'授权 视频').some(r=>r.id==='media-download'));
+for(const [name,path] of [['mdnice','toolbox/mdnice.html'],['media-download','toolbox/media.html']])assert.ok(read(root+'toolbox/index.html').includes('href="/'+path+'"'),name);
 assert.equal(byId.size,rows.length);
 assert.equal(byId.get('short-links')?.href,'/toolbox/short-links.html');
 assert.equal(byId.get('short-links-review')?.href,'/toolbox/short-links-review.html');
