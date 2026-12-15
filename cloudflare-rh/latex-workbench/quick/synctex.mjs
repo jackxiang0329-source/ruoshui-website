@@ -88,6 +88,11 @@ export function parseSync(text,paths,main,scope='project',options={}){
  if(!points.length)throw Error('未找到项目源码对应的 SyncTeX 点记录。');
  return points;
 }
+// BusyTeX 的 XeLaTeX 路径可返回 XDV 坐标；只对明确的 Xe 引擎接受已验证的标准偏移。
+export function parseBusyTexSync(text,plan,engine){
+ if(!['xe','pdf','lua'].includes(engine))throw Error('未知 SyncTeX 编译引擎。');
+ return parseSync(text,plan.enginePaths,plan.engineMain,'project',{allowXdv:engine==='xe'});
+}
 export async function decodeSync(bytes){
  if(!(bytes instanceof Uint8Array)||bytes.byteLength>MAX_TEXT)throw Error('SyncTeX 文件过大或类型无效。');
  if(bytes[0]!==31||bytes[1]!==139)return new TextDecoder('utf-8',{fatal:true}).decode(bytes);

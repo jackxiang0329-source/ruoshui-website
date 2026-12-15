@@ -18,7 +18,8 @@ const server=createServer(async(req,res)=>{try{
   headers.set('CF-Connecting-IP','203.0.113.7');
   const opts={method:req.method,headers};if(req.method==='POST'){opts.body=Readable.toWeb(req);opts.duplex='half'}
   const request=new Request(url,opts);Object.defineProperty(request,'cf',{value:{country:'US',asn:123,asOrganization:'Fixture ISP',timezone:'UTC',colo:'TEST'}});
-  const result=await networkLab(request,{});
+  const limiter={limit:async()=>({success:true})};
+  const result=await networkLab(request,{NETWORK_LAB_REQUEST_LIMITER:limiter,NETWORK_LAB_TRANSFER_LIMITER:limiter});
   res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));return;
  }
  res.writeHead(404);res.end();

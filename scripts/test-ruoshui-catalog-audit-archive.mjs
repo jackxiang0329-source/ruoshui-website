@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {exportCatalogArchive as save,restoreCatalogArchive as restore} from './catalog-audit-archive.mjs';
+import {applyCatalogSqliteRelease as apply} from './catalog-sqlite-writer.mjs';
+import {compareCatalogReleases} from './catalog-release-diff.mjs';
+import {verifyCatalogAudit as verify} from './catalog-audit-verify.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=(fn,code)=>{assert.throws(fn,{code});n++};
+const sha=t=>createHash('sha256').update(t,'utf8').digest('hex');
+const item=(id,extra={})=>({source:'ruoshui-physics-bank',revision:'a'.repeat(40),sourceId:id,title:'合成测试',publishedAt:'2026-12-10T00:00:00Z',review:'human-approved',rights:'metadata-redistribution-approved',approvalRef:'test-'+id,...extra});
+const m=(...items)=>({schema:1,items}),digest=x=>compareCatalogReleases(x,x).nextDigest;
+const a=item('A'),b=item('B'),b2={...b,title:'恢复发布',approvalRef:'test-B2'};
+const versions=[m(),m(a,b),m(a),m(a,b2)];
+const args=(v,next=versions[v+1])=>({previous:versions[v],next,expectedVersion:v,expectedDigest:digest(versions[v])});
+const migrations=['0001_public_catalog.sql','0002_catalog_audit.sql'].map(f=>readFileSync(new URL('../cloudflare-rh/catalog-migrations/d1/'+f,import.meta.url),'utf8'));
+const open=(path=':memory:')=>{const db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');for(const sql of migrations)db.exec(sql);return db};
+const withDb=fn=>{const db=open();try{fn(db)}finally{db.close()}};
+const dir=mkdtempSync(join(tmpdir(),'rs-archive-'));let source,target;
+try{
+ source=open();for(let v=0;v<3;v++)apply(source,args(v));
+ const backup=save(source);eq(backup.sha256,sha(backup.text));eq(Object.isFrozen(backup),true);eq(save(source),backup);eq(JSON.parse(backup.text).checkpoint,verify(source));eq(source.isTransaction,false);
+ const path=join(dir,'restored.sqlite');target=open(path);eq(restore(target,backup.text,backup.sha256),verify(source));eq(save(target),backup);eq(target.isTransaction,false);eq(target.prepare('PRAGMA foreign_key_check').all(),[]);
+ target.close();target=open(path);eq(save(target),backup);bad(()=>restore(target,backup.text,backup.sha256),'target-not-empty');eq(save(target),backup);
+ bad(()=>apply(target,args(3,m(a,{...b2,title:'旧批准',approvalRef:b.approvalRef}))),'approval-reuse');eq(save(target),backup);
+ eq(apply(target,args(3,m(a,{...b2,title:'新版本',approvalRef:'test-B3'}))).version,4);eq(verify(target).version,4);eq(save(source),backup);
+ withDb(db=>{const empty=save(db);eq(restore(db,empty.text,empty.sha256),verify(db));eq(save(db),empty)});
+ withDb(db=>{bad(()=>restore(db,backup.text,'0'.repeat(64)),'checksum-mismatch');bad(()=>restore(db,backup.text+' ',backup.sha256),'checksum-mismatch');bad(()=>restore(db,null,backup.sha256),'archive-budget');bad(()=>restore(db,'x'.repeat(32*1024*1024+1),backup.sha256),'archive-budget');bad(()=>restore(db,'{',sha('{')),'invalid-archive');eq(verify(db).active,0)});
+ for(const mutate of [x=>{x.extra=true},x=>{x.rows[0].extra=true},x=>{x.schema=2},x=>{x.events=null}])withDb(db=>{const x=JSON.parse(backup.text);mutate(x);const text=JSON.stringify(x);bad(()=>restore(db,text,sha(text)),'invalid-archive');eq(verify(db).releases,0)});
+ for(const mutate of [x=>{x.checkpoint.version=99},x=>{x.rows[0].title='篡改'},x=>{x.events.pop()},x=>{x.events.reverse()},x=>{x.releases[1].digest='f'.repeat(64)},x=>{x.rows.reverse()}])withDb(db=>{const x=JSON.parse(backup.text);mutate(x);const text=JSON.stringify(x);bad(()=>restore(db,text,sha(text)),'verification-failed');eq(verify(db).releases,0);eq(db.isTransaction,false)});
+ withDb(db=>{db.exec('BEGIN');bad(()=>save(db),'transaction-unavailable');bad(()=>restore(db,backup.text,backup.sha256),'transaction-unavailable');eq(db.isTransaction,true);db.exec('ROLLBACK');db.exec('PRAGMA foreign_keys=OFF');bad(()=>save(db),'foreign-keys-disabled');bad(()=>restore(db,backup.text,backup.sha256),'foreign-keys-disabled')});
+ withDb(db=>{db.exec("CREATE TRIGGER fixture_fail BEFORE INSERT ON rs_catalog_events WHEN NEW.version=3 BEGIN SELECT RAISE(ABORT,'fixture failure'); END");bad(()=>restore(db,backup.text,backup.sha256),'verification-failed');eq(verify(db).releases,0);eq(db.isTransaction,false)});
+ source.exec("UPDATE rs_public_catalog SET title='漂移' WHERE id='physics-a'");bad(()=>save(source),'verification-failed');eq(source.isTransaction,false);
+}finally{source?.close();target?.close();rmSync(dir,{recursive:true,force:true})}
+console.log('Catalog audit archive: '+n+' assertions passed (real SQLite, temporary restore file)');

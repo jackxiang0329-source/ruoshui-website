@@ -8,7 +8,9 @@ on:
       - 'cloudflare-rh/public/_headers'
       - 'cloudflare-rh/src/network-lab*.mjs'
       - 'cloudflare-rh/src/worker.js'
-      - 'scripts/test-rhmath-network-lab.mjs'
+      - 'scripts/test-rhmath-network-core.mjs'
+      - 'scripts/test-rhmath-network-gateway.mjs'
+      - 'scripts/test-rhmath-network-ui.mjs'
       - 'scripts/test-rhmath-network-browser.mjs'
       - '.github/workflows/rhmath-network-lab.yml'
   push:
@@ -16,7 +18,9 @@ on:
     paths:
       - 'cloudflare-rh/public/network-lab*'
       - 'cloudflare-rh/src/network-lab*.mjs'
-      - 'scripts/test-rhmath-network-lab.mjs'
+      - 'scripts/test-rhmath-network-core.mjs'
+      - 'scripts/test-rhmath-network-gateway.mjs'
+      - 'scripts/test-rhmath-network-ui.mjs'
       - 'scripts/test-rhmath-network-browser.mjs'
       - '.github/workflows/rhmath-network-lab.yml'
 permissions:
@@ -38,7 +42,9 @@ jobs:
           node --check cloudflare-rh/public/network-lab-core.mjs
           node --check cloudflare-rh/src/network-lab.mjs
           node --check cloudflare-rh/src/network-lab-rdap.mjs
-          node scripts/test-rhmath-network-lab.mjs
+          node scripts/test-rhmath-network-core.mjs
+          node scripts/test-rhmath-network-gateway.mjs
+          node scripts/test-rhmath-network-ui.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

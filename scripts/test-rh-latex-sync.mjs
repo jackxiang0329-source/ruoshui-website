@@ -19,6 +19,20 @@ assert.equal(locateSync(raw.replace('Unit:1','Unit:2'),identity,identity.doc,'te
 assert.equal(locateSync(null,identity,identity.doc,'tex').points.length,0);
 console.log('Main SyncTeX source identity, bounded data, exact project paths and line selection passed.');
 
+const xdv=raw.replace('Output:pdf','Output:xdv').replace('X Offset:0','X Offset:4736287').replace('Y Offset:0','Y Offset:4736287');
+const unifiedXe={...identity,runtime:'busytex',engine:'xelatex'};
+const mappedXdv=locateSync(xdv,unifiedXe,identity.doc,'tex');
+assert.deepEqual(mappedXdv.points.map(p=>[p.path,p.line,p.page]),[['main.tex',3,1],['sections/proof.tex',1,2]]);
+for(let i=0;i<ok.points.length;i++){
+ assert.ok(Math.abs(mappedXdv.points[i].x-ok.points[i].x-72)<0.001);
+ assert.ok(Math.abs(mappedXdv.points[i].y-ok.points[i].y-72)<0.001);
+}
+for(const id of [identity,{...unifiedXe,runtime:'siglum'},{...unifiedXe,engine:'pdflatex'},{...unifiedXe,engine:'lualatex'}])assert.equal(locateSync(xdv,id,identity.doc,'tex').points.length,0);
+assert.equal(locateSync(xdv.replace('Y Offset:4736287','Y Offset:0'),unifiedXe,identity.doc,'tex').points.length,0);
+assert.equal(locateSync(xdv,unifiedXe,'changed','tex').points.length,0);
+assert.deepEqual(locateSync(raw,unifiedXe,identity.doc,'tex').points,ok.points);
+console.log('Main unified XeTeX XDV origin, runtime isolation and exact source guard passed.');
+
 const gzip=new Uint8Array(gzipSync(raw));
 const decoded=await nativeSyncText(gzip);
 assert.equal(decoded.raw,raw);

@@ -4,7 +4,7 @@ import {canonical,riskData} from '../public/network-lab-core.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const allow=(request,method)=>request.method===method&&(!request.headers.has('Sec-Fetch-Site')||request.headers.get('Sec-Fetch-Site')==='same-origin')&&(!request.headers.has('Origin')||request.headers.get('Origin')===new URL(request.url).origin);
-// 可选边缘限流；已配置时失败关闭。WAF 仍需在生产项目单独配置。
+// 昂贵探测必须配置边缘限流；WAF 与总流量告警仍需独立配置。
 async function enforceLimit(binding,ip,key){
  if(!binding)return null;
  if(!canonical(ip))return json({error:'Client IP unavailable'},503);
@@ -19,7 +19,7 @@ async function boundedJson(response,max=131072){
 // 仅报告配置存在性，不把绑定存在误报为生产 WAF 已生效。
 export function networkCapabilities(env={}){
  const bound=k=>typeof env[k]?.limit==='function';
- const strict=env.NETWORK_LAB_REQUIRE_LIMITS==='1'||env.NETWORK_LAB_REQUIRE_LIMITS===true;
+ const strict=true;
  return {strict,requestLimiter:bound('NETWORK_LAB_REQUEST_LIMITER'),transferLimiter:bound('NETWORK_LAB_TRANSFER_LIMITER'),intel:!!env.NETWORK_LAB_IPNET_KEY&&bound('NETWORK_LAB_LIMITER'),rdap:bound('NETWORK_LAB_RDAP_LIMITER')};
 }
 // 总读取时限，防止慢速或无限上传占用执行资源。结束时主动取消 reader。
@@ -35,7 +35,7 @@ export async function readUpload(reader,max,timeoutMs=8000){
  }catch(e){return {status:e?.message==='deadline'?408:400,bytes}}
  finally{clearTimeout(timer);try{const pending=reader.cancel();pending?.catch(()=>{})}catch{}}
 }
-export async function networkLab(request,env){
+export async function networkLab(request,env={}){
  const url=new URL(request.url),path=url.pathname,cf=request.cf||{},ip=request.headers.get('CF-Connecting-IP')||null;
  const method={'/api/network-lab/info':'GET','/api/network-lab/ping':'GET','/api/network-lab/download':'GET','/api/network-lab/upload':'POST','/api/network-lab/intel':'POST','/api/network-lab/rdap':'POST'}[path];
  if(!method)return json({error:'Not found'},404);

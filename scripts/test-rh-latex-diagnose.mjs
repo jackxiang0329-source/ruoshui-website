@@ -105,3 +105,14 @@ const reportedLimit='Cannot enlarge memory, requested 604975104 bytes, but the l
 const capacityAdvice=compileAdvice('','',reportedLimit).find(x=>x.code==='capacity').text;
 assert.ok(capacityAdvice.includes('604975104 字节')&&capacityAdvice.includes('603979776 字节'));
 assert.ok(!compileAdvice('Cannot enlarge memory, requested 604975104 bytes,','but the limit is 603979776 bytes!','fatal: memory exhausted').find(x=>x.code==='capacity').text.includes('603979776 字节'));
+
+import {retainRuntimeTrace} from '../cloudflare-rh/src/latex-diagnose.js';
+const nominalSuccess={success:true,log:'Output written on main.pdf'};
+assert.equal(retainRuntimeTrace(nominalSuccess,'normal progress'),nominalSuccess);
+for(const hardTrace of [nativeFault,capacityLimit,'not enough memo\nry for buffer allocation']){
+ const retained=retainRuntimeTrace(nominalSuccess,hardTrace);
+ assert.equal(retained.success,true);
+ assert.equal(retained.engineTrace,hardTrace);
+ assert.notEqual(retained,nominalSuccess);
+}
+assert.equal(retainRuntimeTrace(failure('Failed to fetch'),'normal progress').engineTrace,'normal progress');

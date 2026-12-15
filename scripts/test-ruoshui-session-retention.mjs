@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {maintainExpiredSessions,SESSION_RETENTION_MS} from '../cloudflare-rh/src/session-retention.mjs';
+const sqlite=new DatabaseSync(':memory:');
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=async(f,re)=>{await assert.rejects(f,re);n++};
+try{
+ sqlite.exec(await readFile(new URL('../cloudflare-rh/account-migrations/0001_accounts.sql',import.meta.url),'utf8'));
+ const db={prepare(sql){let v=[];const s={bind(...a){v=a;return s},async first(){return sqlite.prepare(sql).get(...v)},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...v).changes)}}}};return s}};
+ const now=1800000000000,cutoff=now-SESSION_RETENTION_MS;
+ const owner='11111111-1111-1111-1111-111111111111',other='22222222-2222-2222-2222-222222222222';
+ for(const id of [owner,other])sqlite.prepare('INSERT INTO rs_accounts(id,created_at) VALUES(?,?)').run(id,0);
+ const hash=i=>i.toString(16).padStart(64,'0');
+ const insert=(i,account,expires,revoked=null,epoch=0)=>sqlite.prepare('INSERT INTO rs_sessions VALUES(?,?,?,?,?,?)').run(hash(i),account,epoch,expires-1000,expires,revoked);
+ insert(1,owner,cutoff-1000);insert(2,other,cutoff);insert(3,owner,cutoff-2000);insert(4,owner,cutoff+1);insert(5,owner,now+500);insert(6,other,now+500,now);insert(7,other,now+500,null,1);
+ const ids=()=>sqlite.prepare('SELECT token_hash FROM rs_sessions ORDER BY token_hash').all().map(r=>r.token_hash);
+ const original=ids();eq(SESSION_RETENTION_MS,2592000000);
+ eq(await maintainExpiredSessions(db,{now,limit:2}),{mode:'preview',cutoff,limit:2,eligibleInBatch:2});eq(ids(),original);
+ await bad(()=>maintainExpiredSessions(db,{now,apply:true}),/confirmation/);await bad(()=>maintainExpiredSessions(db,{now,apply:true,confirmCutoff:cutoff-1}),/confirmation/);eq(ids(),original);
+ for(const opts of [{limit:0},{limit:101},{limit:1.5},{now:0},{now:NaN},{apply:'true'}])await bad(()=>maintainExpiredSessions(db,{now,...opts}),/parameters/);
+ await bad(()=>maintainExpiredSessions(null,{now}),/storage/);
+ eq(await maintainExpiredSessions(db,{now,limit:2,apply:true,confirmCutoff:cutoff}),{mode:'apply',cutoff,limit:2,deleted:2});eq(ids(),[2,4,5,6,7].map(hash));
+ eq(await maintainExpiredSessions(db,{now}),{mode:'preview',cutoff,limit:100,eligibleInBatch:1});
+ eq(await maintainExpiredSessions(db,{now,apply:true,confirmCutoff:cutoff}),{mode:'apply',cutoff,limit:100,deleted:1});eq(ids(),[4,5,6,7].map(hash));
+ eq(await maintainExpiredSessions(db,{now,apply:true,confirmCutoff:cutoff}),{mode:'apply',cutoff,limit:100,deleted:0});
+ eq(sqlite.prepare('SELECT count(*) AS n FROM rs_accounts').get().n,2);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ eq(JSON.stringify(await maintainExpiredSessions(db,{now})).includes(hash(5)),false);
+ await bad(()=>maintainExpiredSessions({prepare(){return{bind(){return{first:async()=>({n:101})}}}}},{now}),/result/);
+ console.log('过期会话保留与清理：'+n+' 项真实 SQLite 断言通过');
+}finally{sqlite.close()}
