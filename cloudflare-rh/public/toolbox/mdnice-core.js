@@ -230,8 +230,14 @@ export async function verifyPublicJpeg(data,signal){
  if(type!=='jpeg'||n<8||n>27000||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)throw Error('不是有效的 JPEG 数据');
  const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
  try{
-  const image=new Image();image.src=url;
-  try{await image.decode()}catch{throw Error('JPEG 无法解码')}
+  let image=new Image();image.src=url;
+  try{await image.decode()}
+  catch{
+   signal?.throwIfAborted();
+   // Reuse the already validated, bounded canonical JPEG bytes; no network fallback.
+   image=new Image();image.src=data;
+   try{await image.decode()}catch{throw Error('JPEG 无法解码')}
+  }
   signal?.throwIfAborted();
   if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸无效或超限');
   return bytes;

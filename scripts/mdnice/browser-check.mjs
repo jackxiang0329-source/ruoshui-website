@@ -4,6 +4,20 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve,sep} from 'node:path';
 import {chromium,firefox,webkit} from 'playwright';
+// Report the actual product rejection rather than a generic 30s preview timeout.
+async function requireDiagramPreview(page){
+ const input=await page.locator('#diagramSource').inputValue();
+ await page.locator('#diagramRun').click();
+ await page.waitForFunction(()=>{
+  const status=document.getElementById('diagramStatus')?.textContent||'';
+  return status.startsWith('图表生成失败：')||status.startsWith('图表已生成；');
+ },null,{timeout:30000});
+ const status=await page.locator('#diagramStatus').textContent();
+ assert.ok(status.startsWith('图表已生成；'),'Diagram '+input.split(/\r?\n/)[0]+' rejected: '+status);
+ await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await page.waitForFunction(()=>{const image=document.getElementById('diagramPreview');return image.complete&&image.naturalWidth>0});
+ assert.equal(await page.locator('#diagramDownload').isEnabled(),true);
+}
 const root=resolve(process.argv[2]||'.mdnice-browser-dist');
 const headers=await readFile(root+'/_headers','utf8');
 const csp=headers.match(/\/toolbox\/\*\n(?:[^\n]+\n)*?  Content-Security-Policy: ([^\n]+)/)?.[1];
@@ -22,6 +36,17 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
+ // WebKit reports same-origin blob loads as routed requests. They are
+ // in-memory browser resources, not outgoing HTTP. Keep origin checks exact.
+ function isLocalRequest(value){
+  try{
+   const u=new URL(value);
+   return (u.protocol==='http:'||u.protocol==='blob:')&&u.origin===origin&&!u.username&&!u.password;
+  }catch{return false}
+ }
+ assert.equal(isLocalRequest(origin+'/toolbox/mdnice.html'),true);
+ assert.equal(isLocalRequest('blob:'+origin+'/fixture'),true);
+ for(const value of ['https://example.org/a','blob:https://example.org/a','blob:null/a',origin+'0/a',origin.replace('127.0.0.1','localhost')+'/a','file:///tmp/a','javascript:void(0)'])assert.equal(isLocalRequest(value),false,value);
 try{
  for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
  const browser=await engine.launch();
@@ -30,7 +55,7 @@ try{
  const context=await browser.newContext({viewport,acceptDownloads:true});
  const page=await context.newPage();const errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',route=>{if(!route.request().url().startsWith(origin+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
+ await page.route('**/*',route=>{const url=route.request().url();if(!isLocalRequest(url)){external.push(url);return route.abort()}return route.continue()});
  await page.goto(origin+'/toolbox/mdnice.html');
  assert.equal(await page.locator('#upstreamPanel').evaluate(el=>el.open),false);
  await page.locator('#workbenchNav a[href="#formulaPanel"]').click();
@@ -96,9 +121,23 @@ try{
  await page.locator('#source').fill(original+'\n\n[文献](https://example.org/article)');
  await page.locator('#preview h1').filter({hasText:'标题'}).waitFor();
  await page.locator('#preview a[href="https://example.org/article"]').waitFor();
+ // Select an explicit insertion point rather than relying on fill() focus semantics.
+ await page.locator('#source').evaluate(el=>{el.focus();el.setSelectionRange(el.value.length,el.value.length)});
+ const beforeImage=await page.locator('#source').inputValue();
  await page.locator('#localImage').setInputFiles({name:'tiny.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
- await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
- await page.reload();await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
+ await page.waitForFunction(()=>{
+  const status=document.getElementById('status')?.textContent||'';
+  return status.startsWith('图片插入失败：')||status.startsWith('排版失败：')||!!document.querySelector('#preview img[src^="data:image/jpeg;base64,"]');
+ },null,{timeout:30000});
+ const imageStatus=await page.locator('#status').textContent();
+ assert.ok(!/^(图片插入失败|排版失败)：/.test(imageStatus),name+' '+viewport.width+' local raster: '+imageStatus);
+ const inserted=await page.locator('#source').inputValue();
+ assert.ok(inserted.startsWith(beforeImage+'\n![本地图片](data:image/jpeg;base64,'),'local raster must append without changing original article');
+ const localImage=page.locator('#preview img[src^="data:image/jpeg;base64,"]');
+ await localImage.waitFor();
+ await page.waitForFunction(()=>{const el=document.querySelector('#preview img[src^="data:image/jpeg;base64,"]');return el?.complete&&el.naturalWidth===2&&el.naturalHeight===2});
+ await page.reload();await localImage.waitFor();
+ assert.equal(await page.locator('#source').inputValue(),inserted);
  await page.locator('#theme').selectOption('rose');
  await page.locator('#preview h1[style*="#8e3f63"]').waitFor();
  await page.locator('#stylePanel summary').click();
@@ -132,7 +171,7 @@ try{
  await page.locator('#backupFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
  await page.locator('#documents option').filter({hasText:'外部文章'}).waitFor({state:'attached'});
  assert.equal(await page.locator('#documents option').count(),3);
- await page.locator('#assetsPanel summary').click();
+ await page.locator('#assetsPanel > summary').click();
  await page.locator('#assetFile').setInputFiles({name:'素材.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
  await page.locator('#assetSelect option').filter({hasText:'素材.png'}).waitFor({state:'attached'});
  await page.locator('#assetSelect').selectOption({label:'素材.png'});
@@ -165,7 +204,7 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#assetDelete').click();
  await page.locator('#assetCount').getByText('0/20',{exact:false}).waitFor();
  await page.locator('#preview img[alt="科研插图"]').waitFor();
- await page.locator('#assetsPanel summary').click();
+ await page.locator('#assetsPanel > summary').click();
  await page.locator('#docQuery').fill('外部文章');assert.equal(await page.locator('#documents option').count(),2);
  await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
@@ -283,20 +322,26 @@ try{
  await page.locator('#source').fill('行内 $x^2$\n\n$$\n\\frac{1}{2}\n$$\n\n`$notmath$`');
  await page.waitForFunction(()=>document.querySelectorAll('#preview [data-rh-formula]').length===2);
  assert.equal(await page.locator('#preview [data-rh-formula]').count(),2);
- await page.locator('#batchRun').click();await page.locator('#batchStatus').getByText('已转换 2 条公式',{exact:false}).waitFor();
+ await page.locator('#batchRun').click();
+ await page.waitForFunction(()=>/^(已转换 2 条公式|转换失败：|请先等待文章预览完成)/.test(document.getElementById('batchStatus').textContent),null,{timeout:30000});
+ assert.match(await page.locator('#batchStatus').textContent(),/^已转换 2 条公式/,name+' '+viewport.width+' formula conversion');
+ assert.equal(await page.locator('#batchDownload').isEnabled(),true);
  assert.equal(await page.locator('#batchCancel').isDisabled(),true);
  const batchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const batchFile=await batchDownload;
  assert.equal(batchFile.suggestedFilename(),'rhmath-article-svg.html');
  const batchHtml=await readFile(await batchFile.path(),'utf8');assert.equal((batchHtml.match(/data:image\/svg\+xml;charset=utf-8,/g)||[]).length,2);assert.doesNotMatch(batchHtml,/<math\b/);assert.match(batchHtml,/\$notmath\$/);
  await page.locator('#batchFormat').selectOption('png');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
- await page.locator('#batchRun').click();await page.locator('#batchStatus').getByText('已转换 2 条公式',{exact:false}).waitFor();
+ await page.locator('#batchRun').click();
+ await page.waitForFunction(()=>/^(已转换 2 条公式|转换失败：|请先等待文章预览完成)/.test(document.getElementById('batchStatus').textContent),null,{timeout:30000});
+ assert.match(await page.locator('#batchStatus').textContent(),/^已转换 2 条公式/,name+' '+viewport.width+' formula conversion');
+ assert.equal(await page.locator('#batchDownload').isEnabled(),true);
  const pngBatchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const pngBatchFile=await pngBatchDownload;
  assert.equal(pngBatchFile.suggestedFilename(),'rhmath-article-png.html');
  const pngBatchHtml=await readFile(await pngBatchFile.path(),'utf8');assert.equal((pngBatchHtml.match(/data:image\/png;base64,/g)||[]).length,2);assert.doesNotMatch(pngBatchHtml,/<math\b/);
  await page.locator('#source').fill('修改正文');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
  await page.locator('#diagramPanel summary').click();
  await page.locator('#diagramSource').fill('flowchart LR\nA[开始] --> B{判断}\nB --> C[结束]');
- await page.locator('#diagramRun').click();await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await requireDiagramPreview(page);
  const graphDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const graphFile=await graphDownload;
  assert.equal(graphFile.suggestedFilename(),'rhmath-flowchart.svg');const graphSvg=await readFile(await graphFile.path(),'utf8');
  assert.match(graphSvg,/<svg\b/);assert.doesNotMatch(graphSvg,/<script|<foreignObject|<iframe|href="https?:/i);
@@ -304,13 +349,29 @@ try{
  await page.locator('#diagramSource').fill('flowchart TD\nclick A href "https://example.org"');await page.locator('#diagramRun').click();
  await page.locator('#diagramStatus').getByText('图表生成失败',{exact:false}).waitFor();
  assert.equal(await page.locator('#diagramDownload').isDisabled(),true);
+ // A sequence symbol is static geometry, not permission to accept active content.
+ const symbolChecks=await page.evaluate(async()=>{
+  const {sanitizeDiagramSvg}=await import('/toolbox/mdnice-diagram.mjs');
+  const svg=body=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'+body+'</svg>';
+  const valid='<defs><symbol id="actor" viewBox="0 0 10 10"><path d="M0 0L10 10"/></symbol></defs><use href="#actor"/>';
+  const clean=sanitizeDiagramSvg(svg(valid));
+  const rejected=[
+   '<symbol><script>void(0)</script></symbol>',
+   '<symbol><foreignObject/></symbol>',
+   '<symbol onload="void(0)"/>',
+   '<symbol><use href="https://example.org/icon.svg#actor"/></symbol>',
+   '<symbol><path style="fill:url(https://example.org/p.svg)"/></symbol>',
+   '<symbol><g xmlns="urn:foreign"/></symbol>'
+  ].map(body=>{try{sanitizeDiagramSvg(svg(body));return false}catch{return true}});
+  return {symbol:clean.includes('<symbol'),reference:clean.includes('href="#actor"'),rejected};
+ });
+ assert.deepEqual(symbolChecks,{symbol:true,reference:true,rejected:[true,true,true,true,true,true]});
  await page.locator('#diagramExample').selectOption('sequence');
- await page.locator('#diagramRun').click();await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await requireDiagramPreview(page);
  const sequenceDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();
  const sequenceFile=await sequenceDownload;assert.equal(sequenceFile.suggestedFilename(),'rhmath-sequence.svg');
  const sequenceSvg=await readFile(await sequenceFile.path(),'utf8');assert.match(sequenceSvg,/<svg\b/);assert.doesNotMatch(sequenceSvg,/<script|<foreignObject|<iframe/i);
- await page.locator('#diagramExample').selectOption('pie');await page.locator('#diagramRun').click();
- await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await page.locator('#diagramExample').selectOption('pie');await requireDiagramPreview(page);
  const pieDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const pieFile=await pieDownload;
  assert.equal(pieFile.suggestedFilename(),'rhmath-pie.svg');assert.match(await readFile(await pieFile.path(),'utf8'),/60\.0%/);
  await page.locator('#diagramExample').selectOption('bar');await page.locator('#diagramRun').click();
@@ -350,7 +411,7 @@ try{
  await page.locator('#recoveryStatus').getByText('草稿已另存为新文章并保存',{exact:false}).waitFor();
  assert.equal(await page.locator('#source').inputValue(),'窗口 A 未保存草稿');
  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('rhmath.markdown.library.v2')).docs.some(d=>d.body==='窗口 B 新稿')));
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ assert.deepEqual(errors,[],name+' '+viewport.width+' page errors');assert.deepEqual(external,[],name+' '+viewport.width+' nonlocal requests');
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');
  await context.close();
  }
