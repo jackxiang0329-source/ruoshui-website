@@ -2,6 +2,8 @@ import {routeCatalogBoundary} from './catalog-api.mjs';
 import {shortLinks} from './short-links.mjs';
 import {configuredAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
+import {asrAssetResponse} from './media-asr-assets.mjs';
+import {ASR_PREFIX} from '../public/toolbox/media-asr-contract.js';
 import {mediaGateway} from './media-gateway.mjs';
 import {networkLab} from './network-lab.mjs';
 import {mdniceSync} from './mdnice-sync.mjs';
@@ -275,6 +277,16 @@ if(p==='/api/auth'||p.startsWith('/api/auth/'))return googleLoginApi(request,env
 if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(request,env);
 if(p.startsWith('/texlyre/core/busytex/'))return configuredAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
+if(p.startsWith(ASR_PREFIX))return asrAssetResponse(request,env);
+if(p==='/toolbox/media-asr-worker.js'){
+ if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
+ if(!env.ASSETS)return new Response(null,{status:503});
+ const asset=await env.ASSETS.fetch(request);
+ const headers=new Headers(asset.headers);
+ headers.set('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+ headers.set('X-Content-Type-Options','nosniff');
+ return new Response(asset.body,{status:asset.status,headers});
+}
 if(p.startsWith('/api/media/'))return mediaGateway(request,env);
 if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
 // The existing outer API gate remains authoritative. No production binding is enabled.

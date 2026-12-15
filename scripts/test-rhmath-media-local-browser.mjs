@@ -23,7 +23,7 @@ const isolation=Object.hasOwn(isolationCases,selected)?isolationCases[selected]:
 if(selected!==undefined&&!operations.includes(selected)&&!isolation)throw Error('invalid operation');
 const wanted=selected?[selected]:operations;
 const {env,counts}=await fileMediaFixture(assets),served=new Set();
-const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
+const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js','/toolbox/media-speech-audio.js','/toolbox/media-speech-worker.js']);
 const headers=await readFile(new URL('../cloudflare-rh/public/_headers',import.meta.url),'utf8');
 const csp=headers.match(/\/toolbox\/\*\n(?:[^\n]+\n)*?  Content-Security-Policy: ([^\n]+)/)?.[1];
 assert.ok(csp,'missing actual toolbox CSP');

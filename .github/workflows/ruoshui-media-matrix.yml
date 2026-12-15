@@ -5,6 +5,9 @@ on:
       - 'cloudflare-rh/public/toolbox/media-local*'
       - 'cloudflare-rh/public/toolbox/media-speech*'
       - 'scripts/test-rhmath-media-speech*'
+      - 'cloudflare-rh/public/toolbox/media-asr*'
+      - 'cloudflare-rh/src/media-asr-assets.mjs'
+      - 'scripts/test-rhmath-media-asr*'
       - 'cloudflare-rh/src/media-asset-route.mjs'
       - 'scripts/test-rhmath-media-local-browser.mjs'
       - 'scripts/test-rhmath-media-dimensions.mjs'
@@ -104,6 +107,8 @@ jobs:
       - run: |
           node scripts/test-rhmath-media-speech.mjs
           node scripts/test-rhmath-media-speech-worker.mjs
+          node scripts/test-rhmath-media-asr.mjs
+          node scripts/test-rhmath-media-asr-controller.mjs
           npm install --prefix "$RUNNER_TEMP/rhmath-speech-preview" --no-save --no-package-lock playwright@1.57.0
           "$RUNNER_TEMP/rhmath-speech-preview/node_modules/.bin/playwright" install --with-deps chromium
       - env:
