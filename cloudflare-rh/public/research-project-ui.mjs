@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -37,7 +37,7 @@ function render(){
  if(current)$('projects').value=current.id;
  $('active').hidden=!current;
  // Every render invalidates project-scoped file selections, including the last project being removed.
- for(const id of ['source-file','batch-files','batch-proposal','batch-resume-file','pipeline-resume-file','result-bundle','evidence-files','publication-reference','publication-bundle-file'])$(id).value='';
+ for(const id of ['source-file','source-audit-files','batch-files','batch-proposal','batch-resume-file','pipeline-resume-file','result-bundle','evidence-files','publication-reference','publication-bundle-file'])$(id).value='';
  if(!current){lock(busy);return}
  $('project-title').textContent=current.title;
  $('revision').textContent='本机版本 '+current.revision+' · '+current.files.length+' 份资料 · '+current.tasks.length+' 项计划';
@@ -49,6 +49,7 @@ function render(){
  choices($('evidence-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  choices($('publication-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
+ $('source-audit-summary').textContent='';
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
  $('tasks').replaceChildren();
@@ -172,6 +173,17 @@ $('pipeline-resume').onclick=()=>run(async()=>{
  showBatchPlan(plan,true);
  requestDownload(recovered.raw,'application/json',recovered.file.name);
  status('已核验流水线部分结果，仅选择未完成下游任务并请求导出派生原件；请保存、重新选择原件并明确执行。尚未重跑。');
+});
+$('source-audit-run').onclick=()=>run(async()=>{
+ const snapshot=current,files=Array.from($('source-audit-files').files||[]);
+ if(!snapshot||!files.length)throw Error('请选择需要核验的原始资料');
+ await ensureCurrentVersion(snapshot);
+ const report=await auditProjectSources(snapshot,files);
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');
+ const c=report.counts;
+ $('source-audit-summary').textContent='已匹配 '+c.matched+' 份登记资料；本次未匹配 '+c.missing+' 份；未登记 '+c.unregistered+' 份；重复选择 '+c.duplicates+' 份；长度冲突 '+c.sizeConflicts+' 份。\n'+report.missing.map(f=>'未匹配：'+f.name).join('\n');
+ if(confirm('下载原件核验报告 JSON？包含文件名称与摘要，请妥善保存。'))requestDownload(JSON.stringify(report,null,2),'application/json','rhmath-source-audit-'+report.projectId+'.json');
+ status('原件核验完成；未执行任务、未写入项目或上传文件。');
 });
 $('evidence-export').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('evidence-tasks')),files=Array.from($('evidence-files').files||[]);

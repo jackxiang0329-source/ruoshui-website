@@ -12,7 +12,6 @@ export function certifiedNumerics(task){
  const scale=(a,k)=>k>=0n?[a[0]*k,a[1]*k]:[a[1]*k,a[0]*k];
  const over=(a,k)=>[floor(a[0],k),ceil(a[1],k)];
  const reciprocal=a=>{if(a[0]<=0n&&a[1]>=0n)throw Error('除数区间包含零或当前精度无法分离。');return a[1]<0n?neg(reciprocal(neg(a))):[floor(S*S,a[1]),ceil(S*S,a[0])]};
- const divide=(a,b)=>times(a,reciprocal(b));
  const mag=a=>abs(a[0])>abs(a[1])?abs(a[0]):abs(a[1]);
  const expand=(a,e)=>[a[0]-e,a[1]+e];
  const sqrtInt=n=>{if(n<2n)return n;let x=1n<<BigInt(Math.ceil(n.toString(2).length/2));for(;;){const y=(x+n/x)/2n;if(y>=x)return x;x=y}};
@@ -75,10 +74,24 @@ export function certifiedNumerics(task){
    default:throw Error('未知初等函数。');
   }
  }else if(task.op==='certified_interval_arithmetic'){
-  const interval=v=>{if(!Array.isArray(v)||v.length!==2)throw Error('区间须为两个有理端点。');const a=read(v[0]),b=read(v[1]);if(a[0]*b[1]>b[0]*a[1])throw Error('区间端点顺序错误。');return [from(a)[0],from(b)[1]]};
+  // Keep rational endpoints exact until final outward rounding. In particular,
+  // quantization must never turn a nonzero rational divisor into an interval containing zero.
+  const compare=([a,b],[c,d])=>a*d<c*b?-1:a*d>c*b?1:0;
+  const interval=v=>{if(!Array.isArray(v)||v.length!==2)throw Error('区间须为两个有理端点。');const a=read(v[0]),b=read(v[1]);if(compare(a,b)>0)throw Error('区间端点顺序错误。');return [a,b]};
   const a=interval(task.left),b=interval(task.right);
-  switch(task.operator){case 'add':out=plus(a,b);break;case 'subtract':out=minus(a,b);break;case 'multiply':out=times(a,b);break;case 'divide':out=divide(a,b);break;default:throw Error('未知区间运算。')}
-  method='outward-rounded interval arithmetic';
+  if(task.operator==='divide'&&b[0][0]<=0n&&b[1][0]>=0n)throw Error('除数区间包含零。');
+  const apply=([x,y],[u,v])=>{
+   switch(task.operator){
+    case 'add':return [x*v+u*y,y*v];
+    case 'subtract':return [x*v-u*y,y*v];
+    case 'multiply':return [x*u,y*v];
+    case 'divide':return u<0n?[-x*v,-y*u]:[x*v,y*u];
+    default:throw Error('未知区间运算。');
+   }
+  };
+  const corners=a.flatMap(x=>b.map(y=>apply(x,y))).sort(compare);
+  out=[from(corners[0])[0],from(corners[3])[1]];
+  method='exact rational endpoints + outward-rounded interval arithmetic';
  }else throw Error('未知严格数值运算。');
  if(out[0]>out[1])throw Error('区间端点复核失败。');
  // Round outward to digits+2 decimal places; do not claim all digits are correctly rounded.

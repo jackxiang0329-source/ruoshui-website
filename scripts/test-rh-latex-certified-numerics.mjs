@@ -40,6 +40,25 @@ test('区间四则运算、负除数、端点及错误输入',()=>{
  assert.ok(contains(calc(interval('divide',['1','2'],['-2','-1'])),'-2'));
  for(const t of [elem('sqrt','-1'),elem('ln','0'),elem('exp','17'),elem('sin','33'),constant('pi',101),interval('divide',['1','2'],['-1','1']),interval('add',['2','1'],['0','1']),{...elem('cos','0'),extra:1}])assert.throws(()=>calc(t));
 });
+test('精确有理端点：极小非零除数、大动态范围及最紧十进制包围',()=>{
+ const huge='1'+'0'.repeat(59);
+ const cases=[
+  ['divide',['1/'+huge,'2/'+huge],['1/'+huge,'2/'+huge],'0.500','2.000'],
+  ['divide',['1/'+huge,'2/'+huge],['-2/'+huge,'-1/'+huge],'-2.000','-0.500'],
+  ['multiply',['1/'+huge,'1/'+huge],[huge,huge],'1.000','1.000'],
+  ['add',['1/3','1/3'],['2/3','2/3'],'1.000','1.000'],
+  ['subtract',['1/3','1/3'],['1/3','1/3'],'0.000','0.000'],
+  ['divide',['-1','2'],['-3','-2'],'-1.000','0.500'],
+  ['divide',['1','1'],['3','3'],'0.333','0.334']
+ ];
+ for(const [op,left,right,lower,upper] of cases){
+  const result=calc(interval(op,left,right,1));
+  assert.equal(result.enclosure.lower,lower);
+  assert.equal(result.enclosure.upper,upper);
+ }
+ for(const right of [['-1','1'],['0','1'],['-1','0']])
+  assert.throws(()=>calc(interval('divide',['1','2'],right,1)),/包含零/);
+});
 test('数学任务路由和权限',async()=>{
  const tasks=[constant('pi',100),elem('ln','2',50),interval('multiply',['-1','2'],['3','4'])].map(task=>({tool:'exact',task}));
  const raw=JSON.stringify({tasks});assert.deepEqual(parseUnifiedPlan(raw,{exact:true}),tasks);assert.throws(()=>parseUnifiedPlan(raw,{}));

@@ -1,14 +1,14 @@
 {
-  "name": "三千弱水 · 开放数学",
-  "short_name": "开放数学",
+  "name": "弱水百宝箱 · RUOSHUI TOOLBOX",
+  "short_name": "弱水百宝箱",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f6f8",
-  "theme_color": "#304c90",
+  "background_color": "#f5f9f6",
+  "theme_color": "#245f4e",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/ruoshui-logo.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

@@ -164,3 +164,58 @@ assert.throws(()=>planBibKeyRename(renameSources,{oldKey:'missing',newKey}),/不
 assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',('\\cite{'+oldKey+'}\n').repeat(500)]],{oldKey,newKey}),/499/);
 assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',' '.repeat(1024*1024+1)]],{oldKey,newKey}),/容量/);
 console.log('Bibliography key rename assertions passed.');
+
+const longDoi='a'.repeat(250);
+const doiSources=[['one.bib','@article{a,doi={10.1234/Example},title={First}}\n@article{b,doi="https://doi.org/10.1234/example"}\n@article{c,doi={doi: 10.1234/EXAMPLE}}\n@article{d,doi={10.1234/other}}\n@article{d,doi={10.1234/another}}'],['two.bib','@article{e,doi={http://dx.doi.org/10.1234/Example}}\n@article{long1,doi={10.1234/'+longDoi+'x}}\n@article{long2,doi={10.1234/'+longDoi+'y}}\n@article{bad1,doi={10.1234/bad%20}}\n@article{bad2,doi={10.1234/bad%20}}\n@article{macro,doi={10.1234/example} # "suffix"}\n@article{ambiguous,doi={10.1234/example},DOI={10.1234/other}}']];
+const doiAll=bibliographyLibrary(doiSources),doiOnly=bibliographyLibrary(doiSources,{doiDuplicatesOnly:true}),keyOnly=bibliographyLibrary(doiSources,{duplicatesOnly:true});
+assert.equal(doiAll.duplicateDOIs,1);
+assert.equal(doiAll.duplicateKeys,1);
+assert.equal(doiOnly.matched,4);
+assert.deepEqual(doiOnly.results.map(x=>x.key),['a','b','c','e']);
+assert.deepEqual(doiOnly.results.map(x=>x.doiDuplicateCount),[4,4,4,4]);
+assert.deepEqual(keyOnly.results.map(x=>x.key),['d','d']);
+assert.equal(doiAll.results.find(x=>x.key==='long1').normalizedDoi,'10.1234/'+longDoi+'x');
+assert.equal(doiAll.results.find(x=>x.key==='long2').doiDuplicateCount,1);
+for(const key of ['macro','ambiguous','bad1'])assert.equal(doiAll.results.find(x=>x.key===key).normalizedDoi,'');
+assert.equal(bibliographyLibrary(doiSources,{doiDuplicatesOnly:true,query:'First'}).matched,1);
+assert.equal(bibliographyLibrary(doiSources,{doiDuplicatesOnly:true,duplicatesOnly:true}).matched,0);
+assert.equal(bibliographyLibrary([['a.bib','@book{a,doi={10.1234/x}}\n@book{b,doi={10.1234/x}']]).unparsed,1);
+console.log('独立 DOI 重复筛查14项回归通过。');
+
+
+// Literal metadata candidates include missing DOI; conflicts are not identity assertions.
+{
+ const long='A'.repeat(250),rows=[
+ ['a','A study','Smith, A. and 王小明','2024',''],
+ ['b','a  study','smith, a. and 王小明','2024','10.1234/a'],
+ ['c','A STUDY','Smith, A. and 王小明','2024','10.1234/b'],
+ ['d','A study','Smith, A. and 王小明','2025',''],
+ ['e','A study','王小明 and Smith, A.','2024',''],
+ ['f',long+'x','Smith','2024',''],
+ ['g',long+'y','Smith','2024',''],
+ ['h','A study','Smith, A. and 王小明','',''],
+ ['i','A {study}','Smith, A. and 王小明','2024',''],
+ ['j','Café','A','2023',''],
+ ['k','Cafe\u0301','A','2023','']
+ ];
+ const raw=rows.map(([key,title,author,year,doi])=>'@article{'+key+',title={'+title+'},author={'+author+'},year={'+year+'}'+(doi?',doi={'+doi+'}':'')+'}').join('\n');
+ const src=[['a.bib',raw],['b.bib','@article{macro,title={A study},author={Smith, A. and 王小明},year=2024,journal=j}']];
+ const all=bibliographyLibrary(src),hits=bibliographyLibrary(src,{metadataDuplicatesOnly:true});
+ assert.equal(all.duplicateMetadata,2);
+ assert.equal(all.metadataDoiConflicts,1);
+ assert.equal(hits.matched,5);
+ assert.deepEqual(hits.results.map(r=>r.key),['a','b','c','j','k']);
+ assert.deepEqual(hits.results.map(r=>r.metadataDuplicateCount),[3,3,3,2,2]);
+ assert.deepEqual(hits.results.map(r=>r.metadataDoiConflict),[true,true,true,false,false]);
+ assert.equal(all.duplicateDOIs,0);
+ assert.equal(all.results.find(r=>r.key==='f').metadataDuplicateCount,1);
+ assert.equal(all.results.find(r=>r.key==='g').metadataDuplicateCount,1);
+ assert.equal(all.results.find(r=>r.key==='h').metadataDuplicateCount,0);
+ assert.equal(all.results.find(r=>r.key==='i').metadataDuplicateCount,0);
+ assert.equal(all.results.find(r=>r.key==='macro').metadataDuplicateCount,0);
+ assert.equal(bibliographyLibrary(src,{metadataDuplicatesOnly:true,query:'Café'}).matched,1);
+ assert.equal(bibliographyLibrary(src,{metadataDuplicatesOnly:true,doiDuplicatesOnly:true}).matched,0);
+ assert.equal(Object.hasOwn(hits.results[0],'metadataKey'),false);
+ assert.equal(src[0][1],raw);
+ console.log('字面题名作者年份候选重复16项回归通过');
+}

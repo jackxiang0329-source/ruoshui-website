@@ -660,13 +660,27 @@
 - 真实专项run 47840948232 job146704125735：定向提取13233文件、210251189字节；生成13083文件、120包，JS 2897015字节 SHA256 8996e6cb64fa432c3a74b8a4ca3aee276ed464d2e6fb664585618d611b6fce8a；data 138434000字节 SHA256 9b8ef339713b5843b79db36012d809241859b61f2467477e220dc90d32517995。真实HTTP摘要一致；独立ls-R及/texmf/texmf-dist中文查找有效，Xe中文六字体文章18616字节、Xe联合书稿36512字节、Lua联合书稿65300字节均真实PDF文本验收通过，无观察到按需后端请求；唯一Lua文章失败是夹具未定义newjfontfamily，日志已明确找到ctexart.cls及luatexja.sty，不是缺类文件。主站Siglum独立验收故障仍未解决，专项整体3/4并非全绿。
 - 本次后续修正测试夹具两引擎统一用CTeX的newCJKfontfamily并在导言区定义六族，不混用Lua可选接口。独立本机TeX Live 2025双引擎实际生成PDF，pdftotext六个中文标记和pdffonts六款实际嵌入字体名均通过（本机未有BusyTeX索引，不测试该文件；不代替2026浏览器验证）。浏览器验收增加真实PDF的pdffonts嵌入名核验，主支相关变更触发独立补充包CI，保留实验编译开关默认关闭。新浏览器夹具及主支CI待验证。
 
-## 93. 2026-12-07 主站Siglum字体故障定位及实际ICU数据修复候选
+## 95. 统一主站和独立工作台的真实BusyTeX编译接口
 
-- 主支8148535为统一基线。读取实际run47834701363 job146682799367：直接SDK的pdf-default与Xe TFM原语通过，其余11项失败；原生同字节OTF/TTF通过，浏览器退出3且错误均为internal error; cannot read font names。独立远端wasm readback固定URL HTTP403。核对Siglum v0.2.2固定busytex a8028d0aec939ec3778c526c09d3d35669c984bf及TeX Live f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d，XeTeXFontMgr_FC.cpp 322–328明确在ucnv_open macintosh/UTF16BE/UTF8的共享UErrorCode非零时退出3；此为故障发生点，尚未区分数据缺失与其他ICU初始化错误。ICU源码78.2，官方icudt78l.dat 21953264字节、Git blob 49fcbac3ae8a124900f7ff530e9e898e5275e47e。SDK worker原configureTexEnvironment无ICU_DATA。
-- 新增仅CI的实际修复候选：校验官方v0.2.2归档整包SHA256及WASM清单SHA256，固定原worker SHA256，严格唯一锚点添加ICU_DATA及每个新模块的独立数据挂载，数据不落在resetFS删除的/texlive内；worker对数据做长度及SHA256核验。候选与原worker使用同一官方WASM，以区分CDN取样差异和ICU数据影响。真实浏览器必须验证pdf及Xe默认/文件/字体族/TFM/原生同字节OTF/TTF，不使用伪造字体、静默换引擎或放宽CSP。保留两组证据。未实际执行新版CI，未证明缺ICU数据就是最终根因，未修改生产运行时或解除发布门禁。
+- 用户明确同意停止重复维护故障Siglum与已验证BusyTeX双体系，优先复用独立工作台已4/4通过的assets-v1.4.1及固定中文补充包。主站现有源码、AI、项目、PDF、科研逻辑不重写。新增同源一次性编译bridge，与独立工作台共用runnerOptions/compileOptions/路径验证及资源目录；按明确引擎编译，原稿不改写，真实PDF/日志/SyncTeX转换后经固定消息协议返回；停止时移除会话。严格检查父窗口、同源、协议与固定资源版本，未就绪不发送稿件。默认关闭候选开关，选择后不自动回退Siglum；pdfLaTeX Arphic未验收时明确拒绝，不自动改引擎。Biber/BibTeX/索引依据现有有限静态扫描，复杂配置仍应使用高级工作台。
+- 独立容器增加bridge独立Vite入口，沿用既有上游依赖锁定及源码归档，不向Pages直接复制大WASM/data。真实专项CI在同一个容器同源提供主站静态文件与已验证中文包，禁止外部请求及按需后端，实际主站编辑器进行pdfLaTeX、XeLaTeX中文及附件编译。生产路由、资产托管和默认迁移仍未完成；不宣称主站已替换。保持旧Siglum失败证据与现有发布门禁。
 
-## 94. 2026-12-07 Siglum真实对照否定单纯补ICU数据，转向源码重编译
 
-- main 8148535独立中文补充包run47843132072 job146711755849全部4/4通过：Xe文章18617 B、书稿36513 B、Lua文章22111 B、书稿65300 B；两文章的六Fandol嵌入字体名及PDF文本均实际通过，JS/data完整摘要一致。staged run47843132074通过；默认未启用补包的独立WASM run47843132127仍失败。生产工作流47843132199仍执行验收，未声称部署。
-- PR24 run47845032843 job146718443348已完成失败。官方归档WASM实际32282976 B，SHA256 76646057f2178846311c3ed121a0028ccf7e647f01a5df2d1d3b1523446d49f1；ICU数据21953264 B SHA256 d7da8e2e31312a3cb574d1a0ebd7b187daa988e15a9b70b78eb68b213a590608；挂载worker实际输出verified ICU 78 data mounted。两组均2/7通过（pdf-default及Xe TFM），默认/文件/族/同字节OTF/TTF均退出3。单纯使用官方归档替代CDN、添加ICU_DATA目录及挂载数据不足以修复。control步骤continue-on-error显示success不代表其测试成功。
-- 新增固定Siglum源码重编译候选：精确XeTeX源blob 448e4fbdfb4efe89baea2d81ae146e06d55d9018，C++在字体初始化之前读入已核验的ICU common data、校验长度/头/对齐、显式udata_setCommonData，保留缓冲区生命周期；分别以新UErrorCode打开三个转换器、输出真实错误码及句柄、用U_FAILURE而非err!=0识别失败，非致命警告不当作错误，不接受空指针。参考已工作的TeXlyre ICU数据构建禁用生成汇编选项，固定原Siglum Emscripten 3.1.43镜像，真实重建本机辅助工具与WASM。新二进制及胶水由独立CI保存并核验摘要，先使用原格式做诊断对照；任何成功都不等于可发布，后续必须重生成与新WASM匹配的格式及宏包bundle、全主站验收。未执行源码构建，不声称修复成功，不合入main或部署。此前外部数据单独候选保留为失败证据。
+## 96. 主站统一编译实测成功与固定对象存储托管候选
+
+- PR25 e61188e 的真实同源主站专项 run47848619093/job146731058205 已成功，pdfLaTeX PDF 14557字节、XeLaTeX中文及子文件 PDF 7920字节，实际固定PDF文字、中文资源下载、旧Siglum worker未请求及会话清理断言均通过；同一工作流此前独立中文4/4也通过。此为容器同源实际主站接入通过，非生产部署。
+- 固定资源表直接提取 main run47843132072/job146711755849 实际日志中13个上游运行时文件及两个中文包的完整SHA256/长度，总计15个对象854860625字节（含三个可选集合）。共享固定版本号；对象键含版本和摘要。统一的只读 R2 路由加入原有Pages Worker，只有既有绑定 RHMATH_BUSYTEXT_ASSETS 与显式 RHMATH_BUSYTEXT_RELEASE=texlyre-busytex-assets-v1.4.1-rhmath-zh-v1 才响应，不允许任意路径、写操作、URL转发或稿件；支持HEAD及单一字节范围、固定MIME，缺失/元数据不符时关闭。部署前完整本地字节核验及独立上传计划；未实际上传，R2元数据不能代替生产字节读回。页面桥接仍只在候选开关下启用。构建Worker采用自包含bundle，仍保留原生产门禁；未改D1、未配置存储桶、未启用公网路由，桥接静态资源生产打包及完整生产读回仍须完成，第三方许可证须先核对。
+- 纠正缓存键：去除整个工作流文件的哈希，仅使用实际资源构建器、固定版本及资源表，后续仅改测试不使成品失效。新缓存键首次仍需构建。专项新增真实文件全字节核验和仅上传小型计划JSON，绝不将大型资产直接推入Pages。当前变更未执行CI，待复验后再合并。
+
+
+## 97. 统一资源完整验收与Pages桥接打包候选
+
+- PR25 9ac29c2，真实专项 run47850421028/job146737330476 完整成功；独立中文4/4（两文章六字体嵌入、两书稿Biber/MakeIndex）、主站pdf 14557B与中文多文件Xe 7920B、R2模拟路由测试与15个真实文件854860625字节完整摘要均通过。缓存rhmath-zh-v3-Linux-7746b58b669239721b0b84f51f24b376f3058dfb0a49c6f0525cf5f81be0a54c实际保存。专业引擎、独立数学、独立科研、原生LaTeX、全站静态构建通过；旧Siglum浏览器以及默认无补包独立WASM仍失败，不解除生产门禁。
+- 新增Pages轻量桥接安装阶段，固定Vite页面与本地脚本路径、白名单、单文件25MiB、总64MiB、源代码与许可证必须存在、禁止覆盖，真实字节摘要清单仅证明静态文件，不宣称R2就绪。独立CI直接提取已构建容器的真实桥接和对应源码，装入主站静态目录后重新实际编译并保留小型桥接artifact。Pages全站DENY保留，仅固定桥接页按官方_headers规则先移除继承DENY再设SAMEORIGIN及同源CSP；未放宽其他页面。新增远端15文件流式完整字节校验脚本，只有实际资源可访问才可通过。生产打包可显式提供RHMATH_UNIFIED_BRIDGE_DIR，默认仍不切换，不写生产R2。新CI尚未执行，真实R2绑定、授权、资源许可证清单和远端验收仍需落实。
+
+
+## 98. 主支统一内核合并与默认迁移候选
+
+- PR25最新6c9c5b9的真实专项run47853465040/job146748005095全部成功：缓存命中、独立中文4/4、主站pdf14557B及Xe中文附件7920B、15个文件854860625字节完整校验；真实Pages静态桥接artifact 16076020871（16230413字节）、本地资源安装计划artifact 16075911009均生成。独立科研、数学、专业引擎、原生LaTeX及全站静态构建通过；旧Siglum浏览器和无补包默认独立测试仍失败。按用户持续统一整合要求，将PR25的27个变更文件正式合并至main ffce3d5edfb9d3bac4f53c3f05cf89776859d5e3，独立回读main及PR已合并关闭。现有生产门禁未修改，未配置R2或发布。
+- 旧Siglum源码重编译run47846650053/job146752714075实际7/7通过（pdf-default 13713B、xe-default 3687B、xe-filename 3565B、xe-family 3777B、TFM 2825B、OTF 3706B、TTF 9200B）；ICU common data注册及macintosh/UTF16BE/UTF8三个转换器均报告U_ZERO_ERROR和有效句柄。此为源码诊断版本实际修复，不表示正式旧Siglum发行格式、主站完整验收或生产已修复。PR24保留为独立诊断，不恢复双内核长期路线。
+- 后续候选新增构建级显式RHMATH_UNIFIED_DEFAULT=1，仅允许同时提供完整桥接目录，构建安装成功后预设统一内核，无需用户勾选。旧构建默认保持不变；统一模式不可用时明确失败，不能静默回退。真实浏览器夹具改为验证预设默认，并新增同源资源503、无旧worker请求、无虚假PDF与会话清理验证。未实际执行新版CI、尚未切换生产默认。

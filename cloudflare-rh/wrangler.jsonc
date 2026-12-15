@@ -6,7 +6,9 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/texlyre/core/busytex/*",
+      "/static/media-engine/*"
     ]
   }
 }

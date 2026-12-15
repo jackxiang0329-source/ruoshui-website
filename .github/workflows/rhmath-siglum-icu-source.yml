@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/patch-rh-siglum-icu-source.py'
+      - 'scripts/test-rh-siglum-icu-probe*'
       - '.github/workflows/rhmath-siglum-icu-source.yml'
 permissions:
   contents: read
@@ -76,7 +77,7 @@ jobs:
       - name: Stage exact original SDK resources and ICU data
         run: |
           node --input-type=module -e "import {stageLatex} from './scripts/stage-latex.mjs';await stageLatex('dist-rh-latex/static/latex')"
-          node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
+          node scripts/test-rh-siglum-icu-probe.mjs dist-rh-latex
           curl --fail --location --retry 2 --max-time 300 --max-filesize 216558392 https://github.com/SiglumProject/siglum/releases/download/v0.2.2/siglum-runtime-v0.2.2.tar.gz -o "$RUNNER_TEMP/siglum-runtime.tar.gz"
           curl --fail --location --retry 2 --max-time 120 --max-filesize 21953264 https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d/libs/icu/icu-src/source/data/in/icudt78l.dat -o "$RUNNER_TEMP/icudt78l.dat"
           python3 -B scripts/stage-rh-siglum-icu-candidate.py "$RUNNER_TEMP/siglum-runtime.tar.gz" "$RUNNER_TEMP/icudt78l.dat" dist-rh-latex/static/latex
@@ -87,18 +88,18 @@ jobs:
       - name: Install browser and native control
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils texlive-xetex texlive-fonts-recommended fonts-dejavu-core
+          sudo apt-get install -y poppler-utils texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-dejavu-core
           python3 -m venv "$RUNNER_TEMP/probe-venv"
           "$RUNNER_TEMP/probe-venv/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/probe-venv/bin/playwright" install --with-deps chromium
       - name: Actual rebuilt WASM font tests (original formats diagnostic only)
         env:
           RHMATH_ICU_PROBE: rebuilt
-        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-latex-sdk-probe.py'
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: siglum-rebuilt-icu-browser-evidence
           path: ${{ runner.temp }}/rhmath-sdk-probe-rebuilt.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
