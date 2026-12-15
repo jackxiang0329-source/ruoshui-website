@@ -367,6 +367,10 @@
         "scripts/test-rhmath-media-assets.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-worker-resource-isolation.mjs"
+      ],
+      [
         "scripts/test-rhmath-media-r2-plan.mjs"
       ],
       [
@@ -374,6 +378,27 @@
       ],
       [
         "scripts/test-rhmath-media-local.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-speech.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-speech-worker.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-asr.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-asr-controller.mjs"
+      ],
+      [
+        "scripts/test-rhmath-subtitle-import.mjs"
+      ],
+      [
+        "scripts/test-rhmath-transcribe.mjs"
+      ],
+      [
+        "scripts/test-rhmath-transcribe-lifecycle.mjs"
       ],
       [
         "scripts/test-rhmath-media-workbench.mjs"
@@ -387,6 +412,46 @@
       ],
       [
         "scripts/test-rhmath-media-timeline.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-batch.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media.mjs"
+      ],
+      [
+        "scripts/test-rhmath-cobalt-keys.mjs"
+      ],
+      [
+        "scripts/test-rhmath-cobalt-config.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-upstream-limit.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-media-budget-gateway.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-queue.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cooldown.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cooldown-controller.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-bilingual.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-editor.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-history.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-calibration.mjs"
       ],
       [
         "scripts/test-rhmath-exam-integration.mjs"
@@ -611,9 +676,6 @@
       ]
     ],
     "desktop": [
-      [
-        "scripts/test-rhmath-cobalt-keys.mjs"
-      ],
       [
         "cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py",
         "--self-test"
