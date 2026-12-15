@@ -78,6 +78,19 @@ try:
         expect(page.locator('#export')).to_be_disabled()
         page.locator('#run').click()
         expect(page.locator('#status')).to_contain_text('严格检查通过',timeout=30000)
+        page.locator('#code').fill('units("mm")\na = box(10,20,30)\nb = box(10,20,30) | move(15,0,0)')
+        page.locator('#run').click()
+        expect(page.locator('#status')).to_contain_text('严格检查通过',timeout=30000)
+        page.locator('#sectionQuery').evaluate('(el)=>el.closest("details").open=true')
+        page.locator('#sectionZ').fill('5')
+        page.locator('#sectionQuery').click()
+        expect(page.locator('#queryStatus')).to_contain_text('水平截面已计算',timeout=30000)
+        assert abs(json.loads(page.locator('#queryReport').inner_text())['area']-200)<0.001
+        page.locator('#clearanceQuery').click()
+        expect(page.locator('#queryStatus')).to_contain_text('未检测到相交或贴合',timeout=30000)
+        with page.expect_download() as spatial:
+            page.locator('#saveQuery').click()
+        assert abs(json.loads(Path(spatial.value.path()).read_bytes())['result']['minDistance']-5)<0.001
         page.locator('#code').fill('invalid = unknown_operation()')
         page.locator('#run').click()
         expect(page.locator('#status')).to_contain_text('失败',timeout=30000)

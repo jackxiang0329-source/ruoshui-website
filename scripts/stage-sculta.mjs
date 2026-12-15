@@ -17,7 +17,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
- for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
+ for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
@@ -38,6 +38,10 @@ try{
  for(const kind of ['sphere','ellipsoid','torus','cone','water','sc','bcc','fcc']){const code=templateScript(kind,{a:20,b:8,c:12});const result=build(engine,{code,mode:'export',format:'glb'});assert.equal(Buffer.from(result.bytes.slice(0,4)).toString(),'glTF',kind);assert.ok(result.report.every(p=>p.watertight),kind)}
  const measured=build(engine,{code:'units("mm")\npart = box(10,20,30)',mode:'measure',part:'part'}).measurement;
  assert.equal(measured.unit,'mm');assert.ok(measured.size.every((v,i)=>Math.abs(v-[10,20,30][i])<1e-6));assert.ok(Math.abs(measured.surfaceArea-2200)<1e-5);
+ const cross=build(engine,{code:'units("mm")\npart = box(10,20,30)',mode:'query',query:'section',part:'part',z:5}).queryReport;
+ assert.equal(cross.loops,1);assert.ok(Math.abs(cross.area-200)<1e-3);assert.ok(Math.abs(cross.perimeter-60)<1e-3);
+ const gap=build(engine,{code:'units("mm")\na = box(10,10,10)\nb = box(10,10,10) | move(15,0,0)',mode:'query',query:'clearance',part:'a',other:'b'}).queryReport;
+ assert.equal(gap.state,'CLEAR');assert.ok(Math.abs(gap.minDistance-5)<1e-3);
  const imported=build(engine,{code:'units("mm")\npart = load("reference.glb")',asset:{name:'reference.glb',bytes:glb.bytes},mode:'preview'});assert.equal(imported.report[0].watertight,true);
  for(const format of ['stl','step','obj','3mf','svg'])assert.ok(build(engine,{code,format,mode:'export'}).bytes.length>0,format);
  assert.throws(()=>build(engine,{code:'invalid = unknown_operation()',mode:'preview'}));
