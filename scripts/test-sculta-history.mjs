@@ -14,4 +14,4 @@ const bounded=createHistory({code:'a'},{maxEntries:3,maxBytes:100});for(const co
 assert.equal(bounded.status().total,3);assert.equal(bounded.undo().code,'d');assert.equal(bounded.undo().code,'c');assert.equal(bounded.undo(),null);
 const mem=createHistory({code:'aa'},{maxEntries:40,maxBytes:8});mem.record({code:'bb'});mem.record({code:'cc'});
 assert.equal(mem.status().total,2);assert.ok(mem.status().bytes<=8);assert.equal(mem.undo().code,'bb');assert.equal(mem.redo().code,'cc');
-console.log('Sculta session history: 23 assertions passed');
+console.log('Sculta session history: 24 assertions passed');

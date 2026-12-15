@@ -61,6 +61,17 @@ try:
         assert b'<svg' in Path(drawing.value.path()).read_bytes()[:1000]
         # Rendering controls must not alter engine output or invalidate the verified script.
         expect(page.locator('#export')).to_be_enabled()
+        page.locator('#commitMaterial').evaluate('(el)=>el.closest("details").open=true')
+        original_code=page.locator('#code').input_value()
+        page.once('dialog',lambda d:d.accept())
+        page.locator('#commitMaterial').click()
+        expect(page.locator('#materialStatus')).to_contain_text('材质指令已写入脚本',timeout=30000)
+        assert 'mat("ruoshui_flange"' in page.locator('#code').input_value()
+        page.locator('#undoEdit').click()
+        assert page.locator('#code').input_value()==original_code
+        expect(page.locator('#export')).to_be_disabled()
+        page.locator('#run').click()
+        expect(page.locator('#status')).to_contain_text('严格检查通过',timeout=30000)
         page.locator('#meshFile').evaluate('(el)=>el.closest("details").open=true')
         page.locator('#meshFile').set_input_files({'name':'sample.glb','mimeType':'model/gltf-binary','buffer':data})
         page.once('dialog',lambda d:d.accept())
