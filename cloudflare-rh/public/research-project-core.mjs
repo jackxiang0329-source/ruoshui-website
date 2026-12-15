@@ -167,10 +167,16 @@ export function validateProject(p){
  return JSON.parse(raw);
 }
 // 依赖只控制执行顺序；不隐式替换输入或传递前序数据。
+function taskInputGate(t,files){
+ const ref=files.get(t.inputs[0]),limit=directInputLimit(t.module);
+ if(!ref||!int(ref.bytes,1,limit))return {ready:false,reason:'任务原件超出模块输入预算（须为1–'+limit+'字节）'};
+ return {ready:true};
+}
 export function executionReadiness(project,taskId){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  if(!t||!Object.hasOwn(directKinds,t.module))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
  if(t.inputs.length!==1)return {ready:false,reason:'请为任务登记一份原始任务 JSON'};
+ const input=taskInputGate(t,new Map(p.files.map(f=>[f.sha256,f])));if(!input.ready)return input;
  if(!handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x]))))return {ready:false,reason:'上游成果已变化或缺失；请重新生成交接任务'};
  const pending=t.dependsOn.filter(id=>!isDirect(p.tasks.find(x=>x.id===id)));
  if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>p.tasks.find(x=>x.id===id).title).join('、')};
@@ -249,11 +255,12 @@ export function planProjectBatch(project,taskIds){
  need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
  const chosen=new Set(taskIds),ordered=p.tasks.filter(t=>chosen.has(t.id));
  need(ordered.length===chosen.size,'批量任务不存在');
- const invalidated=new Set(),planned=new Set();
+ const invalidated=new Set(),planned=new Set(),registered=new Map(p.files.map(f=>[f.sha256,f]));
  for(const t of p.tasks){
   if(t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
   if(!chosen.has(t.id))continue;
   need(Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
+  const gate=taskInputGate(t,registered);need(gate.ready,'批量输入预检失败：'+t.title+'：'+gate.reason);
   if(t.handoff)need(handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x])))&&!invalidated.has(t.handoff.source),'批量交接输入已过期或上游将重跑：'+t.title+'；请重新生成交接任务');
   for(const dep of t.dependsOn){const parent=p.tasks.find(x=>x.id===dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
   planned.add(t.id);invalidated.add(t.id);
@@ -262,8 +269,18 @@ export function planProjectBatch(project,taskIds){
 }
 // 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
 // 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
+export function projectBatchResources(project,taskIds){
+ const p=validateProject(project),plan=planProjectBatch(p,taskIds),files=new Map(p.files.map(f=>[f.sha256,f]));
+ const inputs=[...new Set(plan.map(t=>t.input))].map(hash=>{
+  const related=plan.filter(t=>t.input===hash);
+  return {...files.get(hash),taskIds:related.map(t=>t.id),maxBytes:Math.min(...related.map(t=>directInputLimit(t.module)))};
+ });
+ const totalBytes=inputs.reduce((n,f)=>n+f.bytes,0);
+ need(totalBytes<=MAX_BATCH_BYTES,'批量登记原件超限');
+ return {projectId:p.id,revision:p.revision,plan,inputs,totalBytes};
+}
 export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
- let current=validateProject(project);const plan=planProjectBatch(current,taskIds);
+ let current=validateProject(project);const {plan}=projectBatchResources(current,taskIds);
  need(typeof commit==='function'&&Array.isArray(files)&&files.length>=1&&files.length<=MAX_BATCH_TASKS,'缺少批量事务或原始输入文件');
  const required=new Set(plan.map(t=>t.input)),sources=new Map(),parsed=new Map();
  let inputBytes=0;

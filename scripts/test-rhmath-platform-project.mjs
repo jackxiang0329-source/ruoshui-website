@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -170,6 +170,24 @@ console.log('跨模块真实本机直接执行、登记输入、前序门禁、�
 
 const clean=importAsNew(JSON.stringify(chain),id(46)),allIds=planned.map(t=>t.id),allFiles=[mathSource,researchSource,measureSource];
 assert.deepEqual(planProjectBatch(clean,[...allIds].reverse()).map(t=>t.id),allIds);
+{
+ const resources=projectBatchResources(clean,allIds);
+ assert.deepEqual(resources.plan.map(t=>t.id),allIds);
+ assert.equal(resources.totalBytes,allFiles.reduce((n,f)=>n+f.size,0));
+ assert.equal(resources.inputs.length,allFiles.length);
+ const p0=newProject(id(780),'输入预算');
+ const oversized={sha256:hash(780),name:'large.json',bytes:12001};
+ const p1=changeProject(p0,0,{type:'add-file',file:oversized});
+ const p2=changeProject(p1,1,{type:'add-task',task:{id:id(781),module:'math',title:'超预算',inputs:[oversized.sha256],dependsOn:[]}});
+ assert.equal(executionReadiness(p2,id(781)).ready,false);
+ assert.throws(()=>projectBatchResources(p2,[id(781)]),/模块输入预算/);
+ const shared={sha256:hash(782),name:'shared.json',bytes:50};
+ let p3=changeProject(p0,0,{type:'add-file',file:shared});
+ for(const [n,module] of [[783,'math'],[784,'research']])p3=changeProject(p3,p3.revision,{type:'add-task',task:{id:id(n),module,title:module,inputs:[shared.sha256],dependsOn:[]}});
+ const r=projectBatchResources(p3,[id(783),id(784)]);
+ assert.equal(r.totalBytes,50);assert.equal(r.inputs.length,1);assert.equal(r.inputs[0].maxBytes,12000);assert.deepEqual(r.inputs[0].taskIds,[id(783),id(784)]);
+}
+
 assert.throws(()=>planProjectBatch(clean,[allIds[1]]),/前序/);
 assert.throws(()=>planProjectBatch(chain,[allIds[0],allIds[2]]),/前序/);
 assert.throws(()=>planProjectBatch(clean,[allIds[0],allIds[0]]),/不重复/);
