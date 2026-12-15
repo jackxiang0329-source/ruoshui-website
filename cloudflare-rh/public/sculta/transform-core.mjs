@@ -1,0 +1,22 @@
+// Bounded native part translation and center-preserving scale; no renderer mutation.
+export function transformPlan(part,kind,values,rows){
+ const row=Array.isArray(rows)&&rows.find(r=>r?.name===part);
+ const vec=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+ if(!row||typeof part!=='string'||!/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(part)||!vec(row.bboxMin)||!vec(row.bboxMax)||row.bboxMin.some((v,i)=>v>row.bboxMax[i])||!Array.isArray(values)||values.length!==3||!['move','scale'].includes(kind))throw Error('部件或变换参数无效');
+ const v=values.map(x=>{if(!['number','string'].includes(typeof x)||String(x).trim()===''||!Number.isFinite(Number(x)))throw Error('请输入有限数值');const n=Number(x);if(kind==='move'?Math.abs(n)>1e6:n<0.01||n>100)throw Error('变换超出允许范围');return n});
+ const center=row.bboxMin.map((x,i)=>x+(row.bboxMax[i]-x)/2);
+ if(!center.every(Number.isFinite))throw Error('模型中心无效');
+ const fmt=a=>a.map(x=>{const s=Number(x).toFixed(12);if(Math.abs(Number(s)-x)>1e-12*Math.max(1,Math.abs(x)))throw Error('参数精度超限');return Number(s)===0?'0':s.replace(/\.?0+$/,'')}).join(', ');
+ let statement,lo,hi;
+ if(kind==='move'){statement=part+' = '+part+' | move('+fmt(v)+')';lo=row.bboxMin.map((x,i)=>x+v[i]);hi=row.bboxMax.map((x,i)=>x+v[i])}
+ else{statement=part+' = '+part+' | move('+fmt(center.map(x=>-x))+') | scale('+fmt(v)+') | move('+fmt(center)+')';lo=row.bboxMin.map((x,i)=>center[i]+(x-center[i])*v[i]);hi=row.bboxMax.map((x,i)=>center[i]+(x-center[i])*v[i])}
+ if(!vec(lo)||!vec(hi)||!Number.isFinite(row.volume)||row.volume<=0)throw Error('预期几何范围无效');
+ return {part,kind,statement,expected:{bboxMin:lo,bboxMax:hi,volume:row.volume*(kind==='scale'?v[0]*v[1]*v[2]:1)}};
+}
+export function checkTransform(before,after,plan){
+ if(!Array.isArray(before)||!Array.isArray(after)||!before.length||before.length!==after.length||!plan?.expected||!before.some(r=>r?.name===plan.part))return false;
+ const map=new Map(after.map(r=>[r?.name,r]));if(map.size!==after.length||new Set(before.map(r=>r?.name)).size!==before.length)return false;
+ const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-7*Math.max(Math.abs(a),Math.abs(b),1e-4);
+ const vec=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===3&&b.length===3&&a.every((v,i)=>near(v,b[i]));
+ return before.every(a=>{const b=map.get(a?.name),e=a?.name===plan.part?plan.expected:a;return !!a&&!!b&&a.watertight===true&&b.watertight===true&&Number.isSafeInteger(a.vertices)&&a.vertices>0&&Number.isSafeInteger(a.triangles)&&a.triangles>0&&a.vertices===b.vertices&&a.triangles===b.triangles&&near(e.volume,b.volume)&&vec(e.bboxMin,b.bboxMin)&&vec(e.bboxMax,b.bboxMax)});
+}
