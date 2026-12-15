@@ -6,11 +6,11 @@ export function resolveVision({main,probe,manual,helper}){
  if(manual)return {route:'main',evidence:'用户确认视觉能力（未实测）'};
  return {route:'text',evidence:'未确认视觉能力'};
 }
-export async function probeModel(config,{request,signal,image,expected,nonce}){
- const text=await runCapabilityChallenge(config,{request,signal,kind:'text',nonce});
+export async function probeModel(config,{request,signal,image,expected,nonce,assertCurrent=()=>{}}){
+ assertCurrent();const text=await runCapabilityChallenge(config,{request,signal,kind:'text',nonce});assertCurrent();
  if(!text.challengePassed)throw Error('文本能力测试未通过，请核对模型ID');
  let vision='unknown';
- if(image){try{const ans=await runCapabilityChallenge(config,{request,signal,kind:'vision',vision:{image,expected}});if(ans.challengePassed)vision='yes'}catch{signal?.throwIfAborted()}}
+ if(image){assertCurrent();try{const ans=await runCapabilityChallenge(config,{request,signal,kind:'vision',vision:{image,expected}});if(ans.challengePassed)vision='yes'}catch{signal?.throwIfAborted()}assertCurrent()}
  signal?.throwIfAborted();
  return {config:{...config},text:'yes',vision,reportedModel:text.reported,scope:'小样本测试，仅证明本次响应，失败不等于不支持'};
 }
