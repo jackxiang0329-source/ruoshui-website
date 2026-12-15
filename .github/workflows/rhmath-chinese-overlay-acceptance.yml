@@ -16,6 +16,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - 'cloudflare-rh/latex-workbench/build_chinese_overlay.py'
       - 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs'
       - 'cloudflare-rh/latex-workbench/test_chinese_overlay.py'
@@ -49,6 +51,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - 'cloudflare-rh/latex-workbench/build_chinese_overlay.py'
       - 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs'
       - 'cloudflare-rh/latex-workbench/test_chinese_overlay.py'
@@ -163,6 +167,8 @@ jobs:
       - name: Install real browser and PDF text verification tools
         id: browser_ready
         run: |
+          python3 -B "$GITHUB_WORKSPACE/scripts/test-rhmath-ubuntu-apt.py"
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B "$GITHUB_WORKSPACE/scripts/prepare-rhmath-ubuntu-apt.py"
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y poppler-utils
       - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend

@@ -4,6 +4,8 @@ on:
     branches: ['ruoshui/main-capacity-diagnostic-hardening-20261211', 'ruoshui/integration-workspace-short-links-20261211', 'ruoshui/integration-*', main]
     paths:
       - '.github/workflows/rhmath-capacity-main-bridge-candidate.yml'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - 'scripts/test-rh-capacity-main-bridge.py'
       - 'scripts/test-rh-unified-asset-route.mjs'
       - 'scripts/test-rh-unified-readback.mjs'
@@ -156,6 +158,8 @@ jobs:
       - name: Install real browser and PDF text verification tools
         id: browser_ready
         run: |
+          python3 -B "$GITHUB_WORKSPACE/scripts/test-rhmath-ubuntu-apt.py"
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B "$GITHUB_WORKSPACE/scripts/prepare-rhmath-ubuntu-apt.py"
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
           test -s /usr/share/poppler/cMap/Adobe-GB1/Adobe-GB1-0
@@ -347,6 +351,8 @@ jobs:
       - name: Install browser tools for exact complete Pages acceptance
         run: |
           "$RUNNER_TEMP/handoff-venv/bin/pip" install playwright==1.51.0
+          python3 -B "$GITHUB_WORKSPACE/scripts/test-rhmath-ubuntu-apt.py"
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B "$GITHUB_WORKSPACE/scripts/prepare-rhmath-ubuntu-apt.py"
           "$RUNNER_TEMP/handoff-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends poppler-utils poppler-data

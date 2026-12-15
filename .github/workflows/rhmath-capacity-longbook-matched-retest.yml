@@ -4,6 +4,8 @@ on:
     branches: ['ruoshui/integration-capacity-cloud-metadata-20261212', main]
     paths:
       - '.github/workflows/rhmath-capacity-longbook-matched-retest.yml'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - 'cloudflare-rh/latex-workbench/capacity_longbook.py'
       - 'cloudflare-rh/latex-workbench/test_capacity_longbook.py'
       - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
@@ -62,6 +64,8 @@ jobs:
           done
       - name: Prepare local browser and overlay dependencies
         run: |
+          python3 -B "$GITHUB_WORKSPACE/scripts/test-rhmath-ubuntu-apt.py"
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B "$GITHUB_WORKSPACE/scripts/prepare-rhmath-ubuntu-apt.py"
           sudo apt-get update
           sudo apt-get install -y poppler-utils
           python3 -m venv "$RUNNER_TEMP/overlay-venv"
