@@ -9,6 +9,7 @@ import {build as bundle} from 'esbuild';
 import {build,validate} from '../cloudflare-rh/public/sculta/model-core.mjs';
 import {templateScript} from '../cloudflare-rh/public/sculta/templates.mjs';
 import {materialStatement,unchangedGeometry} from '../cloudflare-rh/public/sculta/material-core.mjs';
+import {transformPlan,checkTransform} from '../cloudflare-rh/public/sculta/transform-core.mjs';
 const version='0.4.7',name='sculta-3d@'+version;
 const tmp=await mkdtemp(join(tmpdir(),'ruoshui-sculta-'));
 const target=resolve(process.argv[2]||'dist-rh','sculta/vendor');
@@ -18,7 +19,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
- for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs','scripts/test-sculta-material.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
+ for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs','scripts/test-sculta-material.mjs','scripts/test-sculta-transform.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
@@ -51,6 +52,11 @@ try{
  const gltf=JSON.parse(matGlb.toString('utf8',20,20+jsonLength));
  const pbr=gltf.materials.find(m=>m.name==='ruoshui_a')?.pbrMetallicRoughness;
  assert.ok(pbr);assert.ok(Math.abs(pbr.metallicFactor-.7)<1e-5);assert.ok(Math.abs(pbr.roughnessFactor-.2)<1e-5);assert.deepEqual(pbr.baseColorFactor,[1,0,0,1]);
+ for(const [kind,values] of [['move',[3,-2,5]],['scale',[2,.5,1.5]]]){
+  const plan=transformPlan('a',kind,values,beforeMat.report);
+  const result=build(engine,{code:materialBase+'\n'+plan.statement,mode:'export',format:'glb'});
+  assert.ok(checkTransform(beforeMat.report,result.report,plan),kind);
+ }
  const imported=build(engine,{code:'units("mm")\npart = load("reference.glb")',asset:{name:'reference.glb',bytes:glb.bytes},mode:'preview'});assert.equal(imported.report[0].watertight,true);
  for(const format of ['stl','step','obj','3mf','svg'])assert.ok(build(engine,{code,format,mode:'export'}).bytes.length>0,format);
  assert.throws(()=>build(engine,{code:'invalid = unknown_operation()',mode:'preview'}));

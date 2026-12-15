@@ -32,6 +32,6 @@ export function build(engine,{code,view='quad',format='png',mode='preview',asset
   }
   const bytes=mode==='preview'||format==='png'?session.exportViewPngBytes({scene:true,size:512,view}):session.exportSceneBytes(format);
   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_OUTPUT)throw Error('导出为空或超过 32 MiB');
-  return {bytes,report:rows.map(([name,v])=>({name,vertices:v.verts,triangles:v.tris,watertight:v.watertight,volume:v.volume,size:v.size})),elapsed:obs.elapsed_ms,warnings:obs.warnings||[]};
+  return {bytes,report:rows.map(([name,v])=>({name,vertices:v.verts,triangles:v.tris,watertight:v.watertight,volume:v.volume,size:v.size,bboxMin:v.bbox_min,bboxMax:v.bbox_max})),elapsed:obs.elapsed_ms,warnings:obs.warnings||[]};
  }finally{session.free()}
 }

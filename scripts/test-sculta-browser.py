@@ -61,6 +61,17 @@ try:
         assert b'<svg' in Path(drawing.value.path()).read_bytes()[:1000]
         # Rendering controls must not alter engine output or invalidate the verified script.
         expect(page.locator('#export')).to_be_enabled()
+        page.locator('#commitTransform').evaluate('(el)=>el.closest("details").open=true')
+        before_move=page.locator('#code').input_value()
+        page.locator('#transformX').fill('5')
+        page.once('dialog',lambda d:d.accept())
+        page.locator('#commitTransform').click()
+        expect(page.locator('#transformStatus')).to_contain_text('变换已写入脚本',timeout=30000)
+        assert 'move(5, 0, 0)' in page.locator('#code').input_value()
+        page.locator('#undoEdit').click()
+        assert page.locator('#code').input_value()==before_move
+        page.locator('#run').click()
+        expect(page.locator('#status')).to_contain_text('严格检查通过',timeout=30000)
         page.locator('#commitMaterial').evaluate('(el)=>el.closest("details").open=true')
         original_code=page.locator('#code').input_value()
         page.once('dialog',lambda d:d.accept())
