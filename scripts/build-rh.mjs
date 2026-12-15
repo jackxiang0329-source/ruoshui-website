@@ -119,6 +119,7 @@ runNode(['cloudflare-rh/scripts/translate-open-math-free.mjs','--self-test']);
 await rm('dist-rh',{recursive:true,force:true});
 await mkdir('dist-rh');
 await cp('cloudflare-rh/public','dist-rh',{recursive:true});
+runNode(['scripts/stage-sculta.mjs','dist-rh']);
 await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/gameanything-ai-app.js'],outfile:'dist-rh/gameanything-ai-app.js',bundle:true,format:'esm',platform:'browser',target:'es2022',external:['/static/pdf/pdf.mjs'],legalComments:'inline'}));
 runNode(['scripts/build-rh-latex.mjs','dist-rh']);
 // Markdown Nice uses its own bounded local renderer, without replacing LaTeX bundles.

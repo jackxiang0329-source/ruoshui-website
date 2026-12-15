@@ -388,3 +388,8 @@
   Cache-Control: no-cache
 /toolbox/media-queue.js
   Cache-Control: no-cache
+
+/sculta/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https:; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/sculta/vendor/sculta.wasm
+  Content-Type: application/wasm
