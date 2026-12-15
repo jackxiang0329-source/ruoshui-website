@@ -30,6 +30,10 @@ assert.throws(()=>aiMessages('任务',[],[],Array.from({length:9},()=>({label:'�
 assert.equal(aiRepairable('', '! Undefined control sequence.'),true);
 assert.equal(aiRepairable('failed to fetch','Undefined control sequence'),false);
 assert.equal(aiRepairable('','Font X not found'),false);
+for(const diagnostic of ['fatal: memory exhausted','memory access out of bounds','allocation failed','not enough mem ory for buffer allocation','Cannot enlarge memory, requested 100 bytes, but the limit is 80 bytes','internal error, cannot read font names','XeTeX (FontMgr) FreeType initialization failed']){
+ assert.equal(aiRepairable(diagnostic,'! Undefined control sequence.'),false);
+ assert.equal(aiRepairable('','! Undefined control sequence.\n'+diagnostic),false);
+}
 assert.equal(aiRepairable('','Overfull \\hbox'),false);
 assert.throws(()=>aiRepairPrompt(3));
 assert.match(aiRepairPrompt(2),/第 2 轮/);
@@ -80,6 +84,14 @@ assert.ok(mobileResult.images[0].url.startsWith('data:image/png;base64,'));
 const exactImageBytes=mobileResult.images[0].url.length;
 assert.equal((await readAiAttachment(mobileImage,{vision:true,remainingBytes:exactImageBytes,signal:controller.signal})).images[0].url.length,exactImageBytes);
 await assert.rejects(readAiAttachment(mobileImage,{vision:true,remainingBytes:exactImageBytes-1,signal:controller.signal}),/剩余容量/);
+{
+ const existing=[{label:'prior image',url:'data:image/png;base64,'+'A'.repeat(4*Math.ceil((6*1024*1024-exactImageBytes-20)/4))}];
+ // Cumulative budget is validated before the next attachment can be encoded.
+ const limits=aiImageBudget(existing);
+ assert.ok(limits.remainingBytes<exactImageBytes);
+ await assert.rejects(readAiAttachment(mobileImage,{vision:true,...limits,signal:controller.signal}),/剩余容量/);
+}
+
 await assert.rejects(readAiAttachment(mobileImage,{vision:true,remainingImages:0,signal:controller.signal}),/启用视觉/);
 for(const limits of [{remainingBytes:-1},{remainingBytes:NaN},{remainingImages:9},{remainingImages:0.5}])await assert.rejects(readAiAttachment(mobileImage,{vision:true,...limits,signal:controller.signal}),/预算无效/);
 assert.equal((await readAiAttachment(textFile,{remainingBytes:0,remainingImages:0,signal:controller.signal})).text,'中文数学');
