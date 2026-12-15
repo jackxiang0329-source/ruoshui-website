@@ -2,3 +2,5 @@
 #viewer{height:clamp(280px,45vw,480px);background:#e4ebe9;border-radius:8px;overflow:hidden;margin-top:12px;touch-action:none}#viewer[hidden]{display:none}#viewer canvas{display:block;width:100%;height:100%;touch-action:none}input:not([type=checkbox]){display:block;width:100%;padding:8px;border:1px solid #8888;border-radius:6px;font:inherit}#task{min-height:100px}details{margin-top:16px}summary{cursor:pointer;font-weight:600}
 
 [hidden]{display:none!important}
+
+#blueprint{background:#fff;object-fit:contain}#clipPosition,#roughness,#metalness{padding:0}input[type=color]{height:42px}

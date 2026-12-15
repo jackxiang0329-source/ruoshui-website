@@ -1,0 +1,30 @@
+name: Sculta offline Blender smoke
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Structural preflight and local CLI contract
+        working-directory: tools/sculta
+        run: python3 -m unittest -v test_glb_guard test_render
+      - name: Install real Blender and image decoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-pil
+          blender --version
+      - name: Render actual GLB to PNG on CPU
+        run: /usr/bin/python3 tools/sculta/smoke_blender.py --output-dir "${{ runner.temp }}/sculta-blender"
+      - name: Retain render evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sculta-blender-smoke
+          path: ${{ runner.temp }}/sculta-blender
+          if-no-files-found: error
+          retention-days: 14
