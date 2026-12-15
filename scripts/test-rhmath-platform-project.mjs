@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,projectSourceOverview,projectReceiptImpact,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -272,6 +272,26 @@ assert.equal(batch.failure,null);assert.deepEqual(updates,allIds);
 assert.equal(batch.records.length,3);assert.equal(commits,3);
 for(const row of batch.records){assert.equal(sha(row.recordJson),row.receipt.recordSha256);assert.deepEqual(batchState.tasks.find(t=>t.id===row.id).receipt,row.receipt)}
 assert.equal(JSON.parse(batch.records[2].recordJson).result.value,9);
+{
+ const before=JSON.stringify(batchState),root=batchState.tasks[0],down=batchState.tasks[1];
+ const impact=projectReceiptImpact(batchState,[root.id]);
+ assert.deepEqual(impact.receiptIds,allIds);
+ assert.deepEqual(impact.downstreamReceiptIds,allIds.slice(1));
+ const renamed=changeProject(batchState,batchState.revision,{type:'edit-task',id:root.id,title:'新名称',inputs:root.inputs,dependsOn:root.dependsOn});
+ assert.deepEqual(renamed.tasks.map(t=>t.receipt),batchState.tasks.map(t=>t.receipt));
+ assert.deepEqual(changeProject(batchState,batchState.revision,{type:'edit-task',id:root.id,title:root.title,inputs:root.inputs,dependsOn:root.dependsOn}),batchState);
+ const edited=changeProject(batchState,batchState.revision,{type:'edit-task',id:root.id,title:root.title,inputs:[],dependsOn:root.dependsOn});
+ assert.equal(edited.tasks.filter(t=>t.receipt).length,0);
+ assert.throws(()=>changeProject(batchState,batchState.revision,{type:'edit-task',id:root.id,title:root.title,inputs:root.inputs,dependsOn:[down.id]}));
+ assert.equal(JSON.stringify(batchState),before);
+ const unused={sha256:hash(991),name:'unused.json',bytes:10},extra=changeProject(batchState,batchState.revision,{type:'add-file',file:unused});
+ const overview=projectSourceOverview(extra);
+ assert.equal(overview.unusedCount,1);assert.equal(overview.unusedBytes,10);
+ assert.throws(()=>changeProject(extra,extra.revision,{type:'remove-files',sha256s:[unused.sha256,root.inputs[0]]}),/仍被任务引用/);
+ const removed=changeProject(extra,extra.revision,{type:'remove-files',sha256s:[unused.sha256]});
+ assert.deepEqual(removed.files,batchState.files);
+}
+
 batchState=clean;commits=0;
 const failed=await executeProjectBatch(clean,allIds,allFiles,{factory,commit:async(pid,rev,cmd)=>{if(commits===1)throw Error('项目版本已变化');return saveBatch(pid,rev,cmd)}});
 assert.equal(failed.records.length,1);assert.equal(failed.failure.id,allIds[1]);assert.match(failed.failure.reason,/版本/);assert.equal(commits,1);

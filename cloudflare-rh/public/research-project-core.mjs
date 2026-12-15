@@ -769,6 +769,32 @@ export function parseProject(raw){
  return validateProject(JSON.parse(raw));
 }
 export function importAsNew(raw,newId){const p=parseProject(raw);return validateProject({...p,id:newId,revision:0,tasks:p.tasks.map(({receipt,...task})=>task.handoff?{...task,handoff:{...task.handoff,sourceRecordSha256:'0'.repeat(64)}}:task)})}
+function sourceUsage(p){
+ const byHash=new Map(p.files.map(f=>[f.sha256,[]]));
+ for(const t of p.tasks)for(const hash of t.inputs)byHash.get(hash).push({id:t.id,title:t.title,module:t.module,derived:!!t.handoff});
+ return p.files.map(f=>({...f,tasks:byHash.get(f.sha256)}));
+}
+export function projectSourceOverview(project){
+ const p=validateProject(project),files=sourceUsage(p),unused=files.filter(f=>!f.tasks.length);
+ return {projectId:p.id,revision:p.revision,files,totalBytes:files.reduce((n,f)=>n+f.bytes,0),unusedCount:unused.length,unusedBytes:unused.reduce((n,f)=>n+f.bytes,0)};
+}
+function affectedTaskIds(tasks,roots){
+ const affected=new Set(roots);
+ for(const t of tasks)if(t.dependsOn.some(i=>affected.has(i)))affected.add(t.id);
+ return affected;
+}
+function receiptImpactFor(p,taskIds){
+ const roots=new Set(taskIds),affected=affectedTaskIds(p.tasks,roots);
+ const tasks=p.tasks.filter(t=>affected.has(t.id)).map(t=>({id:t.id,title:t.title,module:t.module,selected:roots.has(t.id),hasReceipt:!!t.receipt,derived:!!t.handoff}));
+ return {projectId:p.id,revision:p.revision,tasks,receiptIds:tasks.filter(t=>t.hasReceipt).map(t=>t.id),downstreamReceiptIds:tasks.filter(t=>!t.selected&&t.hasReceipt).map(t=>t.id)};
+}
+export function projectReceiptImpact(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'影响预览须选择有效且不重复的任务');
+ const known=new Set(p.tasks.map(t=>t.id));
+ need(taskIds.every(i=>known.has(i)),'影响预览任务不存在');
+ return receiptImpactFor(p,taskIds);
+}
 export function changeProject(current,expected,command){
  const p=validateProject(current);need(p.revision===expected,'项目版本已变化，请刷新后重试');
  need(command&&typeof command==='object','缺少操作');
@@ -794,8 +820,25 @@ export function changeProject(current,expected,command){
    if(!added)return p;
    break;
   }
-  case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
+  case 'remove-file':
+  case 'remove-files': {
+   const hashes=command.type==='remove-file'?[command.sha256]:command.sha256s;
+   need(obj(command,command.type==='remove-file'?['type','sha256']:['type','sha256s'])&&Array.isArray(hashes)&&hashes.length>=1&&hashes.length<=MAX_FILES&&new Set(hashes).size===hashes.length&&hashes.every(digest),'资料移除选择无效');
+   const usage=new Map(sourceUsage(p).map(f=>[f.sha256,f.tasks])),chosen=new Set(hashes);
+   for(const hash of chosen){need(usage.has(hash),'资料不存在');need(usage.get(hash).length===0,'资料仍被任务引用')}
+   p.files=p.files.filter(f=>!chosen.has(f.sha256));break;
+  }
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
+  case 'edit-task': {
+   need(obj(command,['type','id','title','inputs','dependsOn']),'任务编辑操作无效');
+   const index=p.tasks.findIndex(t=>t.id===command.id),t=p.tasks[index];need(t,'任务不存在');
+   need(!t.handoff,'成果交接任务必须重新生成，不能手动修改');
+   need(text(command.title,120)&&refs(command.inputs,MAX_FILES,new Set(p.files.map(f=>f.sha256)))&&refs(command.dependsOn,MAX_TASKS,new Set(p.tasks.slice(0,index).map(t=>t.id))),'任务名称、资料或前序依赖无效');
+   const changed=canonical(t.inputs)!==canonical(command.inputs)||canonical(t.dependsOn)!==canonical(command.dependsOn);
+   if(!changed&&t.title===command.title)return p;
+   if(changed){invalidateDescendants(p,t.id);delete t.receipt}
+   t.title=command.title;t.inputs=command.inputs.slice();t.dependsOn=command.dependsOn.slice();break;
+  }
   case 'add-handoff': {
    const binding=issuedHandoffs.get(command);need(binding&&binding.project===p.id&&binding.revision===p.revision,'必须从当前版本实际成果生成交接任务');
    const old=p.files.find(f=>f.sha256===command.file.sha256);if(old)need(old.bytes===command.file.bytes,'派生文件长度冲突');else p.files.push(command.file);

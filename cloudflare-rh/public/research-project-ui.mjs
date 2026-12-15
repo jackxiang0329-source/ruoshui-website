@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,projectSourceOverview,projectReceiptImpact,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -52,11 +52,38 @@ function render(){
  choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  $('source-audit-summary').textContent='';
  $('files').replaceChildren();
- for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
+ const overview=projectSourceOverview(current);
+ $('source-usage-summary').textContent='共 '+overview.files.length+' 份资料 · '+overview.totalBytes+' 字节；未被任务引用 '+overview.unusedCount+' 份 · '+overview.unusedBytes+' 字节。';
+ choices($('unused-sources'),overview.files.filter(f=>!f.tasks.length).map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
+ for(const f of overview.files){
+  const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256));
+  if(f.tasks.length){row.append(make('p','被 '+f.tasks.length+' 项任务引用，不能移除：'+f.tasks.map(t=>t.title).join('、')))}
+  else row.append(make('p','未被任务引用'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));
+  $('files').append(row);
+ }
  $('tasks').replaceChildren();
  for(const t of current.tasks){
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
   row.append(make('strong',t.title),make('p',MODULES[t.module].label+(t.receipt?(t.receipt.kind.endsWith('-executed/1')?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
+  if(!t.handoff){
+   const edit=make('details'),name=make('input'),inputs=make('select'),deps=make('select');
+   edit.append(make('summary','修改任务计划'));name.value=t.title;name.maxLength=120;name.setAttribute('aria-label','修改任务名称');
+   inputs.multiple=true;inputs.size=4;inputs.setAttribute('aria-label','修改任务原始资料');
+   choices(inputs,current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
+   for(const o of inputs.options)o.selected=t.inputs.includes(o.value);
+   deps.multiple=true;deps.size=4;deps.setAttribute('aria-label','修改任务前序依赖');
+   choices(deps,current.tasks.slice(0,current.tasks.findIndex(x=>x.id===t.id)).map(x=>[x.title,x.id]));
+   for(const o of deps.options)o.selected=t.dependsOn.includes(o.value);
+   for(const [label,control] of [['任务名称',name],['原始资料（可多选）',inputs],['前序任务（可多选）',deps]]){const l=make('label',label);l.append(control);edit.append(l)}
+   edit.append(make('p','修改资料或依赖将清除本任务及受影响的下游计算回执；仅改名保留回执。'),button('保存任务修改',async()=>{
+    const preserveOrder=(before,after)=>before.filter(x=>after.includes(x)).concat(after.filter(x=>!before.includes(x)));
+    const newInputs=preserveOrder(t.inputs,selected(inputs)),newDeps=preserveOrder(t.dependsOn,selected(deps));
+    if(JSON.stringify(newInputs)!==JSON.stringify(t.inputs)||JSON.stringify(newDeps)!==JSON.stringify(t.dependsOn)){
+     if(!confirm('修改输入或依赖将清除旧计算回执。'+('涉及 '+projectReceiptImpact(current,[t.id]).receiptIds.length+' 项旧回执。')+'是否继续？'))return;
+    }
+    await mutate({type:'edit-task',id:t.id,title:name.value.trim(),inputs:newInputs,dependsOn:newDeps});
+   }));row.append(edit);
+  }else row.append(make('p','成果交接计划由实际执行记录生成，不支持手动修改。'));
   if(['measurement','math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1){
    const measurement=t.module==='measurement',name=measurement?'测量':t.module==='math'?'数学':'科研';
    const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label',name+'结果 JSON');
@@ -346,6 +373,11 @@ $('add-file').onclick=()=>run(async()=>{
   $('source-file').value='';
   status('登记 '+result.added+' 份资料，重复 '+result.duplicates+' 份；仅保存摘要，不保存原件正文。');
  }finally{replayAbort=null;lock(busy)}
+});
+$('remove-unused-sources').onclick=()=>run(async()=>{
+ const ids=selected($('unused-sources'));if(!ids.length)throw Error('请选择未使用的资料引用');
+ if(!confirm('移除 '+ids.length+' 份未被任务引用的资料？不会删除原件。'))return;
+ await mutate({type:'remove-files',sha256s:ids});
 });
 $('add-task').onclick=()=>run(async()=>{await mutate({type:'add-task',task:{id:uid(),module:$('module').value,title:$('task-title').value.trim(),inputs:selected($('inputs')),dependsOn:selected($('depends'))}});$('task-title').value=''});
 $('import').onclick=()=>run(async()=>{const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');const p=await createProject(db,importAsNew(await f.text(),uid()));$('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目；历史复算摘要须重新核验。')});
