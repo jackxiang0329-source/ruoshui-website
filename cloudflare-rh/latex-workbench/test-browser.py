@@ -17,7 +17,10 @@ capacity.add_argument("--capacity-engine-dir",type=Path,help="independently reta
 capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
 parser.add_argument("--capacity-book-trials",action="store_true",help="use the existing Chinese book fixture in independent capacity trials")
 parser.add_argument("--capacity-longbook-trials",action="store_true",help="use a deterministic 100-page appendix stress fixture")
+parser.add_argument("--isolate-book-processes",action="store_true",help="repeat the same local Chinese article/book matrix with a new browser process per fixture")
 args=parser.parse_args()
+if args.isolate_book_processes and (args.mode!="book" or not args.local_only or not args.require_chinese_overlay):
+    parser.error("--isolate-book-processes requires book, --local-only and --require-chinese-overlay")
 capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
 if capacity_trial and (args.mode!="chinese-fonts" or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
     parser.error("Capacity trials require chinese-fonts, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
@@ -374,10 +377,11 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
+    fresh_process=fonts_only or args.isolate_book_processes
     fixtures=(("longbook" if args.capacity_longbook_trials else "book" if args.capacity_book_trials else "article"),)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
     for engine in engines:
         for trial,fixture in enumerate(fixtures,1):
-            label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
+            label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else f"/isolated-{trial}" if args.isolate_book_processes else "")
             print("START:",label,flush=True)
             # Font stability trials must use separate Chromium processes, not
             # just separate contexts sharing a browser process and its caches.
@@ -385,11 +389,11 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
             context=None
             trial_network=None
             try:
-                if fonts_only:
+                if fresh_process:
                     trial_browser=browser_factory()
                     trial_network=LocalPublicationNetwork(base)
                     print("COLD-PROCESS:",label,flush=True)
-                active_browser=trial_browser if fonts_only else browser
+                active_browser=trial_browser if fresh_process else browser
                 context=active_browser.new_context(accept_downloads=True,service_workers="block")
                 if trial_network is not None:
                     trial_network.bind(context)
@@ -417,11 +421,11 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                     trial_browser.close()
                     trial_browser=None
                     trial_network.verify()
-                if fonts_only:
+                if fresh_process:
                     print("TRIAL-RESULT:",label,"pass",flush=True)
             except Exception as error:
                 failures.append(label)
-                if fonts_only:
+                if fresh_process:
                     print("TRIAL-RESULT:",label,"fail",flush=True)
                 print("FAIL:",label,str(error)[:32000],flush=True)
                 evidence=re.search(r"Cannot enlarge memory, requested (\d+) bytes, but the limit is (\d+) bytes!",str(error),re.I)
@@ -476,9 +480,9 @@ def compile_elegant_matrix(browser):
     assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
 
 with sync_playwright() as p:
-    if args.mode=="chinese-fonts":
+    if args.mode=="chinese-fonts" or args.isolate_book_processes:
         compile_combined_book_matrix(None,(args.engine,) if args.engine else ("xe","lua"),
-            fonts_only=True,repetitions=args.font_repetitions or 1,
+            fonts_only=args.mode=="chinese-fonts",repetitions=args.font_repetitions or 1,
             browser_factory=lambda:p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"]))
         raise SystemExit(0)
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
