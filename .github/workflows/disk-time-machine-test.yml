@@ -1,0 +1,185 @@
+name: 磁盘时光机自动测试
+on:
+  pull_request:
+    paths:
+      - 'tools/disk-time-machine/**'
+      - '.github/workflows/disk-time-machine-test.yml'
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - 'tools/disk-time-machine/**'
+      - '.github/workflows/disk-time-machine-test.yml'
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v
+  package-windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Benchmark 10000 files
+        shell: pwsh
+        run: |
+          python benchmark.py --files 10000 | Set-Content -Encoding utf8 "benchmark-windows.json"
+          if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+          Get-Content "benchmark-windows.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-benchmark-windows
+          path: tools/disk-time-machine/benchmark-windows.json
+          if-no-files-found: error
+          retention-days: 14
+      - run: python desktop.py --smoke-test
+      - name: Exercise desktop buttons and worker interactions
+        shell: pwsh
+        run: |
+          python gui_acceptance.py | Set-Content -Encoding utf8 "gui-acceptance.json"
+          if ($LASTEXITCODE -ne 0) { throw "GUI acceptance failed" }
+          Get-Content "gui-acceptance.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-gui-acceptance
+          path: tools/disk-time-machine/gui-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+      - run: python -m pip install pyinstaller==6.11.1
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name RuoshuiDiskTimeMachine desktop.py
+      - name: Smoke test packaged application
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList "--smoke-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "EXE startup timeout" }
+          if ($p.ExitCode -ne 0) { throw "EXE startup failed: $($p.ExitCode)" }
+      - name: Smoke test packaged scheduled scan
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "disk-time-machine-scheduled"
+          $sample = Join-Path $env:RUNNER_TEMP "disk-time-machine-sample"
+          New-Item -ItemType Directory -Path $sample -Force | Out-Null
+          Set-Content -Path (Join-Path $sample "example.txt") -Value "test"
+          $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList @("--scheduled-scan", ('"{0}"' -f $sample)) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "Scheduled scan timeout" }
+          if ($p.ExitCode -ne 0) { throw "Scheduled scan failed: $($p.ExitCode)" }
+          $report = Get-Content (Join-Path $env:LOCALAPPDATA "Ruoshui\DiskTimeMachine\last-scheduled-run.json") -Raw | ConvertFrom-Json
+          if ($report.status -ne "scanned" -or $report.files -ne 1) { throw "Invalid scheduled report" }
+      - name: End-to-end acceptance of packaged application
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "disk-time-machine-acceptance.json"
+          $p = Start-Process -FilePath ".\dist\RuoshuiDiskTimeMachine.exe" -ArgumentList @("--acceptance-report", ('"{0}"' -f $report)) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "Acceptance timeout" }
+          if ($p.ExitCode -ne 0) { throw "Acceptance failed: $($p.ExitCode)" }
+          $data = Get-Content $report -Raw | ConvertFrom-Json
+          if ($data.status -ne "ok" -or $data.count -ne 9) { throw "Invalid acceptance report" }
+          Get-Content $report
+          Copy-Item $report ".\dist\acceptance.json"
+      - name: Generate checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash ".\dist\RuoshuiDiskTimeMachine.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  RuoshuiDiskTimeMachine.exe" | Set-Content -Encoding ascii ".\dist\SHA256SUMS.txt"
+      - name: Generate version manifest
+        run: python build_manifest.py dist/RuoshuiDiskTimeMachine.exe ${{ github.sha }} dist/version.json
+      - name: Verify preview binary against manifest
+        run: python verify_release.py dist/RuoshuiDiskTimeMachine.exe dist/version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruoshui-disk-time-machine-windows-preview
+          path: |
+            tools/disk-time-machine/dist/RuoshuiDiskTimeMachine.exe
+            tools/disk-time-machine/dist/SHA256SUMS.txt
+            tools/disk-time-machine/dist/version.json
+            tools/disk-time-machine/dist/acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+
+  stress-history:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stress one million records per snapshot
+        run: |
+          set -o pipefail
+          python stress_history.py --records 1000000 | tee stress-history.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-million-records
+          path: tools/disk-time-machine/stress-history.json
+          if-no-files-found: error
+          retention-days: 14
+
+  stress-windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/disk-time-machine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Benchmark 100000 real temporary files
+        shell: pwsh
+        run: |
+          python benchmark.py --files 100000 | Set-Content -Encoding utf8 "benchmark-100k.json"
+          if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+          Get-Content "benchmark-100k.json"
+      - name: Live USN controlled growth experiment
+        shell: pwsh
+        run: |
+          python usn_live_experiment.py | Set-Content -Encoding utf8 "usn-experiment.json"
+          if ($LASTEXITCODE -ne 0) { throw "USN experiment failed" }
+          Get-Content "usn-experiment.json"
+      - name: Bounded live NTFS probe
+        shell: pwsh
+        run: |
+          python ntfs_ci_probe.py | Set-Content -Encoding utf8 "ntfs-probe.json"
+          if ($LASTEXITCODE -ne 0) { throw "NTFS probe failed" }
+          Get-Content "ntfs-probe.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-time-machine-windows-stress
+          path: |
+            tools/disk-time-machine/benchmark-100k.json
+            tools/disk-time-machine/ntfs-probe.json
+            tools/disk-time-machine/usn-experiment.json
+          if-no-files-found: error
+          retention-days: 14

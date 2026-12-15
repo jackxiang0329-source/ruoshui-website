@@ -1,0 +1,98 @@
+name: RHMath restored research production compatibility
+on:
+  workflow_call:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-restored-research-compatibility.yml'
+      - 'scripts/test-rh-restored-research-browser.py'
+      - 'scripts/serve-rh-restored-research.mjs'
+      - 'cloudflare-rh/scripts/test-open-math-local.mjs'
+      - 'cloudflare-rh/scripts/test-open-math.mjs'
+      - 'cloudflare-rh/vendor/research-text-context-review.json'
+      - 'cloudflare-rh/scripts/sync-open-math-discovery.mjs'
+      - 'cloudflare-rh/scripts/run-open-math-team.mjs'
+      - 'cloudflare-rh/scripts/verify-open-math-batch.mjs'
+      - 'cloudflare-rh/scripts/verify-open-math.mjs'
+      - 'scripts/test-rh-lean-runner-infrastructure.mjs'
+      - 'scripts/test-ruoshui-brand.mjs'
+      - 'cloudflare-rh/public/open-math*'
+      - 'cloudflare-rh/src/worker.js'
+      - 'cloudflare-rh/src/site-security.mjs'
+      - 'scripts/test-ruoshui-site-security.mjs'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/migrations/**'
+      - 'scripts/rh-deploy-identity.mjs'
+      - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/preflight-rh-research-d1.mjs'
+      - 'scripts/test-rh-research-d1.mjs'
+      - 'scripts/verify-rh-capacity-pages-package.mjs'
+      - 'scripts/test-rh-capacity-pages-package.mjs'
+      - '.github/workflows/deploy-rh-observatory.yml'
+      - 'scripts/build-rh.mjs'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source discovery protocol regression (no external requests)
+        run: |
+          node cloudflare-rh/scripts/sync-open-math-discovery.mjs --self-test
+          node cloudflare-rh/scripts/sync-open-math-discovery.mjs
+      - name: Five-identity research algorithm regression (no model requests)
+        run: |
+          node cloudflare-rh/scripts/run-open-math-team.mjs --self-test
+          node cloudflare-rh/scripts/run-open-math-team.mjs
+      - name: Trusted verification batch contract and inactive default
+        run: |
+          node cloudflare-rh/scripts/verify-open-math-batch.mjs --self-test
+          node cloudflare-rh/scripts/verify-open-math-batch.mjs
+          node cloudflare-rh/scripts/verify-open-math.mjs --self-test
+          node scripts/test-rh-lean-runner-infrastructure.mjs
+      - name: Actual SQLite migration and Worker endpoint regression
+        run: node --experimental-sqlite cloudflare-rh/scripts/test-open-math-local.mjs
+      - name: Verify schema structure and generated research directory
+        run: |
+          node --experimental-sqlite scripts/test-ruoshui-site-security.mjs
+          node scripts/test-rhmath-research-hub.mjs
+          node scripts/test-ruoshui-brand.mjs
+          node cloudflare-rh/scripts/test-open-math.mjs
+          node scripts/rh-deploy-identity.mjs --self-test
+          node --experimental-sqlite scripts/test-rh-research-d1.mjs
+          node scripts/test-rh-deploy-workflow.mjs --self-test
+          node scripts/test-rh-deploy-workflow.mjs
+          node scripts/test-rh-capacity-pages-package.mjs
+          node scripts/preflight-rh-public-schema.mjs --self-test
+      - name: Check restored browser module syntax
+        run: |
+          node --check cloudflare-rh/public/open-math-collaboration.js
+          node --check cloudflare-rh/public/open-math-admin.js
+          node --check cloudflare-rh/public/open-math-research.js
+          node --check cloudflare-rh/public/open-math-workspace.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual Chromium
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Real browser against isolated Worker and SQLite
+        run: |
+          set -euo pipefail
+          node --experimental-sqlite scripts/serve-rh-restored-research.mjs > "$RUNNER_TEMP/research-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/research-server.log"' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4178/open-math.html > /dev/null; then break; fi
+            sleep 1
+          done
+          python scripts/test-rh-restored-research-browser.py

@@ -222,6 +222,19 @@ export function parseProjectPlanningReply(project,raw){
  const plan=planProjectBatch(p,value.taskIds);
  return {schema:'rhmath-project-batch-plan/1',projectId:p.id,revision:p.revision,taskIds:plan.map(t=>t.id)};
 }
+// Read-only dependency view. Use the same validation and readiness rules as execution.
+export function projectWorkflowView(project,proposal=null){
+ const p=validateProject(project),selected=new Set(proposal?validateProjectBatchProposal(p,proposal).map(t=>t.id):[]);
+ const prior=new Map(),levels=[];
+ for(const [index,t] of p.tasks.entries()){
+  const predecessors=t.dependsOn.map(id=>prior.get(id));
+  const depth=predecessors.length?1+Math.max(...predecessors.map(n=>n.depth)):0;
+  const readiness=executionReadiness(p,t.id);
+  const row={id:t.id,number:index+1,depth,module:MODULES[t.module].label,title:t.title,dependsOn:predecessors.map(n=>n.number),eligible:Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,selected:selected.has(t.id),receipt:isDirect(t)?'direct':t.receipt?'verified-record':'none',ready:readiness.ready,reason:readiness.reason};
+  prior.set(t.id,row);(levels[depth]??=[]).push(row);
+ }
+ return {revision:p.revision,total:p.tasks.length,selected:selected.size,direct:p.tasks.filter(isDirect).length,levels};
+}
 export function validateProjectBatchProposal(project,proposal){
  const p=validateProject(project);
  need(obj(proposal,['schema','projectId','revision','taskIds'])&&proposal.schema==='rhmath-project-batch-plan/1'&&proposal.projectId===p.id&&proposal.revision===p.revision,'规划不属于当前项目版本；请重新规划');

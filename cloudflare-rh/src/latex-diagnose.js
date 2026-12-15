@@ -27,11 +27,9 @@ export function compileFailureKind(error,log,engineTrace=''){
  // must never combine into a fabricated diagnostic.
  return evidence.some(nativeFontRuntimeFailure)?'native-font-runtime':evidence.some(runtimeCapacityFailure)?'runtime-capacity':'tex-failure';
 }
-// Never hide an explicit engine-level failure behind a generic source-error label.
-export function runtimeFailureStatus(kind){
- if(kind==='runtime-capacity')return '编译失败：引擎内存或 TeX 容量不足。原稿未自动修改，请查看编译建议并导出工程。';
- if(kind==='native-font-runtime')return '编译失败：底层字体初始化异常。原稿未自动修改，请查看编译建议并导出工程。';
- return '';
+// An SDK success flag must not discard a hard diagnostic confined to its callback.
+export function retainRuntimeTrace(result,engineTrace){
+ return result.success&&compileFailureKind('','',engineTrace)==='tex-failure'?result:{...result,engineTrace};
 }
 export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];

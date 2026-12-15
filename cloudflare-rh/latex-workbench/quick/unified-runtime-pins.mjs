@@ -68,6 +68,53 @@ export function bridgeReport(){
  return {schema:1,kind:'rhmath-chinese-overlay',resourceRoot:'/texmf/texmf-dist/',runtime:RELEASE,assets:Object.fromEntries(['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].map(name=>[name,ASSETS[name]]))};
 }
 
+// Isolated candidate profile, never a production release selector.
+export const CAPACITY_PREVIEW_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-exp-v2';
+// Upstream archive audit 48975343298: worker imports this wrapper even before bibliography compilation.
+// The legacy 15-object release remains immutable; only this new preview version includes it.
+export const CAPACITY_PREVIEW_ASSETS=Object.freeze({...ASSETS,
+ 'busytex_biber.js':Object.freeze({bytes:3688,sha256:'e1a3ff55a120e392d3a7ef27f1bff1978c7a9d5978999296e39e1cfeac01d923'}),
+ 'busytex.js':Object.freeze({bytes:271048,sha256:'0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08'}),
+ 'busytex.wasm':Object.freeze({bytes:32504998,sha256:'9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c'})
+});
+export const capacityPreviewObjectKey=name=>{
+ if(!Object.hasOwn(CAPACITY_PREVIEW_ASSETS,name))throw Error('未知预览资源');
+ return CAPACITY_PREVIEW_RELEASE+'/'+CAPACITY_PREVIEW_ASSETS[name].sha256+'/'+name;
+};
+// Proposed production resources have their own immutable namespace and URL prefix.
+// No existing session selector or public route is activated by these declarations.
+export const CAPACITY_PRODUCTION_RELEASE='texlyre-busytex-assets-v1.4.1-rhmath-zh-capacity1g-v1';
+export const CAPACITY_PRODUCTION_PREFIX=PREFIX+'capacity1g-v1/';
+export const CAPACITY_PRODUCTION_ASSETS=CAPACITY_PREVIEW_ASSETS;
+export function capacityProductionObjectKey(name){
+ if(!Object.hasOwn(CAPACITY_PRODUCTION_ASSETS,name))throw Error('未知正式候选资源');
+ return CAPACITY_PRODUCTION_RELEASE+'/'+CAPACITY_PRODUCTION_ASSETS[name].sha256+'/'+name;
+}
+export function capacityProductionReport(){
+ return {...bridgeReport(),runtime:CAPACITY_PRODUCTION_RELEASE};
+}
+export const CAPACITY_PRODUCTION_QUERY='?rhmath-runtime=capacity1g-v1';
+export const CAPACITY_PREVIEW_QUERY='?rhmath-runtime=capacity1g';
+export const isCapacityPreviewOrigin=origin=>typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.rhmath\.pages\.dev$/.test(origin);
+export function sessionRuntime(location){
+ if(location?.origin==='https://rhmath.pages.dev'&&location.search===CAPACITY_PRODUCTION_QUERY)return CAPACITY_PRODUCTION_RELEASE;
+ return isCapacityPreviewOrigin(location?.origin)&&location.search===CAPACITY_PREVIEW_QUERY?CAPACITY_PREVIEW_RELEASE:RELEASE;
+}
+export function runtimeResourcePrefix(runtime){
+ if(runtime===CAPACITY_PRODUCTION_RELEASE)return CAPACITY_PRODUCTION_PREFIX;
+ if(runtime===RELEASE||runtime===CAPACITY_PREVIEW_RELEASE)return PREFIX;
+ throw Error('未知编译内核版本');
+}
+export function runtimeSessionQuery(runtime){
+ if(runtime===CAPACITY_PRODUCTION_RELEASE)return CAPACITY_PRODUCTION_QUERY;
+ if(runtime===CAPACITY_PREVIEW_RELEASE)return CAPACITY_PREVIEW_QUERY;
+ if(runtime===RELEASE)return '';
+ throw Error('未知编译内核版本');
+}
+export function capacityPreviewReport(){
+ return {...bridgeReport(),runtime:CAPACITY_PREVIEW_RELEASE};
+}
+
 // 握手仅认证清单格式和固定标识，不证明实际下载字节或编译成功。
 export function validateBridgeReport(report,assets=ASSETS,release=RELEASE){
  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -81,4 +128,22 @@ export function validateBridgeReport(report,assets=ASSETS,release=RELEASE){
  }
  if(!keys(report,['schema','kind','status','nativeImage','resourceRoot','baseLoader','packageDatabaseSha256','packages','files','required','assets'])||report.status!=='candidate-not-compiled'||!identity(report.baseLoader,assets['texlive-extra.js']))throw Error('统一候选资源清单或基础加载器版本不匹配');
  return 'candidate-build';
+}
+
+// Local build reports are evidence of packaging only. A publicly served session
+// must not accept a candidate build report without the exact fixed runtime.
+export function validateSessionBridgeReport(report,location){
+ const runtime=sessionRuntime(location);
+ const mode=runtime===CAPACITY_PREVIEW_RELEASE
+  ?validateBridgeReport(report,CAPACITY_PREVIEW_ASSETS,runtime)
+  :runtime===CAPACITY_PRODUCTION_RELEASE?validateBridgeReport(report,CAPACITY_PRODUCTION_ASSETS,runtime):validateBridgeReport(report);
+ if(mode==='fixed-runtime')return runtime;
+ let loopback=false;
+ try{
+  const url=new URL(location?.origin);
+  loopback=url.origin===location.origin&&['http:','https:'].includes(url.protocol)
+   &&['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+ }catch{}
+ if(runtime!==RELEASE||!loopback)throw Error('公网或独立预览必须使用固定内核版本清单；本地构建清单不得用于发布');
+ return runtime;
 }

@@ -12,17 +12,36 @@ parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=None,help="cold six-font trials, only in chinese-fonts mode (1–5)")
+capacity=parser.add_mutually_exclusive_group()
+capacity.add_argument("--capacity-engine-dir",type=Path,help="independently retained experimental 1 GiB pair; local Chinese-font or full experimental test only")
+capacity.add_argument("--capacity-baseline",action="store_true",help="verify every fixed resource byte in the matched local baseline trial")
+parser.add_argument("--capacity-book-trials",action="store_true",help="use the existing Chinese book fixture in independent capacity trials")
+parser.add_argument("--capacity-longbook-trials",action="store_true",help="use a deterministic 100-page appendix stress fixture")
+parser.add_argument("--isolate-book-processes",action="store_true",help="repeat the same local Chinese article/book matrix with a new browser process per fixture")
 args=parser.parse_args()
+if args.isolate_book_processes and (args.mode!="book" or not args.local_only or not args.require_chinese_overlay):
+    parser.error("--isolate-book-processes requires book, --local-only and --require-chinese-overlay")
+capacity_trial=args.capacity_baseline or args.capacity_engine_dir is not None
+if capacity_trial and (args.mode not in ("chinese-fonts","full") or not args.local_only or not args.require_chinese_overlay or (args.capacity_engine_dir is not None and not args.capacity_engine_dir.is_absolute())):
+    parser.error("Capacity trials require chinese-fonts or full, --local-only, --require-chinese-overlay and an absolute candidate directory when supplied")
+if args.mode=="full" and args.local_only and (not capacity_trial or not args.require_chinese_overlay or os.environ.get("RHMATH_TEST_REMOTE")=="1"):
+    parser.error("Local full acceptance requires fixed capacity identity and local overlay; remote canary forbidden")
+if args.mode=="full" and (args.capacity_book_trials or args.capacity_longbook_trials):
+    parser.error("Select fixed stress fixtures only in chinese-fonts mode")
+if args.capacity_longbook_trials and (not capacity_trial or args.capacity_book_trials):
+    parser.error("--capacity-longbook-trials requires a matched capacity trial and excludes --capacity-book-trials")
+if args.capacity_book_trials and not capacity_trial:
+    parser.error("--capacity-book-trials requires a matched capacity trial")
 if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
     parser.error("chinese-fonts requires --require-chinese-overlay")
 if args.font_repetitions is not None and args.mode!="chinese-fonts":
     parser.error("--font-repetitions requires chinese-fonts")
-if args.require_chinese_overlay and (args.mode not in ("book","chinese-fonts") or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
-    parser.error("--require-chinese-overlay requires book or chinese-fonts, --local-only and an absolute --overlay-report")
+if args.require_chinese_overlay and (args.mode not in ("book","chinese-fonts","full") or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
+    parser.error("--require-chinese-overlay requires book, chinese-fonts or full, --local-only and an absolute --overlay-report")
 if args.overlay_report and not args.require_chinese_overlay:
     parser.error("--overlay-report requires --require-chinese-overlay")
-if args.local_only and args.mode not in ("remote-book","remote-elegant","book","chinese-fonts"):
-    parser.error("--local-only requires book, chinese-fonts, remote-book or remote-elegant")
+if args.local_only and args.mode not in ("remote-book","remote-elegant","book","chinese-fonts","full"):
+    parser.error("--local-only requires book, chinese-fonts, remote-book, remote-elegant or fixed full mode")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
     parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
 if args.handoff_output:
@@ -77,13 +96,22 @@ def verify_runtime_assets():
     assert identity["upstreamArchiveSha256"]==pins["busytex"]["sha256"] and identity["texlyreCommit"]==pins["primary"]["commit"]
     assert set(identity["assets"])==set(runtime_assets)
     verify_publication_inventory(identity["publicationInventory"])
+    expected_assets=identity["assets"]
+    if args.capacity_baseline:
+        from capacity_candidate import fixed_assets
+        assert expected_assets=={name:fixed for name,fixed in fixed_assets().items() if name in runtime_assets}, "Baseline provenance differs from committed fixed pins"
+        print("EXPERIMENT ONLY: fixed baseline full byte verification",flush=True)
+    if args.capacity_engine_dir is not None:
+        from capacity_candidate import expected_runtime, SCOPE
+        expected_assets=expected_runtime(args.capacity_engine_dir,identity["assets"],runtime_assets)
+        print("EXPERIMENT ONLY:",SCOPE,json.dumps({name:expected_assets[name] for name in ("busytex.js","busytex.wasm")}),flush=True)
     for name in runtime_assets:
         target=base+"/texlyre/core/busytex/"+name
         with urlopen(Request(target,method="HEAD"),timeout=30) as response:
             assert response.status==200 and response.geturl()==target, name
             size=int(response.headers.get("Content-Length","0"))
             mime=response.headers.get_content_type()
-            meta=identity["assets"][name]
+            meta=expected_assets[name]
             assert size>0 and meta["bytes"]==size and re.fullmatch(r"[a-f0-9]{64}",meta["sha256"]), "Invalid runtime asset identity: "+name
             if name.endswith(".wasm"):
                 assert size>=8 and mime=="application/wasm", "Invalid WASM resource: "+name
@@ -100,7 +128,7 @@ def verify_runtime_assets():
                 if name.endswith(".wasm"):
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
         # Full HTTP readback for JS and both WASM modules; large data retain range checks.
-        if not name.endswith(".data"):
+        if not name.endswith(".data") or capacity_trial:
             digest=hashlib.sha256();count=0
             with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
                 assert response.status==200 and response.geturl()==target
@@ -110,11 +138,18 @@ def verify_runtime_assets():
                     digest.update(chunk)
             assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
-    print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
+    if capacity_trial:
+        print("PASS: capacity trial runtime assets full HTTP byte identity; not production readiness",flush=True)
+    else:
+        print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
 if args.require_chinese_overlay:
     from verify_chinese_overlay import verify_overlay_delivery
-    verify_overlay_delivery(base,args.overlay_report,urlopen)
+    overlay_identity=verify_overlay_delivery(base,args.overlay_report,urlopen)
+    if capacity_trial:
+        from capacity_candidate import fixed_assets
+        fixed=fixed_assets()
+        assert overlay_identity["assets"]=={name:fixed[name] for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data")}, "Capacity trial overlay differs from committed pins"
 with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
     manifest=json.load(response)
 assert manifest["schema"]==1
@@ -141,7 +176,7 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
-def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=()):
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=(),minimum_pages=0):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
     if page.locator("#collection").input_value()!=collection:
@@ -166,6 +201,11 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
         plain=re.sub(r"\s+","",plain)
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
+    if minimum_pages:
+        info=subprocess.check_output(["pdfinfo",str(d.value.path())],text=True,env={**os.environ,"LC_ALL":"C"})
+        match=re.search(r"^Pages:\s+(\d+)\s*$",info,re.M)
+        assert match and int(match.group(1))>=minimum_pages, "PDF page count below stress target"
+        print("PASS: actual PDF page count",int(match.group(1)),flush=True)
     if expected_fonts:
         font_table=subprocess.run(["pdffonts",str(d.value.path())],check=True,capture_output=True,encoding="utf-8").stdout
         embedded=set()
@@ -195,10 +235,15 @@ def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
     expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
     print("PASS:",engine,"completed remote GET; server snapshot SHA256",name,hashlib.sha256(expected).hexdigest(),flush=True)
 
-def compile_combined_book(page,engine,remote=False):
+def compile_combined_book(page,engine,remote=False,longbook=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
     originals={name:(root/"combined"/name).read_bytes() for name in ("main.tex","sections/proof.tex","references.bib")}
+    if longbook:
+        from capacity_longbook import expand_book
+        originals["main.tex"], stress_tokens=expand_book(originals["main.tex"])
+    else:
+        stress_tokens=()
     profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":{"xe":"xelatex","lua":"lualatex"}[engine],"template":"book","advanced":{"collection":"extra","biber":True,"bibtex":False,"index":True,"scope":"project"}}
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
         for name,content in originals.items():
@@ -263,7 +308,7 @@ def compile_combined_book(page,engine,remote=False):
         verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
     elif args.require_chinese_overlay:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
-        compile_overlay_pdf(page,engine,tokens)
+        compile_overlay_pdf(page,engine,tokens+stress_tokens,minimum_pages=100 if longbook else 0)
         print("PASS:",engine,"actual overlay JS/data responses completed, no observed resource backend request",flush=True)
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
@@ -278,7 +323,7 @@ def compile_combined_book(page,engine,remote=False):
         assert target.read_bytes()==Path(exported.value.path()).read_bytes()
         print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
 
-def compile_overlay_pdf(page,engine,tokens,expected_fonts=()):
+def compile_overlay_pdf(page,engine,tokens,expected_fonts=(),minimum_pages=0):
     # Observe attempted requests as well as successful completions; never confuse
     # a failed backend request with proof of standalone operation.
     attempted=set()
@@ -294,7 +339,7 @@ def compile_overlay_pdf(page,engine,tokens,expected_fonts=()):
     try:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
         expect(page.locator("#remotePackages")).not_to_be_checked()
-        compile_pdf(page,engine,"extra",tokens,allow_review=True,expected_fonts=expected_fonts)
+        compile_pdf(page,engine,"extra",tokens,allow_review=True,expected_fonts=expected_fonts,minimum_pages=minimum_pages)
         for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
             assert base+"/texlyre/core/busytex/"+name in finished, "No successful overlay request: "+name
         expect(page.locator("#remotePackages")).not_to_be_checked()
@@ -332,18 +377,32 @@ def compile_chinese_article(page,engine):
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 
-def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts_only=False,repetitions=1):
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts_only=False,repetitions=1,browser_factory=None):
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
-    fixtures=("article",)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
+    fresh_process=fonts_only or args.isolate_book_processes
+    fixtures=(("longbook" if args.capacity_longbook_trials else "book" if args.capacity_book_trials else "article"),)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
     for engine in engines:
         for trial,fixture in enumerate(fixtures,1):
-            label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
+            label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else f"/isolated-{trial}" if args.isolate_book_processes else "")
             print("START:",label,flush=True)
-            context=browser.new_context(accept_downloads=True,service_workers="block")
-            bind_network(context)
+            # Font stability trials must use separate Chromium processes, not
+            # just separate contexts sharing a browser process and its caches.
+            trial_browser=None
+            context=None
+            trial_network=None
             try:
+                if fresh_process:
+                    trial_browser=browser_factory()
+                    trial_network=LocalPublicationNetwork(base)
+                    print("COLD-PROCESS:",label,flush=True)
+                active_browser=trial_browser if fresh_process else browser
+                context=active_browser.new_context(accept_downloads=True,service_workers="block")
+                if trial_network is not None:
+                    trial_network.bind(context)
+                else:
+                    bind_network(context)
                 page=context.new_page()
                 page.on("dialog",lambda d:d.accept())
                 page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
@@ -352,16 +411,37 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts
                 if fixture=="article":
                     compile_chinese_article(page,engine)
                 else:
-                    compile_combined_book(page,engine,remote=remote)
-                verify_network()
+                    compile_combined_book(page,engine,remote=remote,longbook=fixture=="longbook")
+                if trial_network is not None:
+                    trial_network.verify()
+                    print("PASS: no external HTTP or WebSocket attempts in this cold process",flush=True)
+                else:
+                    verify_network()
+                # Close the context and process before recording a successful
+                # terminal result; a failed cleanup must not count as a pass.
+                context.close()
+                context=None
+                if trial_browser is not None:
+                    trial_browser.close()
+                    trial_browser=None
+                    trial_network.verify()
+                if fresh_process:
+                    print("TRIAL-RESULT:",label,"pass",flush=True)
             except Exception as error:
                 failures.append(label)
+                if fresh_process:
+                    print("TRIAL-RESULT:",label,"fail",flush=True)
                 print("FAIL:",label,str(error)[:32000],flush=True)
                 evidence=re.search(r"Cannot enlarge memory, requested (\d+) bytes, but the limit is (\d+) bytes!",str(error),re.I)
                 if evidence:
                     print("CAPACITY:",label,json.dumps({"requestedBytes":int(evidence.group(1)),"limitBytes":int(evidence.group(2))}),flush=True)
             finally:
-                context.close()
+                try:
+                    if context is not None:
+                        context.close()
+                finally:
+                    if trial_browser is not None:
+                        trial_browser.close()
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 def compile_elegant_matrix(browser):
     # Exact original classes are supplied inside each project, never installed
@@ -404,6 +484,11 @@ def compile_elegant_matrix(browser):
     assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
 
 with sync_playwright() as p:
+    if args.mode=="chinese-fonts" or args.isolate_book_processes:
+        compile_combined_book_matrix(None,(args.engine,) if args.engine else ("xe","lua"),
+            fonts_only=args.mode=="chinese-fonts",repetitions=args.font_repetitions or 1,
+            browser_factory=lambda:p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"]))
+        raise SystemExit(0)
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
     bind_network(context)
@@ -436,10 +521,35 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
-        browser.close()
-        raise SystemExit(0)
-    if args.mode=="chinese-fonts":
-        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),fonts_only=True,repetitions=args.font_repetitions or 1)
+        # Real bounded TeX grouping-stack exhaustion, not an injected result or
+        # a fabricated log. Check the independent workbench's recovery behavior.
+        capacity_source=r"\documentclass{article}\begin{document}\def\RHMathCapacity{\begingroup\RHMathCapacity}\RHMathCapacity\end{document}"
+        capacity_engine=engines[0]
+        page.select_option("#engine",capacity_engine)
+        page.select_option("#collection","basic")
+        page.fill("#source",capacity_source)
+        page.check("#autoCompile")
+        page.click("#compile")
+        expect(page.locator("#compile")).to_be_enabled(timeout=950000)
+        expect(page.locator("#log")).to_contain_text("TeX capacity exceeded")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#compileInfo")).to_contain_text("已关闭自动编译")
+        expect(page.locator("#download")).to_be_hidden()
+        expect(page.locator("#source")).to_have_value(capacity_source)
+        expect(page.locator("#engine")).to_have_value(capacity_engine)
+        with page.expect_download() as failure_log:
+            page.click("#logDownload")
+        assert "TeX capacity exceeded" in Path(failure_log.value.path()).read_text(encoding="utf-8")
+        with page.expect_download() as preserved:
+            page.click("#exportZip")
+        with zipfile.ZipFile(preserved.value.path()) as archive:
+            assert archive.read("main.tex").decode("utf-8")==capacity_source
+        page.fill("#source",r"\documentclass{article}\begin{document}RHMathCapacityRecovery\end{document}")
+        page.wait_for_timeout(5500)
+        expect(page.locator("#download")).to_be_hidden()
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        compile_pdf(page,capacity_engine,"basic",("RHMathCapacityRecovery",))
+        print("PASS: actual TeX capacity fault stops auto compilation, preserves original ZIP/log and permits explicit recovery",flush=True)
         browser.close()
         raise SystemExit(0)
     if args.mode in ("book","remote-book"):
@@ -794,7 +904,7 @@ with sync_playwright() as p:
     print("IndexedDB autosave, reload restore and explicit local-data clearing verified",flush=True)
     # Fresh project: the partial PDF must omit the first chapter, never mutate the ZIP.
     chapter_context=browser.new_context(accept_downloads=True,service_workers="block")
-    chapter_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    bind_network(chapter_context)
     chapter_page=chapter_context.new_page()
     chapter_page.on("dialog",lambda dialog:dialog.accept())
     try:
@@ -936,7 +1046,7 @@ with sync_playwright() as p:
 
     # Warm mode: opt-in, real Worker reuse and a changed-source PDF (not a result-cache hit).
     warm_context=browser.new_context(accept_downloads=True,service_workers="block")
-    warm_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    bind_network(warm_context)
     warm_page=warm_context.new_page()
     warm_page.on("dialog",lambda dialog:dialog.accept())
     try:
@@ -1041,3 +1151,6 @@ with sync_playwright() as p:
             finally:
                 remote_context.close()
     browser.close()
+    verify_network()
+    if capacity_trial and args.mode=="full":
+        print("PASS: complete local fixed-capacity workbench acceptance (not release approval)",flush=True)

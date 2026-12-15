@@ -6,14 +6,18 @@ import {ASSETS,RELEASE,PREFIX,bridgeReport} from '../cloudflare-rh/latex-workben
 const ORIGIN='https://rhmath.pages.dev';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const mime=name=>name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream';
-export async function verifyResponse(url,pin,{fetcher=fetch,timeoutMs=180000,contentType,etag}={}){
+export async function verifyResponse(url,pin,{fetcher=fetch,timeoutMs=180000,contentType,etag,fullRange=false}={}){
  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>300000||!Number.isSafeInteger(pin.bytes)||pin.bytes<1||!/^[a-f0-9]{64}$/.test(pin.sha256))throw Error('无效核验参数');
+ if(typeof fullRange!=='boolean'||fullRange&&etag!=='"'+pin.sha256+'"')throw Error('无效范围核验参数');
+ // Request the complete span of a small pinned object so the 206 body can be hashed independently.
+ const requestHeaders={'Accept-Encoding':'identity'};
+ if(fullRange){requestHeaders.Range='bytes=0-'+(pin.bytes-1);requestHeaders['If-Range']=etag;}
  const signal=AbortSignal.timeout(timeoutMs);let response,reader,done=false;
  try{
-  response=await fetcher(url,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal});
-  if(response.status!==200||response.url!==url||response.redirected||!response.body)throw Error('读回响应身份异常');
+  response=await fetcher(url,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:requestHeaders,signal});
+  if(response.status!==(fullRange?206:200)||response.url!==url||response.redirected||!response.body)throw Error('读回响应身份异常');
   const length=response.headers.get('Content-Length'),encoding=response.headers.get('Content-Encoding');
-  if(length!==String(pin.bytes)||encoding&&encoding.toLowerCase()!=='identity'||response.headers.has('Content-Range'))throw Error('读回长度或编码异常');
+  if(length!==String(pin.bytes)||encoding&&encoding.toLowerCase()!=='identity'||(fullRange?response.headers.get('Content-Range')!=='bytes 0-'+(pin.bytes-1)+'/'+pin.bytes:response.headers.has('Content-Range')))throw Error('读回长度、范围或编码异常');
   if(response.headers.get('Content-Type')?.split(';')[0].trim()!==contentType||etag&&response.headers.get('ETag')!==etag)throw Error('读回类型或标签异常');
   const digest=createHash('sha256');let bytes=0;reader=response.body.getReader();
   for(;;){signal.throwIfAborted();const part=await reader.read();if(part.done)break;if(!(part.value instanceof Uint8Array)||!part.value.length)throw Error('无效读回数据块');bytes+=part.value.length;if(bytes>pin.bytes)throw Error('读回体积越界');digest.update(part.value)}

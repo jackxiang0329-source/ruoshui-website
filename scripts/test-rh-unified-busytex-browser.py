@@ -1,12 +1,15 @@
 """Real same-origin main editor to existing BusyTeX bridge. No production data."""
 import io
 import json
+import os
 import subprocess
 import zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-ORIGIN="http://127.0.0.1:4173"
+ORIGIN=os.environ.get("RHMATH_UNIFIED_TEST_ORIGIN","http://127.0.0.1:4173")
+if ORIGIN not in ("http://127.0.0.1:4173","http://127.0.0.1:4180"):
+    raise ValueError("Local CI origin only")
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
     ("xelatex","\n".join([r"\documentclass[UTF8,fontset=fandol]{ctexart}",r"\begin{document}","中文统一编译 RHMathUnifiedXe",r"\par",r"\input{chapters/child}",r"\end{document}"]),["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
@@ -320,4 +323,156 @@ with sync_playwright() as p:
             assert page.locator("#pdfActions").is_hidden()
             print("PASS: unified handshake rejection",scenario,"no compiler resources or fallback",flush=True)
         finally:context.close()
+    # Real editor recovery UI with a deliberately injected capacity diagnostic.
+    # This tests the export contract, not actual WASM exhaustion or successful TeX compilation.
+    context=browser.new_context(service_workers="block",accept_downloads=True)
+    requested=[];blocked=[]
+    def capacity_route(route):
+        url=route.request.url
+        if not url.startswith(ORIGIN+"/") or "/rhmath-texlive/" in url or "/texlyre/core/busytex/" in url or url.endswith("/static/latex/worker.js"):
+            blocked.append(url);route.abort();return
+        if url==ORIGIN+"/texlyre/rhmath-bridge/bridge.html":
+            route.fulfill(status=200,content_type="text/html",body="""<!doctype html><meta charset="utf-8"><script>
+const protocol='rhmath-busytex-session-v1',runtime='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1';
+addEventListener('message',e=>{
+ if(e.source!==parent||e.origin!==location.origin||e.data?.protocol!==protocol||e.data?.type!=='compile')return;
+ parent.postMessage({protocol,type:'result',result:{runtime,success:false,error:'exit code 1',log:'',
+ engineTrace:'Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!'}},location.origin);
+});
+parent.postMessage({protocol,type:'ready',runtime},location.origin);
+</script>""")
+            return
+        route.continue_()
+    context.route("**/*",capacity_route)
+    context.on("request",lambda req:requested.append(req.url))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        source=r"\documentclass{article}\begin{document}RHMathCapacityRecovery\input{child}\end{document}"
+        child="容量故障恢复附件\n".encode("utf-8")
+        page.locator("#extras").set_input_files({"name":"child.tex","mimeType":"text/plain","buffer":child})
+        expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
+        page.locator("#source").fill(source)
+        page.locator("#engine").select_option("xelatex")
+        page.locator("#autoCompile").check()
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=30000)
+        expect(page.locator("#status")).to_contain_text("编译失败")
+        expect(page.locator("#compileAdvice")).to_contain_text("603979776 字节")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#autoCompileInfo")).to_contain_text("已关闭自动编译")
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        expect(page.locator("#fontFailureBusytex")).to_have_count(0)
+        button=page.locator("#capacityFailureHandoff")
+        expect(button).to_be_enabled()
+        decisions=[];downloads=[]
+        def confirm_export(dialog):
+            assert dialog.type=="confirm" and "确认导出" in dialog.message
+            decisions.append(bool(decisions))
+            if decisions[-1]:dialog.accept()
+            else:dialog.dismiss()
+        page.on("dialog",confirm_export)
+        page.on("download",lambda download:downloads.append(download))
+        button.click()
+        expect(button).to_be_enabled(timeout=15000)
+        assert decisions==[False] and not downloads
+        with page.expect_download(timeout=15000) as exported:
+            button.click()
+        expect(button).to_be_enabled(timeout=15000)
+        assert decisions==[False,True] and len(downloads)==1
+        with zipfile.ZipFile(exported.value.path()) as z:
+            assert z.read("main.tex").decode("utf-8")==source
+            assert z.read("child.tex")==child
+            profiles=[name for name in z.namelist() if name.endswith(".json")]
+            assert len(profiles)==1 and json.loads(z.read(profiles[0]))["engine"]=="xelatex"
+        expect(page.locator("#source")).to_have_value(source)
+        expect(page.locator("#engine")).to_have_value("xelatex")
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        assert requested.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")==1
+        assert not blocked,blocked
+        page.locator("#source").fill(source+"% updated")
+        expect(button).to_have_count(0)
+        page.wait_for_timeout(4500)
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        assert requested.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")==1
+        assert not blocked,blocked
+        print("PASS: injected capacity failure -> explicit cancel/confirm ZIP -> exact source and child; no compiler or runtime switch",flush=True)
+    finally:context.close()
+    # End-to-end recovery on the actual same-origin bridge and the real pinned legacy engine.
+    # Only the initial legacy phase may fetch public Siglum packages; all fixtures are original.
+    context=browser.new_context(service_workers="block",accept_downloads=True,viewport={"width":390,"height":844})
+    phase=["legacy"]
+    attempted=[];finished=[];blocked=[]
+    def recovery_route(route):
+        req=route.request
+        url=req.url
+        if req.method in ("GET","HEAD") and (
+            (url.startswith(ORIGIN+"/") and "/rhmath-texlive/" not in url)
+            or (phase[0]=="legacy" and url.startswith("https://packages.siglum.org/"))
+        ):
+            route.continue_()
+        else:
+            blocked.append((phase[0],url,req.method))
+            route.abort()
+    context.route("**/*",recovery_route)
+    context.on("request",lambda req:attempted.append((phase[0],req.url)))
+    context.on("requestfinished",lambda req:finished.append((phase[0],req.url)))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        page.locator("#unifiedBusytex").uncheck()
+        source=r"\documentclass{article}\begin{document}RHMathRecoverySameSource\end{document}"
+        child="中文附件恢复内容\n".encode("utf-8")
+        page.locator("#extras").set_input_files({"name":"child.tex","mimeType":"text/plain","buffer":child})
+        expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
+        page.locator("#source").fill(source)
+        page.locator("#engine").select_option("xelatex")
+        page.locator("#autoCompile").check()
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        expect(page.locator("#status")).to_contain_text("编译失败")
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#autoCompileInfo")).to_contain_text("已关闭自动编译")
+        expect(page.locator("#engineTrace")).to_contain_text("cannot read font names")
+        assert any(url.endswith("/static/latex/worker.js") for _,url in attempted)
+        assert not any("/texlyre/core/busytex/" in url for _,url in attempted)
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        expect(page.locator("#fontFailureBusytex")).to_be_enabled()
+        phase[0]="switch"
+        page.locator("#autoCompile").check()
+        page.locator("#fontFailureBusytex").click()
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        expect(page.locator("#autoCompile")).not_to_be_checked()
+        expect(page.locator("#source")).to_have_value(source)
+        expect(page.locator("#engine")).to_have_value("xelatex")
+        expect(page.locator("#fontFailureBusytex")).to_have_count(0)
+        expect(page.locator("#status")).to_contain_text("尚未编译")
+        # Observe beyond the four-second idle compiler interval: switching must not compile.
+        page.wait_for_timeout(4500)
+        expect(page.locator("#compile")).to_be_enabled()
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        expect(page.locator("#status")).to_contain_text("尚未编译")
+        assert not any(stage=="switch" and ("/texlyre/core/busytex/" in url or "/texlyre/rhmath-bridge/" in url) for stage,url in attempted)
+        phase[0]="recompile"
+        compile_fixture(page,"xelatex",source,["RHMathRecoverySameSource"],preserve=True)
+        expect(page.locator("#files li").filter(has_text="child.tex")).to_have_count(1)
+        page.locator("#exportZip").evaluate("(button)=>{for(let p=button.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}")
+        with page.expect_download(timeout=15000) as exported:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(exported.value.path()) as z:
+            assert z.read("main.tex").decode("utf-8")==source
+            assert z.read("child.tex")==child
+        phase[0]="chinese"
+        chinese=r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文恢复编译 RHMathRecoveryChinese\par\input{child}\end{document}"
+        compile_fixture(page,"xelatex",chinese,["中文恢复编译","RHMathRecoveryChinese","中文附件恢复内容"],forbidden=["RHMathRecoverySameSource"])
+        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
+            assert any(stage in ("recompile","chinese") and url==ORIGIN+"/texlyre/core/busytex/"+name for stage,url in finished),name
+        assert not any(stage!="legacy" and (url.endswith("/static/latex/worker.js") or not url.startswith(ORIGIN+"/")) for stage,url in attempted)
+        assert not blocked,blocked
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        print("PASS: real legacy font failure -> explicit BusyTeX switch -> same-source PDF -> Chinese PDF with preserved child",flush=True)
+    finally:context.close()
     browser.close()

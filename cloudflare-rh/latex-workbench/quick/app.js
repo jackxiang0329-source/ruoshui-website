@@ -8,7 +8,7 @@ import "./style.css";
 import {loadPublicationCoverage,coverageText} from "./publication-coverage.mjs";
 import {searchProject,isProjectTextPath,planProjectReplacement} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
-import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,failureSummary,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
+import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,failureSummary,reusableResult,permitsLocalCache,probePackageService,runtimeCapacityFailure,runtimeCapacityEvidence} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
@@ -261,15 +261,23 @@ $("recommendProfile").onclick=()=>{if(job||loading)return;try{
 function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;current.deadline?.stop();current.probe?.abort();terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
+// Stop automatic compilation on a confirmed capacity fault in the current snapshot.
+function pauseCapacityAuto(){
+ auto.cancel();$("autoCompile").checked=false;
+}
+function capacityRecoveryInfo(detail=""){
+ return "引擎内存或 TeX 容量不足；已关闭自动编译。保留原稿和日志，可手动导出工程 ZIP；按章节拆分或使用已可用的原生 TeX Live，不自动改稿或切换引擎。"+detail;
+}
 function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  const report=resultReport(result),log=report.log,passes=passReport(result.logs),faults=failureSummary(result);
  const summary=faults?"[实际错误摘要（按返回轮次）]\n"+faults+"\n\n":"";
  $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
  $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+summary+report.preview;
  if(report.download||passes.text||summary)blobLink("logDownload",summary+report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan,result.logs);
- const warnings=resultQualityWarnings(result);
+ const warnings=resultQualityWarnings(result),capacity=warnings.find(w=>w.code==="runtime-capacity");
+ if(capacity)pauseCapacityAuto();
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
- if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource"),fonts=warnings.filter(w=>w.code==="missing-font");$("compileInfo").textContent=warnings.some(w=>w.code==="native-font-runtime")?"实际引擎报告底层字体初始化故障；请保留完整日志，不自动更换字体或引擎。":missing.length||fonts.length?"检测到 "+missing.length+" 个缺失文件、"+fonts.length+" 个缺失字体；请查看编译警告，不自动替换字体或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
+ if(!pdfOK(result)){if(capacity){$("compileInfo").textContent=capacityRecoveryInfo(" "+capacity.message);throw Error("编译失败：引擎内存或 TeX 容量不足；请查看编译警告和日志。")}const missing=warnings.filter(w=>w.code==="missing-resource"),fonts=warnings.filter(w=>w.code==="missing-font");$("compileInfo").textContent=warnings.some(w=>w.code==="native-font-runtime")?"实际引擎报告底层字体初始化故障；请保留完整日志，不自动更换字体或引擎。":missing.length||fonts.length?"检测到 "+missing.length+" 个缺失文件、"+fonts.length+" 个缺失字体；请查看编译警告，不自动替换字体或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
  const reusable=reusableResult(result);
  const pdfUrl=blobLink("download",result.pdf,"application/pdf",chapter?"-partial.pdf":null);
  if(fullPdfHistory.remember(pdfUrl,$("download").download,chapter,reusable)){
@@ -279,9 +287,10 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  $("preview").src=pdfUrl;$("preview").hidden=!$("nativePreview").checked;
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan,$("engine").value);
- if(chapter){status("分章试编 PDF 已生成："+result.pdf.byteLength+" 字节（非完整书稿）");$("compileInfo").textContent="仅试编 "+chapter+(auxUsed?"；已注入上次全文 AUX，编号与引用仍须核验。":"；未保留其他章节 AUX，编号与引用可能不完整。")+" 目录、文献及索引可能不完整，不缓存结果。";return}
+ if(chapter){status("分章试编 PDF 已生成："+result.pdf.byteLength+" 字节（非完整书稿）");$("compileInfo").textContent="仅试编 "+chapter+(auxUsed?"；已注入上次全文 AUX，编号与引用仍须核验。":"；未保留其他章节 AUX，编号与引用可能不完整。")+" 目录、文献及索引可能不完整，不缓存结果。"+(capacity?" "+capacityRecoveryInfo(" "+capacity.message):"");return}
  status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":reusable?"":"；日志待核验，请查看编译警告。"));
  $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果，也不覆盖上次合格全文。";
+ if(capacity)$("compileInfo").textContent+=" "+capacityRecoveryInfo(" "+capacity.message);
 }
 async function compile(force=false){
  auto.cancel();if(job||loading)return;clearOutput(true);let current;
@@ -345,7 +354,12 @@ async function compile(force=false){
   if(!permitsLocalCache(snapshot.settings))$("compileInfo").textContent+=" 本次启用按需宏包服务，不缓存结果。";
   current.keepWarm=!!key&&pdfOK(result)&&reusableResult(result)&&currentCompile(current,job,editGeneration)&&!document.hidden&&!current.noWarm;
  }catch(e){
-  const message=current?.cancelled?String(e?.message||e):compileFailure(e,current?.phase);
+  let message=current?.cancelled?String(e?.message||e):compileFailure(e,current?.phase);
+  if(current&&!current.cancelled&&current.phase!=="probe"&&currentCompile(current,job,editGeneration)&&runtimeCapacityFailure(message)){
+   pauseCapacityAuto();$("compileInfo").textContent=capacityRecoveryInfo(runtimeCapacityEvidence(message));
+   if(!$("log").textContent){const report=resultReport({error:message});$("log").textContent=report.preview;blobLink("logDownload",report.download,"text/plain;charset=utf-8")}
+   message="编译失败：引擎内存或 TeX 容量不足；请查看日志。";
+  }
   if(current?.phase==="probe"&&!current.cancelled){auto.cancel();$("autoCompile").checked=false;$("remoteInfo").textContent=message;$("compileInfo").textContent="远程预检失败；自动编译已关闭。可手动关闭按需服务后再编译。"}
   if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");
   else {if(current&&!current.cancelled&&!$("log").textContent){const report=resultReport({error:message});$("log").textContent=report.preview;blobLink("logDownload",report.download,"text/plain;charset=utf-8")}status(message)}

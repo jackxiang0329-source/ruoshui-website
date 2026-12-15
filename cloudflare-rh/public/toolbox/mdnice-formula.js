@@ -53,10 +53,15 @@ export function renderFormulaSvg(tex,display=true){
 // Rasterize only SVG produced by the local, bounded formula renderer.
 export async function formulaPng(svg){
  if(typeof svg!=='string'||svg.length>1000000)throw Error('公式 SVG 超限');
- const image=new Image();
+ let image=new Image();
  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
  try{
-  image.src=url;await image.decode();
+  image.src=url;
+  try{await image.decode()}catch{
+   // Retry the same locally generated bounded SVG, never fetch remote resources.
+   image=new Image();image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+   try{await image.decode()}catch{throw Error('公式 SVG 无法解码')}
+  }
   const w=image.naturalWidth,h=image.naturalHeight;
   if(!w||!h||w>4096||h>4096)throw Error('公式图像尺寸无效');
   const scale=Math.min(2,2048/w,2048/h,Math.sqrt(2000000/(w*h)));

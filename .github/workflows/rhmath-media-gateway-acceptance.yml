@@ -1,0 +1,48 @@
+name: RHMath authorized media gateway acceptance
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/toolbox/media*'
+      - 'cloudflare-rh/src/media*'
+      - 'cloudflare-rh/src/worker.js'
+      - 'scripts/test-rhmath-media*.mjs'
+      - '.github/workflows/rhmath-media-gateway-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check cloudflare-rh/src/worker.js
+          node --check cloudflare-rh/public/toolbox/media.js
+          node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-upstream-limit.mjs
+          node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs
+          node scripts/test-rhmath-media-queue.mjs
+          node scripts/test-rhmath-media-cooldown.mjs
+          node scripts/test-rhmath-media-cooldown-controller.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/rhmath-media-browser" --no-save --no-package-lock playwright@1.57.0
+          "$RUNNER_TEMP/rhmath-media-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - env:
+          RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/rhmath-media-browser
+        run: node scripts/test-rhmath-media-browser.mjs

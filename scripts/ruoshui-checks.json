@@ -108,6 +108,9 @@
         "scripts/test-ruoshui-brand.mjs"
       ],
       [
+        "scripts/test-gameanything.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-site-security.mjs"
       ],
@@ -313,6 +316,10 @@
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-short-links.mjs"
+      ],
+      [
         "--unhandled-rejections=strict",
         "scripts/test-ruoshui-google-callback-boundary.mjs"
       ],
@@ -330,6 +337,22 @@
       ],
       [
         "scripts/test-rhmath-mdnice-library.mjs"
+      ],
+      [
+        "scripts/test-rhmath-mdnice-renderer.mjs"
+      ],
+      [
+        "scripts/test-rhmath-mdnice-sync.mjs"
+      ],
+      [
+        "scripts/test-rhmath-hosted-ai.mjs"
+      ],
+      [
+        "scripts/test-rhmath-hosted-profile.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-hosted-ai-budget.mjs"
       ],
       [
         "scripts/test-rhmath-mdnice-core.mjs"
@@ -546,6 +569,9 @@
       ],
       [
         "scripts/test-rh-unified-asset-route.mjs"
+      ],
+      [
+        "scripts/test-rh-capacity-pages-package.mjs"
       ],
       [
         "scripts/test-rh-latex-sync.mjs"

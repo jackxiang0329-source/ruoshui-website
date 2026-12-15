@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion,readSyncJson} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 // 独立核心回归：无需 UI、浏览器或模型服务。
 test('all eight themes export inline styles without active external resources',()=>{
  for(const t of ['classic','blue','ink','green','warm','purple','slate','rose']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
@@ -78,3 +78,20 @@ test('async insertion rejects stale document, selection, epoch, composition and 
  assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'Y'));
 });
 
+
+test('sync response rejects HTML, invalid UTF8, overflow and aborted streams',async()=>{
+ const signal=new AbortController().signal,headers={'Content-Type':'application/json; charset=utf-8'};
+ assert.deepEqual(await readSyncJson(new Response('{"ok":true}',{headers}),signal,64),{ok:true});
+ await assert.rejects(()=>readSyncJson(new Response('<html>error</html>',{headers:{'Content-Type':'text/html'}}),signal,64),/格式/);
+ await assert.rejects(()=>readSyncJson(new Response(new Uint8Array([255]),{headers}),signal,64));
+ await assert.rejects(()=>readSyncJson(new Response('{"ok":true}',{headers:{...headers,'Content-Length':'65'}}),signal,64),/大小/);
+ let cancelled=0;
+ const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array(65))},cancel(){cancelled++}});
+ await assert.rejects(()=>readSyncJson(new Response(stream,{headers}),signal,64),/超限/);
+ assert.equal(cancelled,1);assert.equal(stream.locked,false);
+ const abort=new AbortController();abort.abort();
+ await assert.rejects(()=>readSyncJson(new Response('{"ok":true}',{headers}),abort.signal,64),/abort/i);
+ const bytes=new TextEncoder().encode('{"正文":"甲"}');
+ const split=new ReadableStream({start(c){c.enqueue(bytes.slice(0,3));c.enqueue(bytes.slice(3));c.close()}});
+ assert.deepEqual(await readSyncJson(new Response(split,{headers}),signal,64),{'正文':'甲'});
+});

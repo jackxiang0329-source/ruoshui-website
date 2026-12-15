@@ -82,30 +82,41 @@ def install_object(client, bucket, directory, row):
     return write_status
 
 
-def audit_objects(client, bucket, rows):
-    """只读核验全部固定对象；缺失与损坏严格区分，不进行写入。"""
-    verified = []
-    missing = []
-    for row in rows:
-        if read_verified(client, bucket, row):
-            verified.append(row['name'])
-        else:
-            missing.append(row['name'])
+def plan_rows(plan):
+    rows = plan['objects']
+    if (not rows or len({row['key'] for row in rows}) != len(rows)
+            or len({row['name'] for row in rows}) != len(rows)):
+        raise RuntimeError('资源读回清单为空或重复')
+    return rows
+
+
+def audit_objects(client, bucket, plan):
+    """GET-only preflight; missing objects are distinct from corrupt objects."""
+    verified, missing = [], []
+    for row in plan_rows(plan):
+        (verified if read_verified(client, bucket, row) else missing).append(row['name'])
     return {'verified': verified, 'missing': missing}
 
 
-def install_plan(client, bucket, directory, rows):
-    # 在任何 PUT 前检查整个目标集合。已有损坏对象不得导致部分新写入。
-    audit_objects(client, bucket, rows)
-    for row in rows:
-        # 再检查该对象，防止预检与写入间的并发变更。
+def install_plan(client, bucket, directory, plan):
+    # Restore the historical whole-set preflight: no PUT until all existing
+    # objects have been checked. Still recheck each key before conditional PUT.
+    audit_objects(client, bucket, plan)
+    for row in plan_rows(plan):
         result = install_object(client, bucket, directory, row)
         print('PASS:', row['name'], row['bytes'], result, flush=True)
-    # 独立完整读回，避免逐对象成功被误称为整批最终成功。
-    final = audit_objects(client, bucket, rows)
-    if final['missing']:
-        raise RuntimeError('整批最终读回存在缺失对象')
-    return final
+    return verify_remote_plan(client, bucket, plan)
+
+
+def verify_remote_plan(client, bucket, plan):
+    # Only a locally verified fixed plan reaches this function from the CLI.
+    # GET-only: a missing or corrupt object is a failure, never a write request.
+    rows = plan_rows(plan)
+    for row in rows:
+        if not read_verified(client, bucket, row):
+            raise RuntimeError('固定版本资源缺失：' + row['name'])
+        print('PASS remote readback:', row['name'], row['bytes'], flush=True)
+    return len(rows)
 
 
 def main():
@@ -113,11 +124,12 @@ def main():
     parser.add_argument('directory', type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
-    mode.add_argument('--audit', action='store_true', help='只读远程完整字节核验，不写入对象')
+    mode.add_argument('--verify-remote', action='store_true', help='GET-only verification of the complete fixed release')
+    mode.add_argument('--audit', action='store_true', help='GET-only complete audit with verified and missing object names')
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     plan = verified_plan(directory)
-    if not (args.apply or args.audit):
+    if not (args.apply or args.verify_remote or args.audit):
         print(json.dumps(plan, ensure_ascii=False))
         return
     account = os.environ.get('RHMATH_R2_ACCOUNT', '')
@@ -136,15 +148,16 @@ def main():
                                         request_checksum_calculation='when_required', response_checksum_validation='when_required'))
     try:
         if args.audit:
-            report = audit_objects(client, bucket, plan['objects'])
+            report = audit_objects(client, bucket, plan)
             print(json.dumps({'scope': 'remote-read-only', 'release': plan['release'], **report}, ensure_ascii=False))
             if report['missing']:
                 raise RuntimeError('只读审计发现缺失对象')
-        else:
-            install_plan(client, bucket, directory, plan['objects'])
+            return
+        count = (install_plan(client, bucket, directory, plan) if args.apply
+                 else verify_remote_plan(client, bucket, plan))
     finally:
         client.close()
-    print('全部固定对象读回通过；未修改绑定、默认引擎或站点。')
+    print('全部固定对象读回通过：', count, '；未修改绑定、默认引擎或站点。')
 
 
 if __name__ == '__main__':
