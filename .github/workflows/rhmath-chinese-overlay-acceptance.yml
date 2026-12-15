@@ -32,6 +32,7 @@ on:
       - 'cloudflare-rh/src/latex-workbench.js'
       - 'cloudflare-rh/public/latex.html'
       - 'scripts/test-rh-unified-busytex-browser.py'
+      - 'scripts/test-rh-unified-local-r2.mjs'
       - 'scripts/stage-rh-unified-bridge.mjs'
       - 'scripts/test-rh-unified-bridge-stage.mjs'
       - 'scripts/verify-rh-unified-remote.mjs'
@@ -64,6 +65,7 @@ on:
       - 'cloudflare-rh/src/latex-workbench.js'
       - 'cloudflare-rh/public/latex.html'
       - 'scripts/test-rh-unified-busytex-browser.py'
+      - 'scripts/test-rh-unified-local-r2.mjs'
       - 'scripts/stage-rh-unified-bridge.mjs'
       - 'scripts/test-rh-unified-bridge-stage.mjs'
       - 'scripts/verify-rh-unified-remote.mjs'
@@ -272,6 +274,12 @@ jobs:
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
           "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/test-rh-unified-r2-install.py
           "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-unified-r2.py "$RUNNER_TEMP/unified-runtime"
+      - name: Real local workerd R2 delivery and main-site PDF acceptance
+        working-directory: .
+        run: |
+          npm install --prefix "$RUNNER_TEMP/r2-emulator" --no-audit --no-fund --save-exact miniflare@4.20260730.0
+          node --check scripts/test-rh-unified-local-r2.mjs
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python"
       - name: Retain verified immutable resources only for explicit installation
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.install_r2 }}
         uses: actions/upload-artifact@v4
