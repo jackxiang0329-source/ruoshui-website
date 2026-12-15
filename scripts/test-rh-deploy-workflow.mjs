@@ -172,6 +172,11 @@ jobs:
   for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
+  assert.ok(acceptance.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Standalone acceptance main-push coalescing and caller isolation');
+  assert.ok(acceptance.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}"), 'Production caller must not be cancelled by standalone push');
+  const patrol=await readFile(resolve('.github/workflows/ruoshui-full-checks.yml'),'utf8');
+  assert.ok(patrol.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Patrol main-push coalescing');
+  assert.ok(patrol.includes("  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"), 'Manual and PR patrols stay isolated');
   assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
   for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);

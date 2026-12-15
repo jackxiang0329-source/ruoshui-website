@@ -16,6 +16,10 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/ruoshui-full-checks.yml'
+# Only supersede automatic main pushes; PRs and manual diagnostics remain isolated.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'latest-main-push' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
