@@ -9,9 +9,10 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {MEDIA_PREFIX,mediaAssetResponse} from '../cloudflare-rh/src/media-asset-route.mjs';
 import {fileMediaFixture} from './rhmath-media-test-assets.mjs';
+import {inspectSpeechWav} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
 const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA_ENGINE_DIR;if(!deps||!assets)throw Error('需要独立测试依赖及引擎资源');
 const {chromium}=createRequire(join(deps,'package.json'))('playwright');
-const operations=['wav','mp4','webm','mp3','mute','compress','trim','frame','subtitle'];
+const operations=['wav','mp4','webm','mp3','speech','speech-long','mute','compress','trim','frame','subtitle'];
 const selected=process.env.RHMATH_MEDIA_TEST_OPERATION;
 const isolationCases={
  'probe-vp8-opus':{args:['-map','0:v:0','-map','0:a:0','-c:v','libvpx','-threads','1','-deadline','good','-cpu-used','4','-crf','20','-b:v','250k','-pix_fmt','yuv420p','-c:a','libopus','probe.webm'],video:'vp8',audio:'opus'},
@@ -214,7 +215,8 @@ try{
   if(op==='frame'){assert.deepEqual([...output.data.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(output.data.readUInt32BE(16),160);assert.equal(output.data.readUInt32BE(20),120);continue}
   const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output.path],{encoding:'utf8',timeout:30000}));
   const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
-  if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
+  if(op==='speech'||op==='speech-long'){assert.equal(a?.codec_name,'pcm_s16le');assert.equal(a?.sample_rate,'16000');assert.equal(a?.channels,1);assert.equal(v,undefined);const speech=inspectSpeechWav(output.data);assert.ok(speech.seconds>=1.8&&speech.seconds<=2.2);assert.match(await page.locator('#status').innerText(),/尚未执行语音识别/)}
+  else if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
   else {assert.equal(v?.codec_name,op==='webm'?'vp8':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
   if(op==='webm'){
    assert.equal(info.streams.length,2,'WebM must contain exactly one video and one audio stream');

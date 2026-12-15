@@ -94,6 +94,7 @@ runNode(['scripts/test-rhmath-media-subtitles.mjs']);
 runNode(['scripts/test-rhmath-media-timeline.mjs']);
 runNode(['scripts/test-rhmath-media-cue-batch.mjs']);
 runNode(['scripts/test-rhmath-media.mjs']);
+runNode(['scripts/test-rhmath-cobalt-keys.mjs']);
 runNode(['scripts/test-rhmath-media-upstream-limit.mjs']);
 runNode(['--experimental-sqlite','scripts/test-rhmath-media-budget-gateway.mjs']);
 runNode(['scripts/test-rhmath-media-queue.mjs']);
