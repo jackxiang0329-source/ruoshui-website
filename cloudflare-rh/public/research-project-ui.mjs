@@ -91,7 +91,7 @@ function render(){
    const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','登记原始输入 JSON');
    if(t.inputs.length){const l=make('label','重新选择已登记的原始输入 JSON');l.append(source);row.append(l)}
    row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择计算结果记录');await ensureCurrentVersion(snapshot);const controller=new AbortController();replayAbort=controller;lock(true);status('正在本机复算…');
-    try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
+    try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal}):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
   }else if(['measurement','math','research'].includes(t.module))row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
@@ -144,10 +144,14 @@ function render(){
     const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
     if(!confirm('生成下游科研任务？'+spec.label+'。生成的输入文件需另行选择执行。'))return;
     await ensureCurrentVersion(snapshot);
-    const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title});
-    const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
-    requestDownload(raw,'application/json',command.file.name);
-    status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
+    const controller=new AbortController();replayAbort=controller;lock(true);
+    try{
+     const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title,signal:controller.signal});
+     controller.signal.throwIfAborted();await ensureCurrentVersion(snapshot);controller.signal.throwIfAborted();
+     const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
+     requestDownload(raw,'application/json',command.file.name);
+     status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
+    }finally{replayAbort=null;lock(busy)}
    }));row.append(details);
   }
   $('tasks').append(row);

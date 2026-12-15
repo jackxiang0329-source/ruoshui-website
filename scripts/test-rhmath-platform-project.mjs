@@ -111,6 +111,19 @@ assert.equal(changeProject(p3,3,{type:'clear-receipt',id:mt.id}).tasks[0].receip
 await assert.rejects(verifyMeasurementRecord(p2,mt.id,new File([JSON.stringify({...record,result:{...result,value:99}})],'bad.json'),inputFile),/不一致/);
 await assert.rejects(verifyMeasurementRecord(p2,mt.id,file,new File([JSON.stringify(spec)],'changed.json')),/摘要不一致/);
 await assert.rejects(verifyMeasurementRecord(p2,mt.id,file),/JSON/);
+{
+ let reads=0;
+ const wrong={size:inputFile.size+1,arrayBuffer(){reads++;throw Error('不得读取原件')}};
+ const result={size:file.size,arrayBuffer(){reads++;return file.arrayBuffer()}};
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,result,wrong),/长度不匹配/);
+ assert.equal(reads,0);
+ const stop=new AbortController();stop.abort();
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,result,inputFile,{signal:stop.signal}),/取消/);
+ assert.equal(reads,0);
+ const controller=new AbortController(),interrupted={size:inputFile.size,async arrayBuffer(){const data=await inputFile.arrayBuffer();controller.abort();return data}};
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,file,interrupted,{signal:controller.signal}),/取消/);
+}
+
 const p4=changeProject(p,0,{type:'add-task',task:{...mt,inputs:[]}});
 assert.equal((await verifyMeasurementRecord(p4,mt.id,file)).boundInput,null);
 console.log('测量真实复算、登记原件 SHA-256、篡改拒绝、版本绑定、导入清除旧摘要均通过');
