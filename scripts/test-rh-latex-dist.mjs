@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {stageBridge} from './stage-rh-unified-bridge.mjs';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,RHMATH_VENDOR_ASSETS,browserBuildOptions,OCR_ASSETS} from './verify-rh-latex-dist.mjs';
 // 兼容性契约：固定旧入口，不根据生成结果放宽期望。
@@ -99,6 +100,36 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
+ // Explicitly enabling the new default cannot bypass verification of installed bridge bytes.
+ const enabledPage=fullPage+'<input id="unifiedBusytex" type="checkbox" checked>';
+ await put('latex.html',enabledPage);
+ await assert.rejects(verifyLatexDist(root),/requires installed static bridge/);
+ const input=join(root,'bridge-input');
+ await mkdir(input);
+ for(const name of ['rhmath-quick-source.tar.gz','texlyre-source.tar.gz','texlyre-LICENSE.txt','texlyre-source.txt'])await put('bridge-input/'+name,data);
+ await put('bridge-input/assets/index-test.js','export {}');
+ await put('bridge-input/bridge.html','<script type="module" src="/texlyre/rhmath-bridge/assets/index-test.js"></script>');
+ await mkdir(join(root,'texlyre'));
+ const installed=join(root,'texlyre/rhmath-bridge');
+ await stageBridge(input,installed);
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles+7);
+ const bridgeManifest=await (await import('node:fs/promises')).readFile(join(installed,'installation.json'));
+ await rm(join(installed,'installation.json'));
+ await assert.rejects(verifyLatexDist(root),/缺少桥接安装清单/);
+ await put('texlyre/rhmath-bridge/installation.json',bridgeManifest);
+ await put('texlyre/rhmath-bridge/assets/index-test.js','export { }');
+ await assert.rejects(verifyLatexDist(root),/已有安装清单/);
+ // Even when default is off, a present bridge cannot escape integrity checking.
+ await put('latex.html',fullPage);
+ await assert.rejects(verifyLatexDist(root),/已有安装清单/);
+ await put('texlyre/rhmath-bridge/assets/index-test.js','export {}');
+ assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles+7);
+ await rename(installed,installed+'.real');
+ await symlink(installed+'.real',installed,'dir');
+ await assert.rejects(verifyLatexDist(root),/Expected asset directory/);
+ await rm(installed);await rename(installed+'.real',installed);
+ await rm(join(root,'texlyre'),{recursive:true});
  assert.equal((await verifyLatexDist(root)).files,expectedFixtureFiles);
  console.log('Static release gate regression checks passed, including GeoIP integrity (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}

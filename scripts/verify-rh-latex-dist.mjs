@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile,lstat,readdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {verifyStagedBridge} from './stage-rh-unified-bridge.mjs';
 import {INTEGRATED_TOOLS,integratedToolFiles,toolHref} from './rhmath-research-compute.mjs';
 export const MAX_ASSET=25*1024*1024;
 import {latexRuntimeRelease as release,latexRuntimeManifestSha256} from '../src/services/latexRuntime.ts';
@@ -71,6 +72,18 @@ export async function verifyLatexDist(root){
  const original=xz.replace(literal,quote+'data:application/wasm;base64,'+xzWasm.toString('base64')+quote);
  if(createHash('sha256').update(original).digest('hex')!==manifest.xzTransform.upstreamSha256)throw Error('XZ upstream reconstruction digest mismatch');
  const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');if(!html.includes('/static/latex/math-console.js'))throw Error('LaTeX page missing math console entry');if(!html.includes('/static/latex/research-console.js'))throw Error('LaTeX page missing research console entry');
+ // The fixed build toggle must never enable an absent or damaged static bridge.
+ const unifiedDefault=/<input\b[^>]*\bid="unifiedBusytex"[^>]*\schecked(?:\s|=|\/?>)/i.test(html);
+ const optional=async path=>lstat(join(root,path)).catch(error=>{if(error.code==='ENOENT')return null;throw error});
+ const texlyre=await optional('texlyre');
+ if(texlyre&&!texlyre.isDirectory())throw Error('Expected asset directory: texlyre');
+ const bridge=texlyre?await optional('texlyre/rhmath-bridge'):null;
+ if(unifiedDefault&&!bridge)throw Error('Default unified BusyTeX requires installed static bridge');
+ if(bridge){
+  await directory('texlyre/rhmath-bridge');
+  const installed=await verifyStagedBridge(join(root,'texlyre/rhmath-bridge'));
+  for(const name of [...Object.keys(installed.files),'installation.json'])await file('texlyre/rhmath-bridge/'+name);
+ }
  const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole'))throw Error('Missing research hub entry');
  const aiExam=await readFile(join(root,'exam-ai/index.html'),'utf8');
  if(!aiExam.includes('src="/static/latex/ai-exam.js"')||!aiExam.includes('href="./style.css"')||!aiExam.includes('href="/research-hub.html"'))throw Error('Invalid AI exam entry');

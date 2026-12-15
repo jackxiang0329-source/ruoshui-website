@@ -1,4 +1,4 @@
-"""CI-only passive Chromium response evidence; not WASM instance attestation."""
+"""CI-only passive response evidence and active controlled delivery; not instance attestation."""
 import hashlib
 import unittest
 from unittest.mock import Mock
@@ -37,6 +37,30 @@ def verify_browser_wasm(responses, expected, overflow=False):
             raise ValueError('Browser WASM digest mismatch')
         records.append({'bytes': len(body), 'sha256': actual, 'encoding': encoding})
     return {'status': 'verified', 'responses': records, 'scope': 'observed Chromium HTTP response bodies; not compiled instance attestation'}
+
+
+def verify_and_deliver(route, expected):
+    """Active CI control: verify decoded bytes before fulfilling the fixed GET."""
+    from types import SimpleNamespace
+    request = route.request
+    if request.url != TARGET or request.method != 'GET' or request.redirected_from is not None or 'range' in request.headers:
+        raise ValueError('Unexpected controlled WASM request')
+    response = route.fetch(max_redirects=0, max_retries=0, timeout=45000)
+    try:
+        # APIResponse storage is separate from Chromium's inspector cache.
+        raw = response.body()
+        evidence = verify_browser_wasm([SimpleNamespace(
+            url=response.url, status=response.status, request=request,
+            headers=response.headers, body=lambda: raw)], expected)
+        # The body is decoded; do not carry transport headers into the fulfilled response.
+        headers = {key: value for key, value in response.headers.items()
+                   if key.lower() not in ('content-encoding', 'content-length', 'transfer-encoding',
+                                         'connection', 'keep-alive', 'set-cookie')}
+        headers['content-length'] = str(len(raw))
+        route.fulfill(status=200, headers=headers, body=raw)
+        return evidence['responses'][0]
+    finally:
+        response.dispose()
 
 
 class Regression(unittest.TestCase):
@@ -89,6 +113,50 @@ class Regression(unittest.TestCase):
         response.body.side_effect = RuntimeError('body unavailable')
         with self.assertRaises(RuntimeError):
             verify_browser_wasm([response], self.expected)
+
+
+    def controlled(self):
+        route = Mock()
+        route.request = Mock(url=TARGET, method='GET', headers={}, redirected_from=None)
+        route.fetch.return_value = self.response()
+        return route
+
+    def test_controlled_delivery(self):
+        route = self.controlled()
+        route.fetch.return_value.headers = {'content-encoding': 'gzip', 'content-length': '20',
+                                           'content-type': 'application/wasm', 'access-control-allow-origin': '*'}
+        record = verify_and_deliver(route, self.expected)
+        self.assertEqual(record['sha256'], self.expected)
+        route.fetch.assert_called_once_with(max_redirects=0, max_retries=0, timeout=45000)
+        route.fulfill.assert_called_once_with(status=200, headers={'content-length': '8',
+            'content-type': 'application/wasm', 'access-control-allow-origin': '*'}, body=MAGIC)
+        route.fetch.return_value.dispose.assert_called_once()
+
+    def test_controlled_bad_request(self):
+        route = self.controlled()
+        route.request.headers = {'range': 'bytes=0-7'}
+        with self.assertRaises(ValueError):
+            verify_and_deliver(route, self.expected)
+        route.fetch.assert_not_called()
+        route.fulfill.assert_not_called()
+
+    def test_controlled_bad_response(self):
+        for status, body in ((403, MAGIC), (206, MAGIC), (200, MAGIC+b'x')):
+            route = self.controlled()
+            response = route.fetch.return_value
+            response.status = status
+            response.body.return_value = body
+            with self.assertRaises(ValueError):
+                verify_and_deliver(route, self.expected)
+            route.fulfill.assert_not_called()
+            response.dispose.assert_called_once()
+
+    def test_controlled_fulfill_failure(self):
+        route = self.controlled()
+        route.fulfill.side_effect = RuntimeError('delivery failed')
+        with self.assertRaises(RuntimeError):
+            verify_and_deliver(route, self.expected)
+        route.fetch.return_value.dispose.assert_called_once()
 
 
 if __name__ == '__main__':

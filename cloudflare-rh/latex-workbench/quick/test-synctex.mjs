@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {parseSync,decodeSync,forwardPoint,reversePoint,createSyncIndex,nextForwardHit,inspectSyncHeader} from './synctex.mjs';
+import {parseBusyTexSync,parseSync,decodeSync,forwardPoint,reversePoint,createSyncIndex,nextForwardHit,inspectSyncHeader} from './synctex.mjs';
 const fixture="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/usr/share/texlive/texmf-dist/tex/latex/base/article.cls\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nh1,3:8799518,8865054:983040,0,0\nx1,3:11162458,8865054\n}1\nInput:5:/tmp/rh/./chapters/part.tex\n{2\nh5,1:8799518,8865054:983040,0,0\nx5,1:11785051,8865054\ng5,1:12003504,8865054\nx5,2:19454600,8865054\nx2,1:11785051,8865054\n}2\nPostamble:\nCount:58\n";
 const paths=['main.tex','chapters/part.tex'];
 const points=parseSync(fixture,paths,'main.tex');
@@ -89,6 +89,11 @@ assert.throws(()=>parseSync(fixture.replace('Unit:1','Unit:1\nUnit:1'),paths,'ma
  const paths=['main.tex','sections/proof.tex'];
  assert.throws(()=>parseSync(raw,paths,'main.tex'),/Output/);
  const points=parseSync(raw,paths,'main.tex','project',{allowXdv:true});
+ const plan={enginePaths:paths,engineMain:'main.tex'};
+ assert.deepEqual(parseBusyTexSync(raw,plan,'xe'),points);
+ for(const engine of ['pdf','lua','unknown'])assert.throws(()=>parseBusyTexSync(raw,plan,engine));
+ for(const engine of ['xe','pdf','lua'])assert.deepEqual(parseBusyTexSync(fixture,{enginePaths:['main.tex','chapters/part.tex'],engineMain:'main.tex'},engine),parseSync(fixture,['main.tex','chapters/part.tex'],'main.tex'));
+ assert.throws(()=>parseBusyTexSync(raw.replace('X Offset:4736287','X Offset:0'),plan,'xe'));
  const point=createSyncIndex(points).forward('sections/proof.tex',3);
  assert.equal(point.page,1);assert.equal(point.kind,'g');
  assert.ok(Math.abs(point.x-190.366119)<0.01);

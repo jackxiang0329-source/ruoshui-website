@@ -5,6 +5,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('../',import.meta.url));
 export function validateGroups(groups){
+ if(!groups||typeof groups!=='object'||Array.isArray(groups)||Object.keys(groups).length===0)throw Error('巡检清单不能为空或非对象');
  const seen=new Set();
  for(const [group,commands] of Object.entries(groups)){
   if(!/^[a-z][a-z0-9-]*$/.test(group)||!Array.isArray(commands)||!commands.length)throw Error('无效测试分组');
@@ -40,6 +41,10 @@ export function runChecks(groups,{run=spawnSync,timeout=180000,cwd=root,output=c
  return results;
 }
 function selfTest(){
+ for(const invalid of [null,undefined,{},[],true,0,'',{'site':[]}]){
+  assert.throws(()=>validateGroups(invalid));
+  assert.throws(()=>runChecks(invalid,{run:()=>assert.fail('无效清单不得启动子进程'),output:()=>{}}),/无效测试分组|巡检清单不能为空或非对象/);
+ }
  const group={one:[['scripts/a.mjs'],['--experimental-sqlite','scripts/b.mjs'],['scripts/c.mjs','--self-test'],['scripts/d.mjs'],['scripts/e.py','--self-test']]};
  let n=0;const outputs=[{status:0},{status:1},{error:{code:'ETIMEDOUT'}},{error:{code:'ENOENT'}},{status:0}];
  const results=runChecks(group,{run:(program,args,options)=>{assert.equal(options.shell,false);assert.equal(options.timeout,180000);assert.equal(program,args[0].endsWith('.py')?'python3':process.execPath);return outputs[n++]},output:()=>{}});

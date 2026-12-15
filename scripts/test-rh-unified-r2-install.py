@@ -140,6 +140,74 @@ class InstallerTests(unittest.TestCase):
             self.install()
         self.assertTrue(stream.closed)
 
+    def test_audit_distinguishes_missing_and_verified(self):
+        self.missing()
+        other = {**ROW, 'name': 'busytex.js', 'key': 'fixture-release/' + SHA + '/busytex.js'}
+        stream = io.BytesIO(DATA)
+        self.stub.add_response('get_object', dict(Body=stream, ContentLength=len(DATA),
+            ContentType=other['contentType'], Metadata=other['customMetadata'],
+            ResponseMetadata={'HTTPStatusCode': 200}), dict(Bucket=BUCKET, Key=other['key']))
+        self.assertEqual(m.audit_objects(self.client, BUCKET, {'objects': [ROW, other]}),
+                         {'verified': [other['name']], 'missing': [ROW['name']]})
+        self.assertTrue(stream.closed)
+
+    def test_preflight_corrupt_later_key_blocks_all_writes(self):
+        self.missing()
+        other = {**ROW, 'name': 'busytex.js', 'key': 'fixture-release/' + SHA + '/busytex.js'}
+        stream = io.BytesIO(b'x' * len(DATA))
+        self.stub.add_response('get_object', dict(Body=stream, ContentLength=len(DATA),
+            ContentType=other['contentType'], Metadata=other['customMetadata'],
+            ResponseMetadata={'HTTPStatusCode': 200}), dict(Bucket=BUCKET, Key=other['key']))
+        with self.assertRaisesRegex(RuntimeError, '摘要不符'):
+            m.install_plan(self.client, BUCKET, self.directory, {'objects': [ROW, other]})
+        self.assertTrue(stream.closed)
+
+    def test_batch_final_missing_after_immediate_readback(self):
+        self.missing()
+        self.missing()
+        self.stub.add_response('put_object', {}, PUT)
+        self.existing()
+        self.missing()
+        with self.assertRaisesRegex(RuntimeError, '资源缺失'):
+            m.install_plan(self.client, BUCKET, self.directory, {'objects': [ROW]})
+
+    def test_batch_existing_rechecked_before_and_after(self):
+        for _ in range(3):
+            self.existing()
+        self.assertEqual(m.install_plan(self.client, BUCKET, self.directory, {'objects': [ROW]}), 1)
+
+    def test_batch_duplicate_name_or_key_prevents_io(self):
+        for rows in ([], [ROW, ROW], [ROW, {**ROW, 'key': 'other'}],
+                     [ROW, {**ROW, 'name': 'other'}]):
+            with self.assertRaisesRegex(RuntimeError, '为空或重复'):
+                m.install_plan(self.client, BUCKET, self.directory, {'objects': rows})
+
+    def test_complete_read_only_pass(self):
+        first = self.existing()
+        other = {**ROW, 'name': 'busytex.js', 'key': 'fixture-release/' + SHA + '/busytex.js'}
+        second = io.BytesIO(DATA)
+        self.stub.add_response('get_object', dict(Body=second, ContentLength=len(DATA),
+            ContentType=other['contentType'], Metadata=other['customMetadata'],
+            ResponseMetadata={'HTTPStatusCode': 200}), dict(Bucket=BUCKET, Key=other['key']))
+        self.assertEqual(m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW, other]}), 2)
+        self.assertTrue(first.closed and second.closed)
+
+    def test_complete_read_only_missing(self):
+        self.missing()
+        with self.assertRaisesRegex(RuntimeError, '资源缺失'):
+            m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW]})
+
+    def test_complete_read_only_corrupt(self):
+        stream = self.existing(b'x' * len(DATA))
+        with self.assertRaisesRegex(RuntimeError, '摘要不符'):
+            m.verify_remote_plan(self.client, BUCKET, {'objects': [ROW]})
+        self.assertTrue(stream.closed)
+
+    def test_complete_read_only_invalid_plan(self):
+        for rows in ([], [ROW, ROW]):
+            with self.assertRaisesRegex(RuntimeError, '为空或重复'):
+                m.verify_remote_plan(self.client, BUCKET, {'objects': rows})
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

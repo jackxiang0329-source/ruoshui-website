@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {stageBridge} from './stage-rh-unified-bridge.mjs';
@@ -30,6 +30,22 @@ try{
   await writeFile(join(input,'bridge.html'),html);
   await assert.rejects(stageBridge(input,target));
   await assert.rejects(readFile(join(target,'installation.json')),/ENOENT/);
+ }
+ // CI 导出的成品目录本身可以复用；但必须重算并严格比对原安装清单。
+ const copied=join(root,'reinstalled'),originalManifest=await readFile(join(out,'installation.json'));
+ assert.deepEqual(await stageBridge(out,copied),r);
+ assert.deepEqual(await readFile(join(copied,'installation.json')),originalManifest);
+ const target=join(out,'assets','index-test.js');
+ await writeFile(target,'export { }');
+ await assert.rejects(stageBridge(out,join(root,'tampered-asset')),/已有安装清单/);
+ await writeFile(target,'export {}');
+ await writeFile(join(out,'installation.json'),Buffer.concat([originalManifest,Buffer.from(' ')]));
+ await assert.rejects(stageBridge(out,join(root,'tampered-manifest')),/已有安装清单/);
+ await rm(join(out,'installation.json'));
+ await symlink(join(copied,'installation.json'),join(out,'installation.json'));
+ await assert.rejects(stageBridge(out,join(root,'symlink-manifest')),/已有安装清单/);
+ for(const name of ['tampered-asset','tampered-manifest','symlink-manifest']){
+  await assert.rejects(readFile(join(root,name,'installation.json')),/ENOENT/);
  }
  console.log('PASS: bridge static packaging (synthetic fixtures), strict paths, source required, no overwrite');
 }finally{await rm(root,{recursive:true,force:true})}
