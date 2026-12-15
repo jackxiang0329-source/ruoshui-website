@@ -78,6 +78,7 @@ runNode(['scripts/test-rhmath-mdnice-core.mjs']);
 runNode(['scripts/test-rhmath-mdnice-formula-core.mjs']);
 runNode(['scripts/test-rhmath-mdnice-mathjax-stage.mjs']);
 runNode(['scripts/test-rhmath-media-assets.mjs']);
+runNode(['--experimental-sqlite','scripts/test-rhmath-worker-resource-isolation.mjs']);
 runNode(['scripts/test-rhmath-media-r2-plan.mjs']);
 runNode(['scripts/test-rhmath-media-asset-stream.mjs']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
