@@ -303,6 +303,11 @@ jobs:
   }
   console.log('Production delivery triggers, bounded authorization lookup and 8 isolated synthetic credential cases passed.');
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
+  assert.ok(acceptance.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Standalone acceptance main-push coalescing and caller isolation');
+  assert.ok(acceptance.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}"), 'Production caller must not be cancelled by standalone push');
+  const patrol=await readFile(resolve('.github/workflows/ruoshui-full-checks.yml'),'utf8');
+  assert.ok(patrol.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Patrol main-push coalescing');
+  assert.ok(patrol.includes("  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"), 'Manual and PR patrols stay isolated');
   for(const path of ['scripts/ruoshui-release-readback.mjs','scripts/ruoshui-cloud-preflight.mjs','scripts/preflight-ruoshui-short-links-deploy.mjs','scripts/preflight-rh-capacity-preview-deploy.mjs']){
    assert.equal(acceptance.split("'"+path+"'").length-1,2,'push and PR trigger '+path);
    assert.ok(source.includes("'"+path+"'"),'production push trigger '+path);
