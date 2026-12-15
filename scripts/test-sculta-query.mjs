@@ -19,3 +19,7 @@ assert.throws(()=>queryReport('section','a','',5,sec+'\n'+sec,'mm'));
 assert.throws(()=>queryReport('section','a','',5,'unavailable','mm'));
 assert.throws(()=>queryReport('section','a','',5,sec,'bad'));
 console.log('Sculta native query adapter: 17 assertions passed');
+
+assert.equal(queryCommand('section','a','',-0,names),'section(a, 0)');
+assert.throws(()=>queryCommand('section','a','',0.000000001,names));
+assert.equal(queryCommand('section','a','',0.00000001,names),'section(a, 0.00000001)');

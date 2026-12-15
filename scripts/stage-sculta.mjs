@@ -17,7 +17,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
- for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
+ for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
