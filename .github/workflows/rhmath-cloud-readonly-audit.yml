@@ -1,0 +1,50 @@
+name: RHMath Cloudflare existing project read-only audit
+on:
+  push:
+    branches:
+      - 'ruoshui/integration-capacity-cloud-metadata-20261212'
+    paths:
+      - '.github/workflows/rhmath-cloud-readonly-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-cloud-readonly-audit
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: ${{ github.repository == 'jackxiang0329-source/ruoshui-website' && github.ref == 'refs/heads/ruoshui/integration-capacity-cloud-metadata-20261212' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check fixed checkout and read-only contract without credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/test-ruoshui-cloud-preflight.mjs
+      - name: Read existing Pages project metadata only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READONLY_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import {verifyCapacityCloudMetadata} from './scripts/ruoshui-cloud-preflight.mjs';
+          const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
+          if(!account||!token){
+           console.error('BLOCKED: existing Cloudflare account or token unavailable to this trusted push');
+           process.exitCode=1;
+          }else{
+           try{
+            const result=await verifyCapacityCloudMetadata({account,token});
+            console.log(JSON.stringify(result));
+            if(['blocked','unknown'].includes(result.capacityPreviewMetadata.status))process.exitCode=1;
+           }catch(error){
+            const message=error?.message;
+            const safe=typeof message==='string'&&/^Cloudflare 元数据读取失败 HTTP [1-5][0-9]{2}$/.test(message)?message:'Cloudflare 只读项目身份或权限核验失败';
+            console.error(safe);
+            process.exitCode=1;
+           }
+          }
+          JS

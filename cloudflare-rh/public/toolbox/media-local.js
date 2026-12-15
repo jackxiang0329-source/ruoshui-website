@@ -1,19 +1,24 @@
-import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
+import {mediaCommand,MEDIA_RUNTIME,validMediaManifest} from './media-local-core.js';
 import {inspectSpeechWav,inspectLongSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES,validateSpeechSpectrogram} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
-function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy;$('previewRun').disabled=!!active||batchBusy||!batchURL;$('previewMode').disabled=!!active||batchBusy}
+function controls(){const busy=!!active||batchBusy;run.disabled=!enabled||busy;cancel.disabled=!active;batchPlan.disabled=busy;batchSelect.disabled=busy;$('previewRun').disabled=busy||!batchURL;$('previewMode').disabled=busy;$('file').disabled=busy;$('operation').disabled=busy;form.setAttribute('aria-busy',String(busy));fields()}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
-function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';const speech=['speech','speech-long'].includes(op);$('speechFields').hidden=!speech;$('speechStart').disabled=!speech;$('speechDuration').disabled=!speech;const limit=op==='speech-long'?900:120;$('speechDuration').max=String(limit);if(Number($('speechDuration').value)>limit)$('speechDuration').value=String(limit)}
-$('operation').addEventListener('change',()=>{fields();if($('operation').value==='speech-long')$('speechDuration').value='900'});
+function fields(){const op=$('operation').value,hasStart=['trim','frame'].includes(op),hasDuration=op==='trim',hasQuality=op==='compress';$('trimFields').hidden=!hasStart;$('durationField').hidden=!hasDuration;$('qualityFields').hidden=!hasQuality;$('start').disabled=!!active||batchBusy||!hasStart;$('duration').disabled=!!active||batchBusy||!hasDuration;$('quality').disabled=!!active||batchBusy||!hasQuality;const speech=['speech','speech-long'].includes(op);$('speechFields').hidden=!speech;$('speechStart').disabled=!!active||batchBusy||!speech;$('speechDuration').disabled=!!active||batchBusy||!speech;const limit=op==='speech-long'?900:120;$('speechDuration').max=String(limit);if(Number($('speechDuration').value)>limit)$('speechDuration').value=String(limit)}
+// 文件或有效参数变化后，旧下载结果不再对应当前任务，立即撤销旧 URL。
+function invalidateResult(){if(active)return;if(outputURL){release();status.textContent='处理参数已改变，请重新处理。'}}
+$('operation').addEventListener('change',()=>{invalidateResult();fields();if($('operation').value==='speech-long')$('speechDuration').value='900'});
+for(const id of ['file','start','duration','quality','speechStart','speechDuration'])$(id).addEventListener('change',()=>{if(!$(id).disabled)invalidateResult()});
+// 数值输入尚未失焦时也不可继续下载与当前参数不一致的旧结果。
+for(const id of ['start','duration','speechStart','speechDuration'])$(id).addEventListener('input',()=>{if(!$(id).disabled)invalidateResult()});
 function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
 $('clear').addEventListener('click',()=>{stop('');release();form.reset();fields()});
 addEventListener('pagehide',()=>{stop('');release()});
-async function check(){try{const r=await fetch(MEDIA_RUNTIME+'manifest.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});const m=await r.json();enabled=r.ok&&m.wrapper==='0.12.15'&&m.core==='0.12.10'&&m.enabled===true}catch{}$('engineStatus').textContent=enabled?'引擎资源已登记；实际可用性以处理结果为准。':'管理员尚未启用本地 FFmpeg 引擎。网络媒体下载模块不受影响。';controls()}
+async function check(){try{const r=await fetch(MEDIA_RUNTIME+'manifest.json',{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});const m=await r.json();enabled=r.ok&&validMediaManifest(m)}catch{}$('engineStatus').textContent=enabled?'引擎资源已登记；实际可用性以处理结果为准。':'本地 FFmpeg 引擎尚未启用或资源核验失败；不会上传文件或尝试远程转码。';controls()}
 form.addEventListener('submit',async e=>{
  e.preventDefault();if(!enabled||active||batchBusy)return;
- const file=$('file').files[0],operation=$('operation').value,speechStart=$('speechStart').value===''?NaN:Number($('speechStart').value),speechDuration=$('speechDuration').value===''?NaN:Number($('speechDuration').value);let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation,speechStart,speechDuration,start:Number($('start').value),duration:Number($('duration').value),quality:$('quality').value})}catch(e){status.textContent=e.message;return}
+ const file=$('file').files[0],operation=$('operation').value,speechStart=$('speechStart').disabled?0:$('speechStart').valueAsNumber,speechDuration=$('speechDuration').disabled?120:$('speechDuration').valueAsNumber;let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation,speechStart,speechDuration,start:$('start').disabled?0:$('start').valueAsNumber,duration:$('duration').disabled?10:$('duration').valueAsNumber,quality:$('quality').disabled?'balanced':$('quality').value})}catch(e){release();status.textContent=e.message;return}
  release();const id=++epoch;let ffmpeg=null;let timedOut=false;
  // 在动态导入阶段也锁定操作；终止后不允许迟到任务更新界面。
  active={terminate:()=>ffmpeg?.terminate()};controls();status.textContent='正在加载本地引擎…';progress.hidden=false;progress.removeAttribute('value');
@@ -35,8 +40,6 @@ form.addEventListener('submit',async e=>{
  }catch(e){if(id===epoch&&!timedOut)status.textContent='本地处理失败：'+String(e?.message||e).slice(0,200)}
  finally{clearTimeout(timer);try{ffmpeg?.terminate()}catch{}if(id===epoch){active=null;progress.hidden=true;controls()}}
 });
-
-
 // Worker 持有源 PCM，页面只接收计划和所选分段；旧任务消息不得覆盖新任务。
 let batchEpoch=0,batchWorker=null,batchSegments=[],batchURL=null,batchBusy=false,batchTimer=null,previewURL=null,previewPending=false;
 const batchForm=$('batchForm'),batchPlan=$('batchPlan'),batchStatus=$('batchStatus'),batchSelect=$('batchSegment'),batchSave=$('batchSave'),batchCancel=$('batchCancel'),batchProgress=$('batchProgress');
@@ -145,3 +148,4 @@ $('previewRun').addEventListener('click',()=>{
 $('previewMode').addEventListener('change',()=>{if(!batchBusy)previewRelease()});
 for(const [a,b] of [['previewOriginal','previewEnhanced'],['previewEnhanced','previewOriginal']])$(a).addEventListener('play',()=>$(b).pause());
 fields();check();batchControls(false);
+

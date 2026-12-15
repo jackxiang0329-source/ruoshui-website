@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createCatalogStore} from '../cloudflare-rh/src/catalog-store.mjs';
+import {createCatalogPostgresPoolAdapter,CATALOG_POSTGRES_SQL as SQL} from '../cloudflare-rh/src/catalog-postgres-pool.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const row={id:'a',subject:'math',title:'数学',published_at:'2026-12-10T00:00:00Z'};
+let mode='ok',calls=[],releases=[],connects=0,finish;
+const pool={async connect(){connects++;return {async query(sql,params){calls.push([sql,params]);if(sql==='BEGIN READ ONLY')return {command:'BEGIN'};if(sql==='COMMIT')return {command:'COMMIT'};if(sql===SQL.get||sql===SQL.list){if(mode==='fail')throw Error('secret');if(mode==='hang')await new Promise(r=>{finish=r});return {command:'SELECT',rows:[row]}}return {command:'SELECT',rows:[]}},release(destroy){releases.push(destroy)}}}};
+const postgres=createCatalogPostgresPoolAdapter({pool});const store=createCatalogStore({backend:'postgres',postgres,timeoutMs:50,maxInFlight:1});
+eq((await store.get('a')).id,'a');eq((await store.list({subject:'math'})).items.length,1);eq(calls.filter(x=>x[0]===SQL.get||x[0]===SQL.list).map(x=>x[1]),[['a'],['math','',21]]);eq(releases,[false,false]);
+mode='fail';await assert.rejects(()=>store.get('a'),{status:503,message:'Catalog data unavailable'});n++;eq(releases,[false,false,true]);
+mode='hang';await assert.rejects(()=>store.get('a'),{status:503,message:'Catalog data unavailable'});n++;await assert.rejects(()=>store.get('a'),{status:503,message:'Catalog data unavailable'});n++;eq(connects,4);eq(releases.length,3);finish();await new Promise(r=>setImmediate(r));eq(releases,[false,false,true,false]);
+mode='ok';eq((await store.get('a')).id,'a');eq(connects,5);eq(releases.at(-1),false);
+console.log('Catalog PostgreSQL pool integration: '+n+' assertions passed (mock pool)');

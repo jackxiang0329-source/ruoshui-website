@@ -1,0 +1,72 @@
+name: Ruoshui personal workspace browser acceptance
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/personal-*'
+      - 'cloudflare-rh/public/ruoshui-model-profile.mjs'
+      - 'cloudflare-rh/public/ruoshui-ai-endpoint.mjs'
+      - 'cloudflare-rh/src/latex-ai-shared-profile.js'
+      - 'cloudflare-rh/src/latex-ai-project.js'
+      - 'cloudflare-rh/src/latex-ai-capability.mjs'
+      - 'cloudflare-rh/src/ai-exam-models.js'
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'scripts/test-rhmath-platform-project.mjs'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
+      - 'scripts/test-rhmath-shared-model.mjs'
+      - 'cloudflare-rh/public/ruoshui-personal-core.mjs'
+      - 'cloudflare-rh/public/ruoshui-tool-registry.mjs'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/ruoshui-home*'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/toolbox/**'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - '.github/workflows/ruoshui-personal-workspace-browser.yml'
+permissions:
+  contents: read
+jobs:
+  personal-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/personal-browser" --no-package-lock --ignore-scripts playwright@1.56.0 esbuild@0.27.4 fflate@0.8.3
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/esbuild" node_modules/esbuild
+          ln -s "$RUNNER_TEMP/personal-browser/node_modules/fflate" node_modules/fflate
+          "$RUNNER_TEMP/personal-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Existing shared model contract regression
+        run: node scripts/test-rhmath-shared-model.mjs
+      - name: Existing project execution contract regression
+        run: node scripts/test-rhmath-platform-project.mjs
+      - name: Real local browser acceptance without production credentials
+        run: node scripts/browser-ruoshui-personal-workspace.mjs
+  lightweight-research-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned independent browser tooling
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Existing lightweight scientific browser audit with real registry dependencies
+        run: |
+          python -m py_compile scripts/rhmath-web-ui-audit.py
+          python scripts/rhmath-web-ui-audit.py

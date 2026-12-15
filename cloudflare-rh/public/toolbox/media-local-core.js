@@ -14,7 +14,7 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
  const input='input.'+ext,common=['-nostdin','-hide_banner','-protocol_whitelist','file,pipe','-i',input],video=['-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart'];
  const choices={
   mp4:{args:[...video,'-crf','23','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
-  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','6','-crf','33','-b:v','0','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
+  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx','-threads','1','-deadline','good','-cpu-used','4','-pix_fmt','yuv420p','-crf','20','-b:v','250k','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
   mp3:{args:['-map','0:a:0','-vn','-c:a','libmp3lame','-b:a','128k'],ext:'mp3',mime:'audio/mpeg'},
   wav:{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','44100','-ac','2'],ext:'wav',mime:'audio/wav'},
   'speech-long':{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','16000','-ac','1'],ext:'wav',mime:'audio/wav'},
@@ -37,3 +37,5 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
  const choice=choices[operation],output='output.'+choice.ext;
  return {input,output,mime:choice.mime,args:[...common,...time,...choice.args,'-map_metadata','-1','-map_chapters','-1','-fs',String(64*1024*1024),output],filename:['speech','speech-long'].includes(operation)&&speechStart?'rhmath-'+operation+'-'+Math.round(speechStart*1000)+'ms.wav':'rhmath-'+operation+'.'+choice.ext};
 }
+// 必须由已通过固定资源身份核验的同源路由返回完整清单。
+export function validMediaManifest(m){return !!m&&m.enabled===true&&m.release==='ffmpeg-0.12.15-core-0.12.10'&&m.wrapper==='0.12.15'&&m.core==='0.12.10'&&Number.isSafeInteger(m.wasmBytes)&&m.wasmBytes>0&&m.wasmBytes<=64*1024*1024}

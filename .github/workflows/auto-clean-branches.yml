@@ -1,0 +1,99 @@
+
+name: Auto Clean Redundant Branches
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: auto-clean-branches
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check and clean redundant branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.BRANCH_CLEANUP_TARGET }}
+          ENABLED: ${{ vars.BRANCH_CLEANUP_ENABLED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          repo="$GITHUB_REPOSITORY"
+          main=$(gh api "repos/$repo" --jq '.default_branch')
+          target="${TARGET:-$main}"
+
+          git fetch origin --prune
+
+          target_sha=$(git rev-parse "refs/remotes/origin/$target")
+          main_sha=$(git rev-parse "refs/remotes/origin/$main")
+
+          branches=$(gh api "repos/$repo/branches?per_page=100" \
+            --paginate --jq '.[] | [.name,.commit.sha,.protected] | @tsv')
+
+          active=$(gh api "repos/$repo/pulls?state=open&per_page=100" \
+            --paginate --jq '.[] | .head.ref, .base.ref')
+
+          cutoff=$(($(date +%s)-86400))
+
+          while IFS=$'\t' read -r branch sha protected; do
+            [[ -z "$branch" ]] && continue
+            [[ "$branch" == "$main" ]] && continue
+            [[ "$branch" == "$target" ]] && continue
+            [[ "$protected" != "false" ]] && continue
+
+            case "$branch" in
+              feat/*|feature/*|fix/*|rhmath/*|ruoshui/*) ;;
+              *) continue ;;
+            esac
+
+            if grep -Fxq -- "$branch" <<< "$active"; then
+              continue
+            fi
+
+            if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+              continue
+            fi
+
+            timestamp=$(git show -s --format=%ct "$sha")
+            [[ "$timestamp" -gt "$cutoff" ]] && continue
+
+            if git merge-base --is-ancestor "$sha" "$target_sha" ||
+               git merge-base --is-ancestor "$sha" "$main_sha"; then
+
+              echo "REDUNDANT: $branch"
+
+              if [[ "$ENABLED" == "true" ]]; then
+                current=$(git ls-remote origin "refs/heads/$target" | cut -f1)
+                stable=$(git ls-remote origin "refs/heads/$main" | cut -f1)
+
+                [[ "$current" == "$target_sha" ]] || exit 1
+                [[ "$stable" == "$main_sha" ]] || exit 1
+
+                active=$(gh api "repos/$repo/pulls?state=open&per_page=100" \
+                  --paginate --jq '.[] | .head.ref, .base.ref')
+
+                if grep -Fxq -- "$branch" <<< "$active"; then
+                  continue
+                fi
+
+                git push --force-with-lease="refs/heads/$branch:$sha" \
+                  origin ":refs/heads/$branch"
+
+                echo "DELETED: $branch"
+              fi
+            fi
+          done <<< "$branches"

@@ -1,6 +1,19 @@
-# RHMath 当前版本、统一入口与验收索引
+# 弱水百宝箱 · 当前版本、统一入口与验收索引
+
+> **品牌迁移（2026-12-09）**：网站对外统一为「弱水百宝箱（RUOSHUI TOOLBOX）」，标语「万千工具，一站即达。」；RHMath 保留为数学科研专业子品牌。新首页 `/`，开放数学 `/open-math.html`，综合目录 `/research-hub.html`。现有 `rhmath.pages.dev`、GitHub 仓库、`cloudflare-rh/`、`dist-rh/`、API、数据库、历史发布包与技术标识保持兼容。参见 [品牌与目录映射](BRAND.zh-CN.md)。源码整合不等于生产上线；以下旧名称和历史测试按原版本理解。
 
 > 更新日期：2026-12-06。文档对应源码基线 [`3141f662906f376c49ee0430d92a4977e5653945`](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
+
+## 2026-12-09 主分支复核
+
+基线 [`cf1810d`](https://github.com/jackxiang0329-source/ruoshui-website/commit/cf1810dd4dfb395c6cc52cbf1d4752674aaade44) 已合并统一 BusyTeX 默认内核及资源故障隔离。以下为该基线的实际 GitHub Actions 结果，而非当前候选的测试结论：
+
+- [完整站点及主站浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947893)：完整构建和12项前置检查成功；独立引擎生命周期、直接SDK字体差异、真实PDF及项目浏览器验收失败。
+- [独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948260)、[阶段式LaTeX](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947820)、[中文WASM overlay](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947889) 成功；不替代主站完整浏览器验收。
+- [原生TeX Live](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948198)：Actual native result ZIP SyncTeX query mode 失败。
+- [生产发布](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948091)：构建成功、浏览器失败、deploy 跳过；不能宣称最新版上线或生产 R2 已启用。旧令牌问题不作为此次失败原因。
+
+本轮候选修复全平台同一入口重复别名的最佳匹配、重复关键词、异常条目以及受限链接解析；沿用原目录、路由及发布门禁。新增回归须通过实际 CI，未改动生产或模型仓库。
 
 ## 一、源码合并记录
 
@@ -23,6 +36,7 @@
 
 | 功能 | 路由 | 执行方式 |
 | --- | --- | --- |
+| 百宝箱首页 | `/` | 九大分类、快捷搜索 |
 | 全功能目录 | `/research-hub.html` | 统一索引、浏览器内检索 |
 | 科研计算 | `/latex.html#rhResearchConsole` | 浏览器 Worker，专业任务交接本机 |
 | 专业数学 | `/latex.html#rhMathConsole` | 原数学引擎 |
@@ -32,7 +46,7 @@
 | 科研测量 | `/latex.html#rhMeasurement` | 原量纲及一阶不确定度核心 |
 | 轻量计算 | `/research-compute.html` | 同一科研控制器，不加载出版引擎 |
 | 独立文献与测量 | `/research-review.html`、`/research-measurement.html` | 保留历史入口 |
-| 开放数学与 Lean | `/`、`/open-math/problems/`、`/open-math/local/` | 25 个登记页面，独立验证通道 |
+| 开放数学与 Lean | `/open-math.html`、`/open-math/problems/`、`/open-math/local/` | 25 个登记页面，独立验证通道 |
 | 本机专业实验室 | `http://127.0.0.1:8765/` | 启动可信服务并显式交接 |
 
 现有目录：90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。目录规模不等于独立算法简单相加，也不证明全部专业软件、GPU/HPC 或生产服务均可用。远端源码静态核对有 549 个唯一 DOM 标识。六模块同页复用，不等于共享项目数据、文件、模型配置或密钥已经完成；独立入口及历史链接保留。文献与测量仍分别保存/导出。三站生产部署继续独立。

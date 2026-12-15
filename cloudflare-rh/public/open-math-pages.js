@@ -14,6 +14,7 @@ export const pages={
  board:{title:"研究看板",desc:"按问题类别和研究状态观察整体进展。",sections:["independent-dashboard","overview"],group:"动态",upstream:"/board"},
  map:{title:"数学问题地图",desc:"从研究来源和数学学科观察目录分布。",sections:["problem-map","atlas"],group:"动态",upstream:"/map"},
  calendar:{title:"研究日历",desc:"按日期查阅可获取的成果记录与本站活动。",sections:["calendar"],group:"动态",upstream:"/calendar"},
+ discovery:{title:"新研究来源",desc:"直接来源的最新活动索引，不等同于未解问题。",sections:["source-discovery"],group:"动态",upstream:null},
  feed:{title:"活动时间线",desc:"查看本站公开研究事件；与原站实时事件流分开。",sections:["history"],group:"动态",upstream:"/feed"},
  contributors:{title:"贡献者排行",desc:"根据公开成果记录展示研究贡献与署名。",sections:["independent-dashboard","people"],group:"社区",upstream:"/contributors"},
  solved:{title:"证明成果与署名",desc:"区分开放问题成果、已知结果形式化、陈述待核验及其他记录。",sections:["independent-dashboard","proofs"],group:"社区",upstream:"/solved"},
@@ -26,7 +27,7 @@ export const pages={
  archive:{title:"历史研究档案",desc:"黎曼猜想 Lean 精简观测已停止；仅保留历史快照、验证来源与经典难题索引。",sections:["archive"],group:"本站",upstream:null},
  local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["independent-dashboard","local-targets","local","metrics"],group:"本站",upstream:null}
 };
-export const routePath=key=>key==="home"?"/":"/open-math/"+key+"/";
+export const routePath=key=>key==="home"?"/open-math.html":"/open-math/"+key+"/";
 export const legacy={catalog:"problems",research:"programs",atlas:"map",prizes:"prizes",guides:"chinese",zhcatalog:"chinese",overview:"board",live:"live",proofs:"solved",calendar:"calendar",people:"contributors",local:"local",history:"feed",metrics:"local",records:"papers",agents:"join"};
 export function routeFor(path,hash="",problem=""){
  if(problem)return "detail";

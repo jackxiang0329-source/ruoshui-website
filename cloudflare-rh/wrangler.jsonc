@@ -7,7 +7,10 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/*",
-      "/texlyre/core/busytex/*"
+      "/texlyre/core/busytex/*",
+      "/static/media-engine/*",
+      "/static/asr-engine/*",
+      "/toolbox/media-asr-worker.js"
     ]
   }
 }

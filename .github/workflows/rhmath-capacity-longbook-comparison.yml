@@ -1,0 +1,113 @@
+name: RHMath pinned capacity 100-page book stress comparison
+on:
+  pull_request:
+    branches: ['ruoshui/capacity-book-comparison-20261210']
+    paths:
+      - '.github/workflows/rhmath-capacity-longbook-comparison.yml'
+      - 'cloudflare-rh/latex-workbench/capacity_longbook.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_longbook.py'
+      - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare-experimental-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: cloudflare-rh/latex-workbench
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-engine-pair-not-release
+          path: ${{ runner.temp }}/capacity-candidate-input
+          run-id: 48569124184
+          github-token: ${{ github.token }}
+      - name: Verify fixed experimental artifact identities
+        run: |
+          cd "$RUNNER_TEMP/capacity-candidate-input"
+          printf '%s  %s\n' 0a2d57a5801e6600aba9a66f3700297204c48f4213d2ca3b00d17d7f5f0cde08 busytex.js 9c80dded59647dadc5f20ce6e59d4153337dbe4d40180d0410fbd9133df6a06c busytex.wasm | sha256sum -c -
+          test "$(wc -c < busytex.js)" = 271048
+          test "$(wc -c < busytex.wasm)" = 32504998
+          node "$GITHUB_WORKSPACE/scripts/verify-rh-busytex-memory.mjs" busytex.wasm 1073741824
+      - name: Reverify linked pair and run local evidence unit tests
+        run: |
+          python3 -B -m unittest -v test_capacity_candidate test_capacity_comparison test_capacity_longbook
+          python3 -B - "$RUNNER_TEMP/capacity-candidate-input" <<'PY'
+          import sys
+          from pathlib import Path
+          from capacity_candidate import candidate_identities, fixed_assets
+          print(candidate_identities(Path(sys.argv[1]), fixed_assets()))
+          PY
+      - name: Build a single immutable editor image for both groups
+        run: |
+          docker build --build-arg RHMATH_CHINESE_OVERLAY=1 --tag rhmath-capacity-comparison:local .
+          image="$(docker image inspect --format '{{.Id}}' rhmath-capacity-comparison:local)"
+          echo "$image" > "$RUNNER_TEMP/capacity-image-id"
+          mkdir "$RUNNER_TEMP/base-loader"
+          cid="$(docker create --pull never "$image")"
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          for name in texlive-extra.js rhmath-runtime-provenance.json; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/base-loader/$name"
+            test -s "$RUNNER_TEMP/base-loader/$name"
+          done
+      - name: Prepare local browser and overlay dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python3 -m venv "$RUNNER_TEMP/overlay-venv"
+          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0
+          "$RUNNER_TEMP/overlay-venv/bin/playwright" install --with-deps chromium
+      - name: Restore exact-version Chinese package cache
+        id: overlay_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
+            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
+            ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
+          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
+      - name: Extract targeted pinned Chinese dependencies and font index
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -B stage_chinese_overlay.py "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/overlay-native"
+          generator="$RUNNER_TEMP/overlay-native/build_font_index.py"
+          curl --fail --location --retry 3 --max-time 120 https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/d45c17bf9e9cff60b1092024730561b51777d453/scripts/build_font_index.py -o "$generator"
+          test "$(git hash-object "$generator")" = 347cc16945ec3ab24f787be9c2edd51aa8d01193
+          "$RUNNER_TEMP/overlay-venv/bin/python" "$generator" --texmf-dist "$RUNNER_TEMP/overlay-native/texmf-dist" --output "$RUNNER_TEMP/overlay-native/texmf-dist/busytex-fontindex.txt"
+      - name: Generate actual Chinese JS and data package with upstream packager
+        if: steps.overlay_cache.outputs.cache-hit != 'true'
+        run: |
+          git init "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
+      - name: Compare one independent 100-page Chinese book process per engine
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u run_capacity_comparison.py \
+            --image "$(cat "$RUNNER_TEMP/capacity-image-id")" \
+            --overlay "$RUNNER_TEMP/overlay-output" \
+            --candidate "$RUNNER_TEMP/capacity-candidate-input" \
+            --output "$RUNNER_TEMP/capacity-comparison-evidence" --repetitions 1 --fixture longbook
+      - name: Retain both result logs even when a trial fails
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: capacity-longbook-evidence-not-release
+          path: ${{ runner.temp }}/capacity-comparison-evidence/
+          if-no-files-found: warn
+          retention-days: 7

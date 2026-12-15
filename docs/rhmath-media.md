@@ -101,3 +101,6 @@ MP4、WebM、静音、裁剪和 PNG 截图限制宽与高各不超过 1280 像�
 
 ### 浏览器语音识别候选
 新增固定 Whisper ONNX / Transformers.js 独立 Worker 与同源资源接口，默认关闭；支持已标准化 WAV 的本地转写候选及 SRT 导出，不自动调用云端。实际 Node 契约及模拟页面控制器通过，真实模型、R2、浏览器及发布未验收。见 [语音转写候选](rhmath-transcription.md)。
+
+## 联合候选更新说明（2026-12-15）
+以上为原分支历史记录，不代表最新联合版本已验收。当前 WebM 使用 VP8/Opus，保留双向尺寸上限、严格清单校验、表单锁定和旧结果撤销。原 rhmath-media.yml 的测试由 rhmath-media-gateway-acceptance.yml、ruoshui-media-matrix.yml、rhmath-transcription.yml 和主站构建分别覆盖；新增 speech/speech-long 真实 WASM 矩阵仍待执行。Cobalt 模板为人工部署参考，不启动容器、不设置生产密钥、不修改线上绑定。浏览器 ASR 仍默认停用。
