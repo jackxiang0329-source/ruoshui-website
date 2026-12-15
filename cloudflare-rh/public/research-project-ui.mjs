@@ -143,10 +143,15 @@ async function ensureCurrentVersion(snapshot){
  }
 }
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
+function runCancellable(fn){return run(async()=>{
+ const controller=new AbortController();replayAbort=controller;lock(true);
+ const check=()=>{if(controller.signal.aborted)throw Error('本机项目操作已取消')};
+ try{await fn(controller.signal,check)}finally{replayAbort=null;lock(busy)}
+})}
 async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision)}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
-$('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
+$('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消当前操作。')};
 $('batch-import-plan').onclick=()=>run(async()=>{
  const snapshot=current,f=$('batch-proposal').files?.[0];if(!snapshot||!f||f.size>16000)throw Error('请选择不超过16 KB的候选计划 JSON');
  const proposal=JSON.parse(await f.text());
@@ -175,12 +180,12 @@ $('pipeline-resume').onclick=()=>run(async()=>{
  requestDownload(recovered.raw,'application/json',recovered.file.name);
  status('已核验流水线部分结果，仅选择未完成下游任务并请求导出派生原件；请保存、重新选择原件并明确执行。尚未重跑。');
 });
-$('source-audit-run').onclick=()=>run(async()=>{
+$('source-audit-run').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,files=Array.from($('source-audit-files').files||[]);
  if(!snapshot||!files.length)throw Error('请选择需要核验的原始资料');
- await ensureCurrentVersion(snapshot);
- const report=await auditProjectSources(snapshot,files);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');
+ await ensureCurrentVersion(snapshot);check();
+ const report=await auditProjectSources(snapshot,files,{signal});check();
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');check();
  const c=report.counts;
  $('source-audit-summary').textContent='已匹配 '+c.matched+' 份登记资料；本次未匹配 '+c.missing+' 份；未登记 '+c.unregistered+' 份；重复选择 '+c.duplicates+' 份；长度冲突 '+c.sizeConflicts+' 份。\n'+report.missing.map(f=>'未匹配：'+f.name).join('\n');
  if(confirm('下载原件核验报告 JSON？包含文件名称与摘要，请妥善保存。'))requestDownload(JSON.stringify(report,null,2),'application/json','rhmath-source-audit-'+report.projectId+'.json');
@@ -195,87 +200,87 @@ $('evidence-export').onclick=()=>run(async()=>{
  requestDownload(JSON.stringify(bundle),'application/json','rhmath-project-evidence-'+bundle.projectId+'.json');
  status('已核验并请求导出 '+bundle.records.length+' 项统一归档记录；未重新计算、未上传。');
 });
-$('result-verify-all').onclick=()=>run(async()=>{
+$('result-verify-all').onclick=()=>runCancellable(async(signal,check)=>{
  const f=$('result-bundle').files?.[0],snapshot=current;
  if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的成果包');
- const report=await verifyProjectResultBundle(snapshot,f);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ const report=await verifyProjectResultBundle(snapshot,f,{signal});check();
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  status('包内全部 '+report.records.length+' 项记录与当前本机回执一致；来源版本 '+report.bundleRevision+'，当前版本 '+report.revision+'，共 '+report.totalBytes+' 字节。'+(report.reportedFailure?'原成果包报告执行中止。':'')+' '+report.scope);
 });
-$('publication-verify').onclick=()=>run(async()=>{
+$('publication-verify').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,bundle=$('result-bundle').files?.[0],reference=$('publication-reference').files?.[0];
  if(!snapshot||!bundle||!reference)throw Error('请选择原始成果包及出版参考TXT');
- const result=await verifyProjectPublicationReference(snapshot,bundle,reference);
- await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版参考');
+ const result=await verifyProjectPublicationReference(snapshot,bundle,reference,{signal});check();
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版参考');check();
  status('出版参考 '+result.records+' 项结果与当前回执及原始成果包一致；参考版本 '+result.referenceRevision+'，当前版本 '+result.revision+'；TXT SHA-256：'+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传。');
 });
-$('publication-bundle-verify').onclick=()=>run(async()=>{
+$('publication-bundle-verify').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,original=$('result-bundle').files?.[0],delivery=$('publication-bundle-file').files?.[0];
  if(!snapshot||!original||!delivery)throw Error('请选择原始成果包及科研统一出版ZIP');
- const {verifyResearchPublicationBundle}=await import('/static/latex/project-office.js');
- const result=await verifyResearchPublicationBundle(snapshot,original,delivery);
- await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版包');
+ const {verifyResearchPublicationBundle}=await import('/static/latex/project-office.js');check();
+ const result=await verifyResearchPublicationBundle(snapshot,original,delivery,{signal});check();
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版包');check();
  status('统一出版包 '+result.files+' 项文件反向核验通过；参考TXT摘要 '+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传或调用模型。');
 });
-$('publication-bundle').onclick=()=>run(async()=>{
+$('publication-bundle').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('一次核验并导出全部科研出版格式？包含完整计算结果及敏感资料的可能性，请妥善保存。PPTX仅来源索引，不含编译后的PDF；仅本机下载，不上传或调用模型。'))return;
- const reference=await prepareProjectPublicationReference(snapshot,f,ids);
- const {generateResearchPublicationBundle}=await import('/static/latex/project-office.js');
- const result=await generateResearchPublicationBundle(reference.raw);
- await refreshChecked(snapshot,reference,'项目版本已变化，请重新核验成果包');
+ const reference=await prepareProjectPublicationReference(snapshot,f,ids,{signal});check();
+ const {generateResearchPublicationBundle}=await import('/static/latex/project-office.js');check();
+ const result=await generateResearchPublicationBundle(reference.raw,{signal});check();
+ await refreshChecked(snapshot,reference,'项目版本已变化，请重新核验成果包');check();
  requestDownload(result.bytes,'application/zip','rhmath-publication-bundle-'+reference.projectId+'.zip');
  status('已核验整包并请求下载科研统一出版包；全部7项文件及摘要清单重读通过，参考TXT摘要 '+result.manifest.referenceSha256+'。未编译PDF、未验证客户端显示、未重新计算、未上传或调用模型。');
 });
-$('publication-office').onclick=()=>run(async()=>{
+$('publication-office').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks')),target=$('publication-office-format').value;
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm(target==='pptx'?'生成仅含来源索引的 PowerPoint？不含计算结果正文，仅本机下载，不上传或调用模型。':'生成所选结果的本机 Office 报告？内容可能含敏感数据；仅下载，不上传或调用模型。'))return;
- const report=await prepareProjectPublicationOffice(snapshot,f,ids,target);
- const {generateLocalOffice}=await import('/static/latex/project-office.js');
+ const report=await prepareProjectPublicationOffice(snapshot,f,ids,target,{signal});check();
+ const {generateLocalOffice}=await import('/static/latex/project-office.js');check();
  const result=generateLocalOffice(target,report.spec);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  if(result.evidence?.roundTrip!==true)throw Error('Office 包重读未通过');
  const mime={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[target];
  requestDownload(result.bytes,mime,report.name);
  status('已核验整包并请求下载 '+target.toUpperCase()+(target==='pptx'?' 成果汇报索引（不含结果正文）；参考TXT摘要 ':' 科研报告；参考TXT摘要 ')+report.referenceSha256+'。OOXML结构及包重读通过，未验证客户端渲染、未重新计算、未上传或调用模型。');
 });
-$('publication-tex').onclick=()=>run(async()=>{
+$('publication-tex').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('生成所选结果的可编辑 LaTeX 报告？结果可能含原始数据或敏感内容。仅本机下载，不编译、不上传或调用模型。'))return;
- const report=await prepareProjectPublicationTex(snapshot,f,ids);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ const report=await prepareProjectPublicationTex(snapshot,f,ids,{signal});check();
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  requestDownload(report.tex,'text/plain;charset=utf-8',report.name);
  status('已核验整包并请求下载 XeLaTeX 科研报告源码；参考TXT摘要 '+report.referenceSha256+'。未编译、未重新计算、未上传或调用模型。');
 });
-$('publication-tex-zip').onclick=()=>run(async()=>{
+$('publication-tex-zip').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('导出科研 XeLaTeX 工程 ZIP？含完整报告结果及固定编译配置；仅本机下载，不自动上传、联网授权或编译。'))return;
- const report=await prepareProjectPublicationTex(snapshot,f,ids);
- const {generateResearchTexProject}=await import('/static/latex/project-office.js');
- const result=await generateResearchTexProject(report);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ const report=await prepareProjectPublicationTex(snapshot,f,ids,{signal});check();
+ const {generateResearchTexProject}=await import('/static/latex/project-office.js');check();
+ const result=await generateResearchTexProject(report);check();
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  requestDownload(result.bytes,'application/zip',report.name.replace(/\.tex$/,'.zip'));
  status('已核验整包并请求下载科研 XeLaTeX 工程 ZIP；工程原件和配置重读通过，参考TXT摘要 '+result.referenceSha256+'。请手动导入高级工作台，另行确认资源授权。未编译、未重新计算、未上传或调用模型。');
 });
-$('publication-report').onclick=()=>run(async()=>{
+$('publication-report').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('生成所选结果的静态科研报告？内容可能包含原始数据或敏感资料；仅本机下载，不上传或调用模型。'))return;
- const report=await prepareProjectPublicationReport(snapshot,f,ids);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ const report=await prepareProjectPublicationReport(snapshot,f,ids,{signal});check();
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  requestDownload(report.html,'text/html;charset=utf-8',report.name);
  status('已核验整包并请求下载本机静态科研报告；参考TXT摘要 '+report.referenceSha256+'。未重新计算、未上传或调用模型；打开报告可使用浏览器打印为PDF。');
 });
-$('publication-export').onclick=()=>run(async()=>{
+$('publication-export').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('导出所选计算结果作为出版参考？结果可能包含原始数据、个人资料或敏感内容。仅本机下载，不调用模型；请检查后再自行上传。'))return;
- const result=await prepareProjectPublicationReference(snapshot,f,ids);
- await refreshChecked(snapshot,result,'项目版本已变化，请重新核验成果包');
+ const result=await prepareProjectPublicationReference(snapshot,f,ids,{signal});check();
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验成果包');check();
  requestDownload(result.raw,'text/plain;charset=utf-8',result.name);
  status('已核验整包并请求导出所选出版参考 TXT；未重新计算、未上传或调用模型。检查内容后可在智能出版或AI组卷中手动选择。');
 });

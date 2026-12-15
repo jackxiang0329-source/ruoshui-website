@@ -81,6 +81,12 @@ const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha
 const read=p=>readFileSync(new URL('../cloudflare-rh/public/'+p,import.meta.url),'utf8');
 for(const m of Object.values(MODULES)){const [route,anchor]=m.href.split('#');assert.ok(route.startsWith('/')&&!route.startsWith('//'));if(route.endsWith('.html')){const source=read(route.slice(1));if(anchor)assert.ok(source.includes('id="'+anchor+'"'),m.href)}}
 assert.ok(read('research-projects.html').includes('src="/research-project-ui.mjs"'));
+{
+ const ui=read('research-project-ui.mjs');
+ for(const id of ["source-audit-run","result-verify-all","publication-verify","publication-bundle-verify","publication-bundle","publication-office","publication-tex","publication-tex-zip","publication-report","publication-export"])assert.ok(ui.includes("$('"+id+"').onclick=()=>runCancellable(async(signal,check)=>{"),id);
+ for(const marker of ["auditProjectSources(snapshot,files,{signal})","verifyProjectResultBundle(snapshot,f,{signal})","verifyProjectPublicationReference(snapshot,bundle,reference,{signal})","verifyResearchPublicationBundle(snapshot,original,delivery,{signal})","prepareProjectPublicationReference(snapshot,f,ids,{signal})","generateResearchPublicationBundle(reference.raw,{signal})","prepareProjectPublicationOffice(snapshot,f,ids,target,{signal})","prepareProjectPublicationTex(snapshot,f,ids,{signal})","prepareProjectPublicationReport(snapshot,f,ids,{signal})"])assert.ok(ui.includes(marker),marker);
+ assert.ok(ui.includes("controller.signal.aborted"));
+}
 console.log('共享项目清单、摘要去重、依赖约束、版本冲突、保密字段及实际文件 SHA-256 回归通过；真实 IndexedDB 事务由浏览器专项验证。');
 
 await import('../cloudflare-rh/public/research-measurement-core.js');
