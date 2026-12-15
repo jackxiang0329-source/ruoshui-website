@@ -9,6 +9,12 @@ const runNode=args=>runCommand(process.execPath,args);
 for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','cloudflare-rh/public/workspace.js','cloudflare-rh/public/open-math-workspace.js','cloudflare-rh/public/open-math-guides.js','cloudflare-rh/public/open-math-pages.js','cloudflare-rh/public/open-math-ui.js','cloudflare-rh/public/open-math-archive.js','cloudflare-rh/public/open-math-offline.js','cloudflare-rh/public/open-math-global.js','cloudflare-rh/public/open-math-analytics.js','cloudflare-rh/public/open-math-research.js','cloudflare-rh/public/open-math-admin.js','cloudflare-rh/public/problems.js','cloudflare-rh/public/sw.js','cloudflare-rh/public/atlas.js','cloudflare-rh/public/independent-sample.js','cloudflare-rh/scripts/collect-independent.mjs','cloudflare-rh/scripts/translate-open-math.mjs','cloudflare-rh/scripts/translate-open-math-google.mjs','cloudflare-rh/scripts/translate-open-math-free.mjs','cloudflare-rh/scripts/verify-open-math.mjs','cloudflare-rh/scripts/build-lean-runner.mjs','cloudflare-rh/scripts/import-open-math-formal.mjs','cloudflare-rh/scripts/import-open-math-unsolved.mjs']){
  runNode(['--check',p]);
 }
+runNode(['--test','scripts/test-rhmath-hosted-ai.mjs','scripts/test-rhmath-hosted-profile.mjs']);
+runNode(['--experimental-sqlite','--test','scripts/test-rhmath-hosted-ai-budget.mjs']);
+runNode(['--check','cloudflare-rh/public/hosted-ai/app.mjs']);
+runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
+runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
+runNode(['--check','cloudflare-rh/public/toolbox/media-subtitles.js']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
@@ -53,7 +59,7 @@ await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/w
 const revision=process.env.GITHUB_SHA||'development';
 if(!/^(?:[a-f0-9]{40}|development)$/.test(revision))throw Error('Invalid release revision');
 await writeFile('dist-rh/open-math-release.json',JSON.stringify({revision,openMathSchema:'0006',homepage:'open-math',rhCollection:'retired',builtAt:new Date().toISOString()}));
-await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*'],exclude:[]}));
+await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*','/static/media-engine/*'],exclude:[]}));
 const p=JSON.parse(await readFile('dist-rh/problems.json','utf8'));
 if(p.problems.length!==8||p.community.group!=='1098718508'||p.community.title!=='数学爱好者交流群'||p.problems.some(x=>!x.progress?.length))throw Error('Catalog invalid');
 console.log('Pages build ready: dist-rh');

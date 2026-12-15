@@ -1,3 +1,4 @@
+import {PILOT_PRESETS,pilotPreset,isPilotModel} from './rhmath-hosted-profile.mjs';
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile,bindModelEdits} from './latex-ai-shared-profile.js';
 import {aiEndpoint,aiMessages,requestAiProject,aiImageBudget,attachmentVisionPolicy} from './latex-ai-project.js';
@@ -16,6 +17,7 @@ import {blueprintTemplate,readBlueprint,plannedRows,blueprintAudit,answerSheetSp
 import {reviseDraft,editSnapshot} from './ai-exam-edit.js';
 const $=id=>document.getElementById(id),status=s=>{$('status').textContent=s};
 const presets={...Object.fromEntries(Object.entries(aiProviderPresets).map(([id,p])=>[id,[p.protocol,p.endpoint,p.model||'']])),custom:['openai','','']};
+for(const [id,label] of PILOT_PRESETS){const option=document.createElement('option');option.value=id;option.textContent=label;$('provider').append(option)}
 for(const [id,p] of Object.entries(aiProviderPresets)){const option=document.createElement('option');option.value=id;option.textContent=p.label;$('provider').append(option)}
 $('provider').value='deepseek';
 let active=null,paper=null,receipt='',renderFailed=false,capability=null,editions=null,practice=null,practiceReport=null,correctionProgress=null,editHistory=[],editingNumber=null;
@@ -33,7 +35,7 @@ function add(row=null){if($('groups').children.length>=8)return;const g=el('div'
  for(const [x,cls,v,max] of [[count,'count',row?.count??3,20],[points,'points',row?.points??10,100],[bankCount,'bank-count',row?.bankCount??0,20]]){x.type='number';x.className=cls;x.min=cls==='bank-count'?'0':'1';x.max=String(max);x.value=String(v);x.required=true;x.oninput=sum}
  topic.className='topic';topic.maxLength=160;topic.value=row?.topic||'';topic.placeholder='不限；精确考点';topic.oninput=sum;for(const [x,k,v] of [[rowLow,'row-low',row?.low],[rowHigh,'row-high',row?.high]]){x.className=k;x.type='number';x.min='1';x.max='5';x.placeholder='沿用全卷';x.value=v??'';x.oninput=sum}
  const del=el('button','删除');del.type='button';del.onclick=()=>{if($('groups').children.length>1){g.remove();sum()}};g.append(label('题型',kind),label('题量',count),label('每题分值',points),label('其中正式题量（可为0）',bankCount),label('指定考点（可空）',topic),label('行最低难度（可空）',rowLow),label('行最高难度（可空）',rowHigh),del);$('groups').append(g);sum()}
-function preset(){const [protocol,endpoint,model]=presets[$('provider').value];$('protocol').value=protocol;$('endpoint').value=endpoint;$('model').value=model;$('vision').checked=false;$('key').value='';$('consent').checked=false}
+function preset(){const id=$('provider').value,p=isPilotModel(id)?pilotPreset(id):null;const [protocol,endpoint,model]=p?[p.protocol,p.endpoint,p.model]:presets[id];$('protocol').value=protocol;$('endpoint').value=endpoint;$('model').value=model;$('vision').checked=false;$('key').value='';$('consent').checked=false}
 function modelConfig(prefix=''){const c={protocol:$(prefix+'protocol').value,endpoint:$(prefix+'endpoint').value.trim(),key:$(prefix+'key').value.trim(),model:$(prefix+'model').value.trim()};if(!c.key||!c.model)throw Error('请填写模型ID和密钥');aiEndpoint(c.endpoint,c.protocol,c.model);return c}
 function bankSubjects(){opts($('bank-subject'),TRACK_SUBJECTS[$('bank-track').value].map(x=>[x,x]));}
 $('bank-track').onchange=bankSubjects;bankSubjects();

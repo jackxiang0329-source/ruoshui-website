@@ -20,6 +20,7 @@ echo "Browser runner: $PRETTY_NAME ($profile)"
 packages=()
 if [[ "$profile" != lab ]] && ! command -v pdftotext >/dev/null; then packages+=(poppler-utils); fi
 if [[ "$profile" == engine ]] && ! command -v ffmpeg >/dev/null; then packages+=(ffmpeg); fi
+if [[ "$profile" == engine ]] && { ! command -v xelatex >/dev/null || ! command -v kpsewhich >/dev/null; }; then packages+=(texlive-xetex texlive-fonts-recommended fonts-dejavu-core); fi
 if (( ${#packages[@]} )); then
   sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
   sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y "${packages[@]}"
@@ -53,4 +54,8 @@ if ! smoke; then
 fi
 playwright --version
 if [[ "$profile" != lab ]]; then pdftotext -v; fi
-if [[ "$profile" == engine ]]; then ffmpeg -version; fi
+if [[ "$profile" == engine ]]; then
+  ffmpeg -version
+  xelatex --version
+  kpsewhich --version
+fi

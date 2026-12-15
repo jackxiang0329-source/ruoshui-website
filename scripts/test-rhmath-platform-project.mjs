@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,readProjectManifestCopy,readProjectBatchProposal,MAX_MANIFEST,MAX_BATCH_PROPOSAL_BYTES,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,readProjectManifestCopy,readProjectBatchProposal,MAX_MANIFEST,MAX_BATCH_PROPOSAL_BYTES,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,preparePdfCollectorHandoff,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -899,4 +899,26 @@ console.log('大表格原始归档仍可核验；出版参考预算超限时拒�
  const interrupted={name:original.name,size:original.size,arrayBuffer:async()=>{reads++;during.abort();return original.arrayBuffer()}};
  await assert.rejects(prepareProjectPublicationReference(batchState,interrupted,[allIds[0]],{signal:during.signal}),/取消/);
  assert.equal(reads,1);
+}
+
+{
+ const project=newProject(id(900),'PDF 交接');
+ const original=new File(['%PDF-1.4\nfixture'],'a.pdf');
+ const ref=await fileReference(original);
+ const handoff={schema:'rhmath-pdf-project-handoff/1',files:[ref]};
+ const manifest=x=>new File([JSON.stringify(x)],'handoff.json');
+ const result=await preparePdfCollectorHandoff(project,manifest(handoff),[new File([original],'renamed.pdf')]);
+ const next=changeProject(project,0,result.command);
+ assert.equal(next.files[0].sha256,ref.sha256);assert.equal(next.files[0].name,'renamed.pdf');
+ assert.equal((await preparePdfCollectorHandoff(next,manifest(handoff),[original])).command,null);
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest(handoff),[new File(['%PDF-1.4\nchanged'],'a.pdf')]),/摘要|长度/);
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest({...handoff,files:[ref,ref]}),[original]),/重复/);
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest({...handoff,source:'private'}),[original]),/格式/);
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest({...handoff,files:[{...ref,name:'../a.pdf'}]}),[original]),/无效/);
+ const fake=new File(['not pdf'],'fake.pdf'),fakeRef=await fileReference(fake);
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest({...handoff,files:[fakeRef]}),[fake]),/PDF/);
+ const stopped=new AbortController();stopped.abort();
+ await assert.rejects(preparePdfCollectorHandoff(project,manifest(handoff),[original],{signal:stopped.signal}),/取消/);
+ assert.equal(project.files.length,0);
+ console.log('PDF 采集交接：真实摘要、改名、去重、无效清单、伪 PDF 与取消回归通过');
 }

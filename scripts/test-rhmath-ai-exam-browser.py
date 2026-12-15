@@ -28,6 +28,12 @@ MAIN='https://fixture.example/v1/chat/completions'
 REVIEW='https://review.example/v1/chat/completions'
 SOURCE='https://source.example/lesson.vtt'
 calls=[]
+EXPECTED_PROVIDERS={'custom','deepseek','openai','openai-responses','claude','gemini','openrouter','qwen','doubao','kimi','siliconflow','groq','mistral','nvidia','rhmath-auto','rhmath-fast','rhmath-deep','rhmath-vision'}
+def verify_provider_options(page,selector):
+    options=page.locator(selector+' option')
+    expect(options).to_have_count(len(EXPECTED_PROVIDERS),timeout=30000)
+    values=options.evaluate_all('(options) => options.map(o => o.value)')
+    assert set(values)==EXPECTED_PROVIDERS, values
 def response(body,model='fixture-model'):
     return {'model':model,'choices':[{'finish_reason':'stop','message':{'content':json.dumps(body,ensure_ascii=False) if not isinstance(body,str) else body}}]}
 def draft(n):
@@ -80,7 +86,7 @@ try:
         page.locator('#endpoint').fill(MAIN);page.locator('#model').fill('fixture-main');page.locator('#key').fill('fixture-secret')
         # Same-origin profile transfer: actual two workbenches, no credentials or request on save/load.
         page.on('dialog',lambda d:d.accept())
-        assert page.locator('#provider option').count()==14
+        verify_provider_options(page,'#provider')
         page.locator('#profile-save').click()
         expect(page.locator('#profile-status')).to_contain_text('已保存非密钥配置')
         raw=page.evaluate("localStorage.getItem('rhmath-model-profile-v1')")
@@ -89,7 +95,7 @@ try:
         publication.on('dialog',lambda d:d.accept())
         publication.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
         publication.goto(origin+'/latex.html',wait_until='domcontentloaded')
-        expect(publication.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        verify_provider_options(publication,'#aiProvider')
         publication.locator('#aiKey').fill('old-publication-secret')
         publication.locator('#aiProfileLoad').click()
         expect(publication.locator('#aiProfileStatus')).to_contain_text('已载入')
@@ -389,7 +395,7 @@ try:
             route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(result,ensure_ascii=False))
         pub.route('**/*',publication_route)
         pub.goto(origin+'/latex.html',wait_until='domcontentloaded')
-        expect(pub.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        verify_provider_options(pub,'#aiProvider')
         pub.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
         pub.locator('#aiProvider').select_option('custom')
         pub.locator('#aiEndpoint').fill(MAIN)

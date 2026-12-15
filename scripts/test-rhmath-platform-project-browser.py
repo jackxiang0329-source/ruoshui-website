@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from pathlib import Path
 import json
+import hashlib
 import os
 import re
 from threading import Thread
@@ -16,7 +17,8 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
 
     def end_headers(self):
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        connect = "'self'" if self.path.split("?")[0] == "/toolbox/media.html" else "'none'"
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src " + connect + "; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 
 root = Path(__file__).resolve().parents[1] / "dist-rh-latex"
@@ -46,6 +48,18 @@ try:
         expect(hub.locator('#rhUnifiedResults a[href="/latex.html#rhPublication"]')).to_be_visible()
         search.fill('不上传原件')
         expect(hub.locator('#rhUnifiedResults a[href="/research-projects.html"]')).to_be_visible()
+        search.fill('')
+        hub.locator('#rhUnifiedScope').select_option('toolbox')
+        expect(hub.locator('#rhUnifiedResults a')).to_have_count(60)
+        expect(hub.locator('#rhUnifiedStatus')).to_contain_text('189 个入口')
+        hub.locator('#rhUnifiedNext').click()
+        expect(hub.locator('#rhUnifiedStatus')).to_contain_text('61–120')
+        hub.locator('#rhUnifiedPrevious').click()
+        expect(hub.locator('#rhUnifiedStatus')).to_contain_text('1–60')
+        search.fill('ＪＳＯＮ 格式化')
+        expect(hub.locator('#rhUnifiedPager')).to_be_hidden()
+        expect(hub.locator('#rhUnifiedResults a[href="/toolbox/?tool=json-format"]')).to_be_visible()
+        expect(hub.locator('#rhUnifiedResults a[href="/research-projects.html"]')).to_have_count(0)
         hub.locator('#rhUnifiedClear').click()
         expect(search).to_have_value('')
         expect(hub.locator('#rhUnifiedScope')).to_have_value('')
@@ -53,7 +67,92 @@ try:
         assert hub.evaluate('document.documentElement.scrollWidth <= innerWidth+2')
         hub.locator('nav[aria-label="全平台目录导航"] a[href="#rh-directory-workflow"]').click()
         assert hub.url.endswith('#rh-directory-workflow')
+        search.fill('视频与音频下载')
+        expect(hub.locator('#rhUnifiedResults a[href="/toolbox/media.html"]')).to_be_visible()
         hub.close()
+        toolbox=context.new_page()
+        reference_requests=[]
+        reference_assets={'toolbox-region-data.js','toolbox-food-data.js','toolbox-postal-data.js'}
+        toolbox.on('request',lambda request: reference_requests.append(request.url.split('?')[0].rsplit('/',1)[-1]) if request.url.split('?')[0].rsplit('/',1)[-1] in reference_assets else None)
+        toolbox.goto(url.replace('research-projects.html','toolbox/?tool=json-format&unrelated=fixture'))
+        expect(toolbox.locator('#workbench')).to_be_visible()
+        expect(toolbox.locator('#toolLink')).to_have_attribute('href','/toolbox/?tool=json-format')
+        assert toolbox.url.endswith('/toolbox/?tool=json-format')
+        field=toolbox.locator('#fields textarea, #fields input').first
+        field.fill('{"keep":1}')
+        toolbox.locator('#query').fill('ＪＳＯＮ')
+        selected_tool=toolbox.locator('#catalog button[data-tool-id="json-format"]')
+        expect(selected_tool).to_have_attribute('aria-pressed','true')
+        selected_tool.click()
+        expect(field).to_have_value('{"keep":1}')
+        toolbox.locator('#category').select_option('develop')
+        expect(selected_tool).to_be_visible()
+        toolbox.locator('#clearDirectorySearch').click()
+        expect(toolbox.locator('#query')).to_have_value('')
+        expect(toolbox.locator('#category')).to_have_value('')
+        expect(field).to_have_value('{"keep":1}')
+        assert not reference_requests,reference_requests
+        toolbox.locator('#catalog button[data-tool-id="postal-code-lookup"]').click()
+        expect(toolbox.locator('#workbench')).to_be_visible()
+        assert not reference_requests,reference_requests
+        with toolbox.expect_response(lambda response:response.url.endswith('/toolbox/toolbox-postal-data.js')) as data_response:
+            toolbox.locator('#run').click()
+        assert data_response.value.ok
+        expect(toolbox.locator('#result')).to_contain_text('Beijing')
+        assert reference_requests==['toolbox-postal-data.js'],reference_requests
+        toolbox.goto(url.replace('research-projects.html','toolbox/?tool=json-format&tool=calculator'))
+        expect(toolbox.locator('#workbench')).to_be_hidden()
+        expect(toolbox.locator('#count')).to_contain_text('链接无效')
+        toolbox.close()
+        # Real browser UI, explicitly simulated same-origin gateway; no external media request.
+        media=context.new_page()
+        calls=[]
+        configured=[False]
+        def media_fixture(route):
+            request=route.request
+            if request.url.endswith("/config"):
+                route.fulfill(json={"enabled":configured[0],"accessRequired":True})
+            elif request.url.endswith("/probe"):
+                calls.append(("probe",request.headers.get("x-rhmath-media-access")))
+                route.fulfill(json={"reachable":True,"version":"10.0.0","services":["youtube"]})
+            elif request.url.endswith("/resolve"):
+                calls.append(("resolve",request.post_data_json))
+                route.fulfill(json={"status":"tunnel","url":"https://media.example.org/sample","filename":"sample.mp3"})
+            else:
+                route.abort()
+        media.route(f"http://127.0.0.1:{server.server_port}/api/media/**",media_fixture)
+        media_url=url.replace("research-projects.html","toolbox/media.html")
+        media.goto(media_url)
+        expect(media.locator("#availability")).to_contain_text("尚未配置")
+        expect(media.locator("#resolve")).to_be_disabled()
+        expect(media.locator("#probe")).to_be_disabled()
+        configured[0]=True
+        media.reload()
+        expect(media.locator("#resolve")).to_be_enabled()
+        media.locator("#access").fill("fixture-access-token")
+        media.locator("#probe").click()
+        expect(media.locator("#probeStatus")).to_contain_text("10.0.0")
+        assert calls==[("probe","fixture-access-token")]
+        media.locator("#url").fill("https://www.youtube.com/watch?v=fixture")
+        media.locator("#mode").select_option("audio")
+        media.locator("details summary").click()
+        media.locator("#bitrate").select_option("320")
+        media.locator("#filenameStyle").select_option("pretty")
+        media.locator("#disableMetadata").check()
+        media.locator("#resolve").click()
+        assert len(calls)==1,"missing consent must block resolve"
+        media.locator("#consent").check()
+        media.locator("#resolve").click()
+        expect(media.locator("#results a")).to_have_attribute("rel","noopener noreferrer")
+        assert calls[-1][1]["audioBitrate"]=="320" and calls[-1][1]["filenameStyle"]=="pretty" and calls[-1][1]["disableMetadata"] is True
+        media.locator("#clear").click()
+        expect(media.locator("#access")).to_have_value("")
+        expect(media.locator("#results a")).to_have_count(0)
+        expect(media.locator("#probeStatus")).to_have_text("")
+        media.set_viewport_size({"width":390,"height":844})
+        assert media.evaluate("document.documentElement.scrollWidth <= innerWidth+2")
+        media.close()
+        print("媒体真实浏览器界面及模拟同源网关验收通过（非真实媒体下载）")
         page = context.new_page()
         page.goto(url)
         expect(page.locator("#status")).to_contain_text("本机存储已就绪")
@@ -909,6 +1008,42 @@ try:
         expect(other.locator('#files')).not_to_contain_text('cleanup-one.txt')
         expect(other.locator('#files')).not_to_contain_text('cleanup-two.txt')
         expect(other.locator('#files')).to_contain_text('math-task.json')
+        # Real browser handoff: wrong originals fail atomically; exact renamed PDF registers once.
+        other.locator('details').filter(has=other.get_by_text('PDF 采集器交接',exact=True)).locator('summary').click()
+        pdf=b"%PDF-1.4\ncollector fixture\n"
+        handoff={"schema":"rhmath-pdf-project-handoff/1","files":[{"sha256":hashlib.sha256(pdf).hexdigest(),"name":"collector.pdf","bytes":len(pdf)}]}
+        transfer={"name":"handoff.json","mimeType":"application/json","buffer":json.dumps(handoff).encode()}
+        original={"name":"collector-renamed.pdf","mimeType":"application/pdf","buffer":pdf}
+        before=other.locator("#revision").inner_text()
+        other.locator("#pdf-handoff-manifest").set_input_files(transfer)
+        other.locator("#pdf-handoff-files").set_input_files({**original,"buffer":pdf+b"changed"})
+        other.locator("#pdf-handoff-register").click()
+        expect(other.locator("#status")).to_contain_text("原件摘要、长度或唯一性")
+        expect(other.locator("#revision")).to_have_text(before)
+        other.locator("#pdf-handoff-files").set_input_files(original)
+        other.locator("#pdf-handoff-register").click()
+        expect(other.locator("#status")).to_contain_text("PDF 交接已核验并原子登记 1 份新资料")
+        expect(other.locator("#files")).to_contain_text("collector-renamed.pdf")
+        assert int(other.locator("#revision").inner_text().split(" ")[1])==int(before.split(" ")[1])+1
+        review=context.new_page()
+        review.goto(url.replace("research-projects.html","research-review.html"))
+        review.locator("#question").fill("PDF 文献候选")
+        review.locator("#criteria").fill("人工核验")
+        review.locator("#create").click()
+        review.locator("#source").fill("PDF 采集器")
+        review.locator("#query").fill("本机所选资料")
+        review.locator("#date").fill("2026-12-09")
+        candidate={"title":"Collected paper","sha256":hashlib.sha256(pdf).hexdigest(),"authorCandidate":"PDF metadata author","doiCandidate":"10.1234/candidate","yearCandidate":2025}
+        review.locator("#records").set_input_files({"name":"candidates.json","mimeType":"application/json","buffer":json.dumps({"schema":"rhmath-pdf-literature-candidates/1","records":[candidate]}).encode()})
+        review.locator("#add").click()
+        expect(review.locator("#notice")).to_contain_text("PDF 候选已导入")
+        review.locator("#list button").first.click()
+        detail=json.loads(review.locator("#detail").inner_text())
+        assert detail["record"]["doi"]=="" and detail["record"]["year"] is None
+        assert detail["record"]["pdfCandidate"]["sha256"]==candidate["sha256"]
+        assert detail["record"]["pdfCandidate"]["doiCandidate"]==candidate["doiCandidate"]
+        expect(review.locator("#counts")).to_contain_text("去重 0")
+        review.close()
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

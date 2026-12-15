@@ -2,6 +2,17 @@
 
 > 更新日期：2026-12-06。文档对应源码基线 [`3141f662906f376c49ee0430d92a4977e5653945`](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
+## 2026-12-09 主分支复核
+
+基线 [`cf1810d`](https://github.com/jackxiang0329-source/ruoshui-website/commit/cf1810dd4dfb395c6cc52cbf1d4752674aaade44) 已合并统一 BusyTeX 默认内核及资源故障隔离。以下为该基线的实际 GitHub Actions 结果，而非当前候选的测试结论：
+
+- [完整站点及主站浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947893)：完整构建和12项前置检查成功；独立引擎生命周期、直接SDK字体差异、真实PDF及项目浏览器验收失败。
+- [独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948260)、[阶段式LaTeX](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947820)、[中文WASM overlay](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858947889) 成功；不替代主站完整浏览器验收。
+- [原生TeX Live](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948198)：Actual native result ZIP SyncTeX query mode 失败。
+- [生产发布](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47858948091)：构建成功、浏览器失败、deploy 跳过；不能宣称最新版上线或生产 R2 已启用。旧令牌问题不作为此次失败原因。
+
+本轮候选修复全平台同一入口重复别名的最佳匹配、重复关键词、异常条目以及受限链接解析；沿用原目录、路由及发布门禁。新增回归须通过实际 CI，未改动生产或模型仓库。
+
 ## 一、源码合并记录
 
 | PR | 合并提交 | 范围 |

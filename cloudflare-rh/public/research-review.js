@@ -9,7 +9,7 @@
  const required=["add","canonical","choice","counts","create","criteria","csv","date","design","detail","duplicate","effect","extract","filter","list","meta-confirm","meta-ids","meta-preview","meta-project","meta-result","meta-trace","next","notice","outcome","page","population","prev","protocol","query","question","reason","records","reference","resolve","restore","reviewer","ris","save","screening-csv","event-csv","se","search","selected","source","stage","vote"];
  const api=globalThis.RHMathReview,bib=globalThis.RHMathBibliography;
  const missing=required.filter(id=>!$(id));
- if(missing.length||!["create","replay","addSource","append","csv","screeningCSV","eventCSV","metaPlan"].every(key=>typeof api?.[key]==='function')||!['parseRIS','parseCSL','exportRIS'].every(key=>typeof bib?.[key]==='function')){
+ if(missing.length||!["create","replay","addSource","append","csv","screeningCSV","eventCSV","metaPlan","parsePdfCandidates"].every(key=>typeof api?.[key]==='function')||!['parseRIS','parseCSL','exportRIS'].every(key=>typeof bib?.[key]==='function')){
   root.dataset.rhmathMount='error';
   const notice=$('notice');if(notice)notice.textContent='本模块资源不完整，请重新加载或使用独立入口；其他模块不受影响。';
   for(const control of root.querySelectorAll('button,input,select,textarea'))control.disabled=true;
@@ -27,7 +27,7 @@
  $('create').onclick=act(()=>{if(project&&!confirm('放弃当前内存项目？请先保存。'))return;change(api.create(val('question'),val('criteria')))});
  $('restore').onchange=act(async()=>{const file=$('restore').files[0];if(!file)return;if(project&&!confirm('替换当前项目？请先保存。')){$('restore').value='';return}need(file.size<=3_000_000,'项目文件超限');reading=true;try{const p=JSON.parse(await file.text());api.replay(p);change(p)}finally{reading=false;$('restore').value=''}});
  $('save').onclick=act(()=>saveFile('rhmath-review.json',JSON.stringify(current()),'application/json'));
- $('add').onclick=act(async()=>{const p=current(),file=$('records').files[0],source=val('source'),query=val('query'),date=val('date');need(file&&file.size<=1_000_000,'请选择不超过1 MB的题录文件');reading=true;try{const raw=await file.text();let records;if(/\.ris$/i.test(file.name))records=bib.parseRIS(raw).records;else{const obj=JSON.parse(raw);if(obj?.schema==='rhmath-literature-search/1')records=obj.records;else records=bib.parseCSL(raw).records}project=api.addSource(p,source,query,date,records);refresh();$('records').value='';status('来源已导入。')}finally{reading=false}});
+ $('add').onclick=act(async()=>{const p=current(),file=$('records').files[0],source=val('source'),query=val('query'),date=val('date');need(file&&file.size<=1_000_000,'请选择不超过1 MB的题录文件');reading=true;try{const raw=await file.text();let records;if(/\.ris$/i.test(file.name))records=bib.parseRIS(raw).records;else{const obj=JSON.parse(raw);if(obj?.schema==='rhmath-literature-search/1')records=obj.records;else if(obj?.schema==='rhmath-pdf-literature-candidates/1')records=api.parsePdfCandidates(obj);else records=bib.parseCSL(raw).records}project=api.addSource(p,source,query,date,records);refresh();$('records').value='';status(records.some(r=>r.pdfCandidate)?'PDF 候选已导入；作者、DOI、年份仍待人工核对，不参与 DOI 自动去重。':'来源已导入。')}finally{reading=false}});
  $('vote').onclick=act(()=>update({type:'vote',id:sel(),stage:val('stage'),reviewer:val('reviewer'),choice:val('choice'),reason:val('reason')}));
  $('resolve').onclick=act(()=>update({type:'resolve',id:sel(),stage:val('stage'),choice:val('choice'),reason:val('reason')}));
  $('duplicate').onclick=act(()=>update({type:'duplicate',id:sel(),canonical:val('canonical'),reason:val('reason')}));

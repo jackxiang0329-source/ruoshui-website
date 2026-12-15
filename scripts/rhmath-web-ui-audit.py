@@ -30,6 +30,9 @@ def page_scripts(raw):
     need(len({name for name,_ in parser.scripts})==len(parser.scripts),'duplicate page script')
     return parser.scripts
 
+# Fixed source-only imports of the unified search module. No arbitrary static server.
+HUB_MODULES=('rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js',
+             'toolbox/toolbox-core.js','toolbox/toolbox-extra.js')
 COMPUTE_MODULES=('engine','external','numerical','applied','science','advanced','statistics','design','extended','project','ai-plan','worker-lease')
 COMPUTE_HELPERS=('rhmath-figures.js','rhmath-result-explorer.js','rhmath-project-edit.js','rhmath-research-finder.js','rhmath-handoff.js')
 PROFILES={'desktop':{'width':1440,'height':900},'mobile':{'width':390,'height':844}}
@@ -49,6 +52,12 @@ def assets(root,pages):
                 need(page=='compute' and is_module,'unexpected compute module');continue
             file=root/SCRIPT_ALIASES[name] if name in SCRIPT_ALIASES else public/name
             raw=file.read_bytes();need(0<len(raw)<=1_100_000,'asset outside budget: '+name);out[name]=raw
+    if 'hub' in pages:
+        for name in HUB_MODULES:
+            raw=(public/name).read_bytes()
+            need(0<len(raw)<=1_100_000,'hub module outside budget: '+name)
+            out[name]=raw
+        need(sum(len(out[name]) for name in HUB_MODULES)+len(out['rh-unified-search.js'])<=80*1024,'hub directory dependency budget exceeded')
     if 'compute' in pages:
         src=root/'cloudflare-rh/src'
         mapping={f'static/latex/latex-research-{name}.js':src/f'latex-research-{name}.js' for name in COMPUTE_MODULES}
@@ -101,11 +110,31 @@ def hub(page,root,search_enabled=True):
         query=page.locator('#rhUnifiedQuery');results=page.locator('#rhUnifiedResults')
         query.fill('scipy_meta_paule_mandel')
         expect(results.locator('a[href*="rhMethod=scipy_meta_paule_mandel"]')).to_be_visible()
+        query.fill('')
+        page.locator('#rhUnifiedScope').select_option('toolbox')
+        expect(page.locator('#rhUnifiedStatus')).to_contain_text('189 个入口')
+        expect(results.locator('a')).to_have_count(60)
+        all_hrefs=[]
+        for count in (60,60,60,9):
+            expect(results.locator('a')).to_have_count(count)
+            all_hrefs.extend(results.locator('a').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("href"))'))
+            if count==60:page.locator('#rhUnifiedNext').click()
+        need(len(set(all_hrefs))==189,'directory pagination duplicate or missing tool')
+        expect(page.locator('#rhUnifiedNext')).to_be_disabled()
+        page.locator('#rhUnifiedPrevious').click()
+        expect(results.locator('a')).to_have_count(60)
+        query.fill('ＪＳＯＮ 格式化')
+        expect(page.locator('#rhUnifiedPager')).to_be_hidden()
+        expect(results.locator('a[href="/toolbox/?tool=json-format"]')).to_be_visible()
+        expect(results.locator('a[href*="rhMethod="]')).to_have_count(0)
+        page.locator('#rhUnifiedClear').click()
+        expect(query).to_have_value('')
+        expect(page.locator('#rhUnifiedScope')).to_have_value('')
         query.fill('RHMathNoMatchFixture123')
         expect(page.locator('#rhUnifiedStatus')).to_contain_text('没有匹配')
         expect(results).to_be_hidden()
         query.fill('');expect(results).to_be_hidden()
-        checks.append('real-directory-search')
+        checks.extend(['real-directory-search','toolbox-scope-and-clear','all-189-tool-links-pagination'])
     return checks
 
 
