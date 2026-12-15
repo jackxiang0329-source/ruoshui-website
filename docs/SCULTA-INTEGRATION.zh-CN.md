@@ -1,5 +1,5 @@
 # Sculta 三维建模工作台（第一阶段）
-弱水百宝箱主站入口 /sculta/。保持现有 MIT 应用架构，独立加载上游 GPL-3.0-or-later 的 Sculta WASM 0.4.7；不把引擎打入聊天运行时。构建从固定 npm 版本取得原始二进制和许可证，记录 npm 对应 gitHead、完整性及源码下载入口。发布前仍应确认对应源码和 GPL 分发义务完整满足；此处不构成法律合规结论。
+弱水百宝箱主站入口 /sculta/。保持现有 MIT 应用架构，独立加载上游 GPL-3.0-or-later 的 Sculta WASM 0.4.7；不把引擎打入聊天运行时。构建从固定 npm 版本取得原始二进制和许可证，记录官方发布标签对应的固定源码 SHA、官方发布日志中的 tarball SHA-1、npm pack SHA-512 与源码下载入口。npm gitHead 字段可能缺失，不再依赖该字段；以 [官方发布任务](https://github.com/wrong-nebula/sculta/actions/runs/49248541434/job/151512495236) 的实际发布摘要校验下载字节，另核对 SHA-512 完整性。SHA-512 并非独立固定的上游发布摘要；真实 npm 下载、引擎导出与发布仍须通过 CI 验收。发布前仍应确认对应源码和 GPL 分发义务完整满足；此处不构成法律合规结论。
 - 本地 Worker 执行，严格模式拒绝近似布尔与无效网格；16 KiB 脚本、20 秒超时、32 MiB 输出限制。
 - 七视图 PNG、几何检查报告、GLB/STL/STEP/3MF/OBJ/SVG/PNG 导出；多部件采用场景导出。
 - AI 接入为规范读取与手动粘贴；未接现有模型调用、自动修复循环、交互式 WebGL 或 Blender 服务。

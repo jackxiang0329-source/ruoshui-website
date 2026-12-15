@@ -6,11 +6,12 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {build as bundle} from 'esbuild';
+import {SCULTA_RELEASE,verifyReleasePack} from './sculta-release-identity.mjs';
 import {build,validate} from '../cloudflare-rh/public/sculta/model-core.mjs';
 import {templateScript} from '../cloudflare-rh/public/sculta/templates.mjs';
 import {materialStatement,unchangedGeometry} from '../cloudflare-rh/public/sculta/material-core.mjs';
 import {transformPlan,checkTransform} from '../cloudflare-rh/public/sculta/transform-core.mjs';
-const version='0.4.7',name='sculta-3d@'+version;
+const version=SCULTA_RELEASE.version,name=SCULTA_RELEASE.name+'@'+version;
 const tmp=await mkdtemp(join(tmpdir(),'ruoshui-sculta-'));
 const target=resolve(process.argv[2]||'dist-rh','sculta/vendor');
 function run(command,args){
@@ -19,12 +20,10 @@ function run(command,args){
  return result.stdout;
 }
 try{
- for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs','scripts/test-sculta-material.mjs','scripts/test-sculta-transform.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
- const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
- assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
+ for(const path of ['scripts/test-sculta-release-identity.mjs','scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs','scripts/test-sculta-material.mjs','scripts/test-sculta-transform.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
- assert.equal(pack.name,'sculta-3d');assert.equal(pack.version,version);assert.match(pack.integrity,/^sha512-/);
- assert.equal(pack.filename,'sculta-3d-'+version+'.tgz');
+ assert.equal(pack?.filename,'sculta-3d-'+version+'.tgz');
+ const {gitHead,shasum,integrity}=verifyReleasePack(pack,await readFile(join(tmp,pack.filename)));
  run('tar',['-xzf',pack.filename]);
  const pkg=JSON.parse(await readFile(join(tmp,'package/package.json'),'utf8'));
  assert.equal(pkg.version,version);assert.equal(pkg.license,'GPL-3.0-or-later');
@@ -73,6 +72,6 @@ try{
  await bundle({entryPoints:['cloudflare-rh/src/sculta-viewer.js'],outfile:join(target,'viewer.mjs'),bundle:true,format:'esm',platform:'browser',target:'es2022',nodePaths:[join(tmp,'node_modules')],legalComments:'inline',minify:true});
  await bundle({entryPoints:['cloudflare-rh/src/sculta-ai.js'],outfile:join(target,'ai.mjs'),bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'});
  const source='https://github.com/wrong-nebula/sculta/archive/'+gitHead+'.tar.gz';
- await writeFile(join(target,'version.json'),JSON.stringify({version,gitHead,integrity:pack.integrity,license:pkg.license,source,threeVersion,threeIntegrity:threePack.integrity})+'\n');
+ await writeFile(join(target,'version.json'),JSON.stringify({version,gitHead,shasum,integrity,sourceEvidence:'https://github.com/wrong-nebula/sculta/actions/runs/49248541434/job/151512495236',license:pkg.license,source,threeVersion,threeIntegrity:threePack.integrity})+'\n');
  console.log('Sculta '+version+': real WASM preview, strict validation and 6 model exports passed; source '+gitHead);
 }finally{await rm(tmp,{recursive:true,force:true})}
