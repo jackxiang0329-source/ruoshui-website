@@ -64,6 +64,7 @@ runNode(['cloudflare-rh/scripts/translate-open-math-free.mjs','--self-test']);
 await rm('dist-rh',{recursive:true,force:true});
 await mkdir('dist-rh');
 await cp('cloudflare-rh/public','dist-rh',{recursive:true});
+runNode(['scripts/stage-sculta.mjs','dist-rh']);
 runNode(['scripts/build-rh-latex.mjs','dist-rh']);
 runNode(['cloudflare-rh/scripts/import-open-math-formal.mjs','dist-rh']);
 runNode(['cloudflare-rh/scripts/import-open-math-unsolved.mjs','dist-rh']);
