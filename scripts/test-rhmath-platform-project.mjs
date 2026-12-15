@@ -343,6 +343,21 @@ await assert.rejects(prepareProjectBatchResume(batchState,asFile(partial)),/当�
 const evidenceRows=[...partial.records,...resumed.records];
 const evidenceFiles=evidenceRows.map((r,i)=>new File([r.recordJson],'record-'+i+'.json'));
 const evidence=await collectProjectEvidence(batchState,[...allIds].reverse(),[...evidenceFiles].reverse());
+{
+ const stop=new AbortController();stop.abort();
+ await assert.rejects(collectProjectEvidence(batchState,allIds,evidenceFiles,{signal:stop.signal}),/取消/);
+ await assert.rejects(extractProjectResult(batchState,allIds[0],asFile(evidence),{signal:stop.signal}),/取消/);
+ await assert.rejects(prepareProjectBatchResume(batchState,asFile(partial),{signal:stop.signal}),/取消/);
+ let reads=0;
+ const impossible={size:Math.max(...evidenceFiles.map(f=>f.size))+1,arrayBuffer(){reads++;throw Error('不得读取')}};
+ const tracked=evidenceFiles.slice(0,-1).map(f=>({size:f.size,arrayBuffer(){reads++;return f.arrayBuffer()}}));
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[...tracked,impossible]),/长度|预算/);
+ assert.equal(reads,0);
+ const controller=new AbortController(),first=evidenceFiles[0];
+ const interrupted={size:first.size,async arrayBuffer(){const bytes=await first.arrayBuffer();controller.abort();return bytes}};
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[interrupted,...evidenceFiles.slice(1)],{signal:controller.signal}),/取消/);
+}
+
 assert.equal(evidence.schema,'rhmath-project-evidence/1');
 assert.deepEqual(evidence.records,evidenceRows);
 assert.equal(evidence.revision,batchState.revision);
@@ -609,6 +624,7 @@ for(const [i,module,input,adapter,columns,kind] of [
  const failed=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,commit:async(...args)=>{if(count===2)throw Error('版本冲突');return persist(...args)}});
  assert.equal(failed.records.length,1);assert.equal(failed.failure.stage,'downstream');assert.equal(failed.derived.taskId,targetId);assert.equal(state.tasks.find(t=>t.id===targetId).receipt,undefined);
  const recovered=await prepareProjectPipelineResume(state,asFile(failed));
+ {const stop=new AbortController();stop.abort();await assert.rejects(prepareProjectPipelineResume(state,asFile(failed),{signal:stop.signal}),/取消/)}
  assert.deepEqual(recovered.proposal.taskIds,[targetId]);assert.equal(recovered.raw,failed.derived.inputJson);
  for(const altered of [
   {...failed,revision:failed.revision+1},
