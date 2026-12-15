@@ -113,7 +113,7 @@ try:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
         diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-local-absolute","xe-primitive-ttf-local-absolute")
-        cases=[('direct',fixture) for fixture in (*required,*diagnostic)]+[('controlled',fixture) for fixture in required]
+        cases=[('direct',fixture) for fixture in (*required,*diagnostic)]+[('controlled',fixture) for fixture in (*required,*diagnostic)]
         for mode,fixture in cases:
             context=browser.new_context(service_workers="block")
             wasm_responses=[]
@@ -254,8 +254,15 @@ local_ids={"xe-primitive-otf-local","xe-primitive-ttf-local","xe-primitive-otf-l
 assert all(r.get("nativeControl",{}).get("textVerified") and
            set(r["nativeControl"].get("texReadback",{}))=={"file-size","file-md5"} and
            all(v["status"]=="match" for v in r["nativeControl"]["texReadback"].values())
-           for r in out if r["mode"]=="direct" and r["id"] in local_ids), "Native font differential controls missing or invalid"
+           for r in out if r["id"] in local_ids), "Native font differential controls missing or invalid"
 # Passive response bodies can be evicted by Chromium. Keep their evidence separately;
 # require verified active delivery in the additional controlled fixtures instead.
 assert all((r.get("controlledWasmIdentity") or {}).get("status")=="verified" for r in out if r["mode"]=="controlled"), "Controlled WASM delivery not verified; see report"
+# Require successful positive controls in both delivery modes before interpreting native-font failures.
+for mode in ("direct","controlled"):
+    for control_id in ("pdf-default","xe-primitive-tfm"):
+        control=next(r for r in out if r["mode"]==mode and r["id"]==control_id)
+        assert control.get("success") and control.get("textVerified") and (control.get("finalState") or {}).get("phase")=="done", f"Positive control failed: {mode}/{control_id}"
+        if control_id=="xe-primitive-tfm":
+            assert control.get("primitiveMilestones")==["before-font","after-font","after-shipout"], f"TFM positive control milestones incomplete: {mode}"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
