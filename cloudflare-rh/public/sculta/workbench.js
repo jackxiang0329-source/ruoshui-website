@@ -1,4 +1,4 @@
-import {parseScript,messages,canRepair} from './ai-core.mjs';
+import {messages,generateVerified} from './ai-core.mjs';
 import {assetName,validateAsset,encodeProject,decodeProject,ASSET_LIMIT,PROJECT_LIMIT} from './project-core.mjs';
 import {validate} from './model-core.mjs';
 import {createHistory} from './history-core.mjs';
@@ -102,15 +102,20 @@ $('generate').onclick=()=>task(async signal=>{
  for(const file of files){const bytes=new Uint8Array(await file.arrayBuffer());signal.throwIfAborted();const type=imageMime(bytes);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));images.push('data:'+type+';base64,'+btoa(binary))}
  imageParts(images);
  const spec=(await local('spec','',signal)).spec;
- let candidate='',error='';
- try{for(let attempt=0;attempt<=(repair?1:0);attempt++){
-  signal.throwIfAborted();aiStatus('模型请求 '+(attempt+1)+' / '+(repair?2:1)+'；可能产生费用');
-  const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(Error('模型请求超时')),120000);
-  const abort=()=>timeout.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});
-  try{signal.throwIfAborted();candidate=parseScript(await requestAiProject({...config,messages:messages({task:demand,spec,prior:attempt?candidate:prior,error,images:attempt?[]:images}),signal:timeout.signal}))}finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
-  try{const data=await local('preview',candidate,signal);signal.throwIfAborted();$('code').value=candidate;recordEdit();show(data,candidate);aiStatus('AI 脚本通过严格几何检查；请核对实际尺寸与需求。');return}
-  catch(e){if(signal.aborted||attempt||!repair||!canRepair(e))throw e;error=e.message;aiStatus('本地几何检查失败，准备唯一一次修复请求。')}
- }}catch(e){aiStatus('生成未通过；原有脚本及预览未替换。');throw e}
+ try{
+ const result=await generateVerified({signal,repair,prior,
+  onAttempt:attempt=>aiStatus('模型请求 '+(attempt+1)+' / '+(repair?2:1)+'；可能产生费用'),
+  onRepair:kind=>aiStatus((kind==='format'?'模型输出格式不合规':'本地几何检查失败')+'，准备唯一一次修复请求。'),
+  request:async({attempt,prior,error})=>{
+   const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(Error('模型请求超时')),120000);
+   const abort=()=>timeout.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});
+   try{signal.throwIfAborted();return await requestAiProject({...config,messages:messages({task:demand,spec,prior,error,images:attempt?[]:images}),signal:timeout.signal})}
+   finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+  },
+  preview:candidate=>local('preview',candidate,signal)
+ });
+ signal.throwIfAborted();$('code').value=result.code;recordEdit();show(result.data,result.code);aiStatus('AI 脚本通过严格几何检查；请核对实际尺寸与需求。');
+ }catch(e){aiStatus('生成未通过；原有脚本及预览未替换。');throw e}
 });
 $('cancel').onclick=()=>{active?.abort(Error('已停止'));status('正在停止…')};
 function setAsset(next){asset=next;$('assetStatus').textContent=asset?asset.name+' · '+asset.bytes.length+' 字节（本机）':'无参考网格'}
