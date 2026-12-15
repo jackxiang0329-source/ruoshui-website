@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {build as bundle} from 'esbuild';
 import {build,validate} from '../cloudflare-rh/public/sculta/model-core.mjs';
 import {templateScript} from '../cloudflare-rh/public/sculta/templates.mjs';
+import {materialStatement,unchangedGeometry} from '../cloudflare-rh/public/sculta/material-core.mjs';
 const version='0.4.7',name='sculta-3d@'+version;
 const tmp=await mkdtemp(join(tmpdir(),'ruoshui-sculta-'));
 const target=resolve(process.argv[2]||'dist-rh','sculta/vendor');
@@ -17,7 +18,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
- for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
+ for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs','scripts/test-sculta-templates.mjs','scripts/test-sculta-measurement.mjs','scripts/test-sculta-view.mjs','scripts/test-sculta-query.mjs','scripts/test-sculta-history.mjs','scripts/test-sculta-material.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
@@ -42,6 +43,14 @@ try{
  assert.equal(cross.loops,1);assert.ok(Math.abs(cross.area-200)<1e-3);assert.ok(Math.abs(cross.perimeter-60)<1e-3);
  const gap=build(engine,{code:'units("mm")\na = box(10,10,10)\nb = box(10,10,10) | move(15,0,0)',mode:'query',query:'clearance',part:'a',other:'b'}).queryReport;
  assert.equal(gap.state,'CLEAR');assert.ok(Math.abs(gap.minDistance-5)<1e-3);
+ const materialBase='units("mm")\na = box(10,20,30)\nb = box(10,20,30) | move(15,0,0)';
+ const materialCode=materialBase+'\n'+materialStatement('a',{color:'#ff0000',metallic:.7,roughness:.2},['a','b']);
+ const beforeMat=build(engine,{code:materialBase,mode:'export',format:'glb'}),afterMat=build(engine,{code:materialCode,mode:'export',format:'glb'});
+ assert.ok(unchangedGeometry(beforeMat.report,afterMat.report));
+ const matGlb=Buffer.from(afterMat.bytes),jsonLength=matGlb.readUInt32LE(12);assert.equal(matGlb.toString('ascii',16,20),'JSON');
+ const gltf=JSON.parse(matGlb.toString('utf8',20,20+jsonLength));
+ const pbr=gltf.materials.find(m=>m.name==='ruoshui_a')?.pbrMetallicRoughness;
+ assert.ok(pbr);assert.ok(Math.abs(pbr.metallicFactor-.7)<1e-5);assert.ok(Math.abs(pbr.roughnessFactor-.2)<1e-5);assert.deepEqual(pbr.baseColorFactor,[1,0,0,1]);
  const imported=build(engine,{code:'units("mm")\npart = load("reference.glb")',asset:{name:'reference.glb',bytes:glb.bytes},mode:'preview'});assert.equal(imported.report[0].watertight,true);
  for(const format of ['stl','step','obj','3mf','svg'])assert.ok(build(engine,{code,format,mode:'export'}).bytes.length>0,format);
  assert.throws(()=>build(engine,{code:'invalid = unknown_operation()',mode:'preview'}));
