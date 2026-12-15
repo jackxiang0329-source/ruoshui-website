@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磁盘时光机 · 首次使用与验收</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body><main>
+<header><a href="./index.html">返回磁盘时光机</a><span class="tag">只读候选版</span></header>
+<section class="hero"><h1>首次使用与验收</h1>
+<p class="lead">从一个小目录开始，确认数据与权限，再扫描整盘。</p>
+<p>当前为未签名候选版本。不要关闭安全软件或绕过系统警告。所有清理分类都是人工复核提示，不是删除许可。</p></section>
+<section class="notes"><h2>1. 核对下载来源</h2>
+<p>从项目已通过测试的 GitHub 构建下载 ZIP，解压后在 PowerShell 中进入解压目录，核对下列命令的结果是否与 SHA256SUMS.txt、version.json 一致。文件与清单一致不代表来源或签名可信。</p>
+<pre><code>Get-FileHash .\RuoshuiDiskTimeMachine.exe -Algorithm SHA256</code></pre></section>
+<section class="notes"><h2>2. 建立第一份真实快照</h2><p>以普通用户运行程序，先选择独立的小型测试目录，观察文件数量、逻辑大小和跳过项。打开文件检索、目录分析、风险分类与矩形图，核对中文路径和容量。再根据需要选择整盘。遇到权限不足时不要为扫描而盲目提权。</p></section>
+<section class="notes"><h2>3. 理解历史分析</h2><p>六档周期需要真实历史快照。首次使用只能建立基线，修改时间筛选不能还原过去的文件大小。卷容量与路径级逻辑长度是不同指标；硬链接、稀疏文件及同步文件可能造成差异。</p></section>
+<section class="notes"><h2>4. 验证数据保护</h2><p>添加重要目录保护规则，重新扫描并复核候选。资料、论文、聊天记录、云同步目录和系统数据应优先保留。候选版不会自动移动、隔离或删除这些文件。</p></section>
+<section class="notes"><h2>5. 备份与计划任务</h2><p>使用独立新路径保存历史库备份，并核对完整性。计划任务 XML 需要手动导入 Windows 任务计划程序，核对当前账户、执行路径与时间；不应直接替换已有任务或数据库。普通用户权限、是否接通电源、是否登录会影响运行。</p></section>
+<section class="notes"><h2>6. 反馈真实设备问题</h2><p>记录 Windows 版本、显示缩放比例、软件版本号、操作步骤与错误类型。不要上传真实文件路径、完整历史数据库、私人文件内容或密钥。Windows 10、11 用户设备兼容性仍需独立验收。</p></section>
+<footer>弱水百宝箱 · 本地只读工具 · <a href="https://github.com/jackxiang0329-source/ruoshui-website/pull/155">开发记录</a></footer>
+</main></body></html>

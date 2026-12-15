@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {assessStorageCapacity} from './ruoshui-storage-capacity.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=f=>{assert.throws(f);n++};
+const row={domain:'accounts',slot:'primary',sizeBytes:100_000_000,p95Ms:10,overloadRate:0};
+const check=(extra={},plan='free')=>assessStorageCapacity({plan,databases:[{...row,...extra}]});
+eq(check().maxBytes,500_000_000);eq(check({},'paid').maxBytes,10_000_000_000);eq(check().databases[0].level,'normal');eq(check().complete,true);
+for(const [sizeBytes,level] of [[299_999_999,'normal'],[300_000_000,'watch'],[400_000_000,'action'],[475_000_000,'critical'],[600_000_000,'critical']])eq(check({sizeBytes}).databases[0].level,level);
+eq(check({sizeBytes:400_000_000},'paid').databases[0].level,'normal');eq(check({p95Ms:100}).databases[0].level,'action');eq(check({p95Ms:250}).databases[0].level,'critical');eq(check({overloadRate:.001}).databases[0].level,'watch');eq(check({overloadRate:.01}).databases[0].level,'action');eq(check({overloadRate:.05}).databases[0].level,'critical');
+eq(check({p95Ms:null}).databases[0].level,'unknown');eq(check({p95Ms:null}).complete,false);eq(check({sizeBytes:null,p95Ms:250}).databases[0].level,'critical');eq(check({sizeBytes:null,p95Ms:250}).databases[0].missing,['storage']);eq(check({sizeBytes:400_000_000,p95Ms:250}).databases[0].signals,[{metric:'storage',level:'action'},{metric:'latency',level:'critical'}]);
+for(const x of [{sizeBytes:-1},{sizeBytes:1.2},{p95Ms:Infinity},{p95Ms:'10'},{overloadRate:1.1},{domain:'other'},{slot:'../bad'}])bad(()=>check(x));
+bad(()=>check({},'unknown'));bad(()=>assessStorageCapacity({plan:'free',databases:[]}));bad(()=>assessStorageCapacity({plan:'paid',databases:[row,row]}));
+const result=assessStorageCapacity({plan:'free',databases:[row,{...row,domain:'research',sizeBytes:475_000_000,secret:'must-not-echo'}]});eq(result.databases.map(r=>r.level),['normal','critical']);eq(JSON.stringify(result).includes('must-not-echo'),false);
+console.log('数据库容量评估：'+n+' 项真实 Node 断言通过（合成指标）');

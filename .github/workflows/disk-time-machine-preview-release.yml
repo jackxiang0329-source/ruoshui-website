@@ -1,0 +1,118 @@
+name: 磁盘时光机预览发布草稿
+on:
+  push:
+    branches:
+      - 'feat/disk-time-machine-readonly'
+    paths:
+      - '.github/workflows/disk-time-machine-preview-release.yml'
+      - 'tools/disk-time-machine/release-requests/rc13-draft.json'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '已通过七组任务的 push 构建编号'
+        required: true
+        default: '48786691999'
+        type: string
+      commit:
+        description: '该构建完整提交 SHA'
+        required: true
+        default: '52fa885e3067d8459b23480602fcfaeba36259f2'
+        type: string
+      version:
+        description: '候选版本号，如 1.0.0-rc.13'
+        required: true
+        default: '1.0.0-rc.13'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: disk-time-machine-preview-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id || '48786691999' }}
+      COMMIT: ${{ inputs.commit || '52fa885e3067d8459b23480602fcfaeba36259f2' }}
+      VERSION: ${{ inputs.version || '1.0.0-rc.13' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch immutable build evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERSION" =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]
+          mkdir -p evidence
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > evidence/run.json
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100&filter=latest" > evidence/jobs.json
+          gh run download "$RUN_ID" --name ruoshui-disk-time-machine-windows-preview --dir evidence/binary
+          gh run download "$RUN_ID" --name disk-time-machine-gui-acceptance --dir evidence/gui
+      - name: Validate and prepare preview ZIP
+        run: |
+          python tools/disk-time-machine/prepare_preview_release.py --artifact evidence/binary --gui-report evidence/gui/gui-acceptance.json --run-json evidence/run.json --jobs-json evidence/jobs.json --commit "$COMMIT" --run-id "$RUN_ID" --version "$VERSION" --output "RuoshuiDiskTimeMachine-$VERSION-windows.zip"
+          sha256sum "RuoshuiDiskTimeMachine-$VERSION-windows.zip" > "RuoshuiDiskTimeMachine-$VERSION-windows.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-preview-release
+          path: |
+            RuoshuiDiskTimeMachine-*-windows.zip
+            RuoshuiDiskTimeMachine-*-windows.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+  draft-release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == '请求创建 RC13 未公开 Release 草稿')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ inputs.commit || '52fa885e3067d8459b23480602fcfaeba36259f2' }}
+      VERSION: ${{ inputs.version || '1.0.0-rc.13' }}
+      RUN_ID: ${{ inputs.run_id || '48786691999' }}
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: release-request-source
+      - name: Confirm explicit draft-only request
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c 'import json, os; p=json.load(open("release-request-source/tools/disk-time-machine/release-requests/rc13-draft.json", encoding="utf-8")); assert p=={"version":os.environ["VERSION"],"commit":os.environ["COMMIT"],"run_id":int(os.environ["RUN_ID"]),"draft":True,"publish":False}'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-preview-release
+      - name: Create draft only, never publish automatically
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERSION" =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          tag="disk-time-machine-v$VERSION"
+          sha256sum -c "RuoshuiDiskTimeMachine-$VERSION-windows.zip.sha256"
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists; refusing overwrite" >&2
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing reuse" >&2
+            exit 1
+          fi
+          gh release create "$tag" "RuoshuiDiskTimeMachine-$VERSION-windows.zip" "RuoshuiDiskTimeMachine-$VERSION-windows.zip.sha256" --repo "$GH_REPO" --target "$COMMIT" --draft --prerelease --latest=false --title "弱水·磁盘时光机 $VERSION（未签名预览）" --notes "仅供人工验收的只读预览版。未数字签名，不自动更新。完整 MFT/USN 增量及隔离恢复未完成。来源：GitHub Actions $RUN_ID。发布前须核对真实设备兼容性、来源和签名策略。"

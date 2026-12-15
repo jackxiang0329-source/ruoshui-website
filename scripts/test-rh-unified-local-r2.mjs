@@ -1,4 +1,6 @@
 // 仅在CI回环环境使用真实workerd/R2模拟器；不使用任何生产账户或密钥。
+// Historical run 47859513749 verified transport and nine ranges, then failed browser initialization.
+// Retain the browser hard gate; this test is not proof of production readiness.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve,join} from 'node:path';
@@ -6,7 +8,7 @@ import {open,readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {build} from 'esbuild';
-import {ASSETS,PREFIX,RELEASE,objectKey} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {ASSETS,PREFIX,RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import {verifyUnifiedAssets} from './stage-rh-unified-assets.mjs';
 import {verifyRemoteUnified} from './verify-rh-unified-remote.mjs';
 const ORIGIN='http://127.0.0.1:4180',STATIC='http://127.0.0.1:4173',PART=16*1024*1024;
@@ -69,6 +71,7 @@ try{
  const report=await verifyRemoteUnified(ORIGIN);
  assert.equal(report.totalBytes,plan.totalBytes);
  assert.equal(report.assets,15);
+ assert.equal(report.release,RELEASE);
  // 实际对象存储的头尾、内部范围与本地源文件比对，而非只比较HTTP响应头。
  for(const name of ['busytex.wasm','texlive-extra.data','texlive-rhmath-zh.data']){
   const n=ASSETS[name].bytes,file=await open(join(directory,name),'r');

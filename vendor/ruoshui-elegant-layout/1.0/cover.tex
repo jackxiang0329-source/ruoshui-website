@@ -1,0 +1,18 @@
+% Reusable cover adapted from the 304-page refined edition.
+% Define \RuoshuiCoverTitle, \RuoshuiCoverSubtitle, \RuoshuiCoverInfo
+% and \RuoshuiCoverMotto before input. Title and info may include \\.
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[teal!85!cyan] ([yshift=-7mm]current page.north west) rectangle ([yshift=-29mm]current page.north east);
+\node[anchor=north west,font=\sffamily\fontsize{25}{32}\selectfont,align=left] at ([xshift=13mm,yshift=-66mm]current page.north west) {\RuoshuiCoverTitle};
+\node[anchor=north west,font=\rmfamily\bfseries\large,text=black!75] at ([xshift=15mm,yshift=-109mm]current page.north west) {\RuoshuiCoverSubtitle};
+\node[anchor=north west,font=\small,text=black!55,align=left] at ([xshift=15mm,yshift=-127mm]current page.north west) {\RuoshuiCoverInfo};
+\begin{scope}[shift={([xshift=-47mm,yshift=105mm]current page.south east)}]
+\foreach \a in {0,15,...,165}{\draw[gold!65,line width=.45pt,rotate=\a] (0,0) ellipse (11mm and 24mm);}
+\draw[teal!50,line width=.5pt] (0,0) circle (8mm);
+\end{scope}
+\node[font=\small,text=black!65] at ([yshift=38mm]current page.south) {\RuoshuiCoverMotto};
+\end{tikzpicture}
+\null\vfill
+\end{titlepage}

@@ -1,0 +1,58 @@
+name: RHMath PDF collector checks
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/pdf-collector/**'
+      - '.github/workflows/rhmath-pdf-collector.yml'
+  push:
+    paths:
+      - 'cloudflare-rh/public/pdf-collector/**'
+      - '.github/workflows/rhmath-pdf-collector.yml'
+permissions:
+  contents: read
+jobs:
+  self-test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py
+      - run: python cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py --self-test
+  windows-package:
+    needs: self-test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "pyinstaller==6.11.1" "pypdf==5.1.0"
+      - run: python -m PyInstaller --noconfirm --clean --onedir --console --name RHMath-PDF-Collector cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py
+      - run: dist/RHMath-PDF-Collector/RHMath-PDF-Collector.exe --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RHMath-PDF-Collector-Windows-x64
+          path: dist/RHMath-PDF-Collector/
+          if-no-files-found: error
+          retention-days: 30
+  dynamic-browser:
+    needs: self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      RHMATH_TEST_DYNAMIC: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "playwright>=1.51,<2"
+      - run: python -m playwright install --with-deps chromium
+      - run: python cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py --self-test

@@ -1,0 +1,42 @@
+\usepackage{amsmath,amssymb,geometry,xcolor,enumitem,fancyhdr,booktabs,draftwatermark,needspace,tabularx,tikz,titlesec}
+\usepackage{hyperref}
+\geometry{a4paper,top=25mm,bottom=25mm,left=21mm,right=21mm,headsep=5mm,footskip=10mm,headheight=23pt}
+\definecolor{ink}{HTML}{315F91}
+\definecolor{muted}{HTML}{56636E}
+\definecolor{gold}{HTML}{B96719}
+\definecolor{paper}{HTML}{FFFFFF}
+\definecolor{linecolor}{HTML}{D9E3EC}
+\ifdefined\GaoshuCompat\else
+  \colorlet{structurecolor}{ink}\colorlet{second}{gold}\colorlet{main}{green!45!black}
+\fi
+\setCJKmainfont[BoldFont={Noto Sans CJK SC},ItalicFont={AR PL KaitiM GB}]{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\setlength{\parindent}{2\ccwd}
+\setlength{\parskip}{4pt plus 1pt}
+\linespread{1.28}
+\setlength{\headheight}{23pt}
+\setcounter{tocdepth}{1}
+\raggedbottom
+\clubpenalty=10000\widowpenalty=10000\displaywidowpenalty=10000
+\allowdisplaybreaks[2]
+\AtBeginDocument{\setlength{\abovedisplayskip}{9pt plus 2pt minus 2pt}\setlength{\belowdisplayskip}{9pt plus 2pt minus 2pt}\setlength{\abovedisplayshortskip}{6pt plus 2pt}\setlength{\belowdisplayshortskip}{8pt plus 2pt}\setlength{\jot}{4pt}}
+\providecommand{\RuoshuiWatermarkText}{三千弱水杂谈}
+\SetWatermarkText{\RuoshuiWatermarkText}
+\SetWatermarkScale{0.27}
+\SetWatermarkAngle{35}
+\SetWatermarkLightness{0.94}
+\titleformat{\chapter}[hang]{\centering\normalfont\bfseries\color{ink}\Large}{第\chinese{chapter}章}{1em}{}
+\titleformat{name=\chapter,numberless}[hang]{\centering\normalfont\bfseries\color{ink}\Large}{}{0pt}{}
+\titlespacing*{\chapter}{0pt}{4pt}{26pt}
+\titleformat{\section}{\normalfont\large\bfseries\color{ink}}{\thesection}{0.75em}{}
+\titlespacing*{\section}{0pt}{21pt plus 2pt}{11pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{}
+\fancyhead[R]{\small\color{ink}\nouppercase{\rightmark}}
+\fancyfoot[C]{\small\color{muted}\thepage}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\headrulewidth}{0.4pt}\renewcommand{\headrule}{\hbox to\headwidth{\color{ink}\leaders\hrule height \headrulewidth\hfill}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\color{muted}\thepage}\renewcommand{\headrulewidth}{0pt}}
+\setlength{\emergencystretch}{2em}

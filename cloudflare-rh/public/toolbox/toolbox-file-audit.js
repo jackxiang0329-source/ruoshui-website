@@ -49,11 +49,25 @@ export function apkDirectory(b){
  if(!manifest)fail('缺少AndroidManifest.xml，不识别为APK');
  return {entries:count,declaredUncompressedBytes:total,manifestEntryPresent:manifest,dexEntries:dex,nativeLibraries:libs,v1SignatureFilePresent:v1,apkSigningBlockEnvelopePresent:signingBlock,warnings:warnings.slice(0,50),scope:'只检查ZIP目录/文件头与签名容器外观；未解压、未校验CRC、未解析权限、未验证签名或检测恶意软件。'};
 }
-export async function auditFile(id,file){
+// Compare only against an explicitly supplied digest; never imply publisher identity.
+export function normalizeExpectedSha256(raw=''){
+ if(typeof raw!=='string'||raw.length>256)fail('预期 SHA-256 格式无效');
+ const value=raw.trim().toLowerCase();
+ if(value&&!/^[a-f0-9]{64}$/.test(value))fail('预期 SHA-256 必须为64位十六进制字符');
+ return value;
+}
+export function compareFileSha256(actual,expected=''){
+ const normalized=normalizeExpectedSha256(expected);
+ if(typeof actual!=='string'||!/^[a-f0-9]{64}$/.test(actual))fail('实际 SHA-256 格式无效');
+ return {expectedSha256:normalized||null,checksumStatus:!normalized?'not-provided':normalized===actual?'matched':'mismatch'};
+}
+export async function auditFile(id,file,expected=''){
+ if(!['file-audit','apk-audit'].includes(id))fail('未知文件检查工具');
+ const normalized=normalizeExpectedSha256(expected);
  if(!(file instanceof File)||!file.size||file.size>32*1024*1024)fail('请选择32 MiB以内的非空文件');
- const b=new Uint8Array(await file.arrayBuffer()),kind=fileKind(b),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
- const base={name:file.name,size:b.length,headerKind:kind,sha256,scope:'仅文件头与摘要检查，文件头可伪造；不判断文件是否安全。'};
+ const b=new Uint8Array(await file.arrayBuffer());if(b.length!==file.size)fail('文件读取长度不一致');
+ const kind=fileKind(b),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
+ const base={name:file.name,size:b.length,headerKind:kind,sha256,...compareFileSha256(sha256,normalized),scope:'仅文件头与用户提供的 SHA-256 比对；匹配不证明来源真实性、签名有效或文件安全。'};
  if(id==='apk-audit')return JSON.stringify({...base,...apkDirectory(b)},null,2);
- if(id==='file-audit')return JSON.stringify(base,null,2);
- fail('未知文件检查工具');
+ return JSON.stringify(base,null,2);
 }
