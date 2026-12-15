@@ -16,7 +16,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
- const tests=spawnSync(process.execPath,['scripts/test-sculta-ai.mjs'],{stdio:'inherit'});assert.equal(tests.status,0);
+ for(const path of ['scripts/test-sculta-ai.mjs','scripts/test-sculta-project.mjs']){const tests=spawnSync(process.execPath,[path],{stdio:'inherit'});assert.equal(tests.status,0,path)}
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
@@ -34,6 +34,7 @@ try{
  assert.deepEqual([...preview.bytes.slice(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(preview.report[0].watertight,true);
  const glb=build(engine,{code,view:'iso',format:'glb',mode:'export'});
  assert.equal(Buffer.from(glb.bytes.slice(0,4)).toString(),'glTF');
+ const imported=build(engine,{code:'units("mm")\npart = load("reference.glb")',asset:{name:'reference.glb',bytes:glb.bytes},mode:'preview'});assert.equal(imported.report[0].watertight,true);
  for(const format of ['stl','step','obj','3mf','svg'])assert.ok(build(engine,{code,format,mode:'export'}).bytes.length>0,format);
  assert.throws(()=>build(engine,{code:'invalid = unknown_operation()',mode:'preview'}));
  assert.throws(()=>validate('x'.repeat(16385),'quad','glb'));

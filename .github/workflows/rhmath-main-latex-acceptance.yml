@@ -41,6 +41,10 @@ on:
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/build-rh.mjs'
+      - 'cloudflare-rh/public/sculta/**'
+      - 'cloudflare-rh/src/sculta-*.js'
+      - 'scripts/stage-sculta.mjs'
+      - 'scripts/test-sculta-*'
       - 'scripts/sync-rh-*.mjs'
       - 'scripts/audit-rh-*.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
@@ -91,6 +95,10 @@ on:
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/rh-deploy-identity.mjs'
       - 'scripts/build-rh.mjs'
+      - 'cloudflare-rh/public/sculta/**'
+      - 'cloudflare-rh/src/sculta-*.js'
+      - 'scripts/stage-sculta.mjs'
+      - 'scripts/test-sculta-*'
       - 'scripts/sync-rh-*.mjs'
       - 'scripts/audit-rh-*.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
@@ -224,6 +232,13 @@ jobs:
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Sculta real WASM and Chromium desktop/mobile acceptance
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: |
+          mkdir -p dist-sculta
+          cp -r cloudflare-rh/public/sculta dist-sculta/sculta
+          node scripts/stage-sculta.mjs dist-sculta
+          /tmp/rhmath-latex-e2e/bin/python -u scripts/test-sculta-browser.py dist-sculta
       - name: Real same-origin XZ WASM decompression under strict CSP
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-xz-browser.py

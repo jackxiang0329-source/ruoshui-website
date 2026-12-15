@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {encodeProject,decodeProject,assetName,validateAsset,ASSET_LIMIT} from '../cloudflare-rh/public/sculta/project-core.mjs';
+const code='part = box(1,2,3)',asset={name:'reference.glb',bytes:new Uint8Array([0,1,2,255])};
+assert.equal(assetName('my model.GLB'),'reference.glb');
+assert.throws(()=>assetName('x.step'));assert.throws(()=>validateAsset({...asset,name:'../reference.glb'}));
+assert.deepEqual(decodeProject(encodeProject(code,asset)),{code,asset});
+assert.deepEqual(decodeProject(encodeProject(code)),{code,asset:null});
+assert.throws(()=>decodeProject('{}'));assert.throws(()=>encodeProject('',asset));
+assert.throws(()=>decodeProject(JSON.stringify({schema:'ruoshui-sculta-project-v1',code,asset:{name:'reference.glb',data:'%%%'}})));
+assert.throws(()=>validateAsset({name:'reference.obj',bytes:new Uint8Array(ASSET_LIMIT+1)}));
+assert.throws(()=>decodeProject(JSON.stringify({schema:'ruoshui-sculta-project-v1',code,asset:null,key:'secret'})));
+console.log('Sculta project validation, roundtrip and bounds: 10 assertions passed');

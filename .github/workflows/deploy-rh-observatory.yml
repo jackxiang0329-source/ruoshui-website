@@ -6,6 +6,9 @@ on:
     paths:
       - 'cloudflare-rh/**'
       - 'scripts/build-rh.mjs'
+      - 'scripts/stage-sculta.mjs'
+      - 'scripts/test-sculta-*'
+      - 'scripts/rhmath-research-hub.mjs'
       - 'scripts/stage-latex.mjs'
       - 'scripts/latex-asset-cache.mjs'
       - 'scripts/build-rh-latex.mjs'
@@ -144,6 +147,10 @@ jobs:
           grep -q '弱水百宝箱 · RUOSHUI TOOLBOX' /tmp/rhmath-home.html
           grep -q 'id="channels"' /tmp/rhmath-home.html
           cmp /tmp/rhmath-home.html dist-rh/index.html
+          for file in index.html workbench.js vendor/version.json vendor/sculta.wasm; do
+            curl --fail --silent --show-error --retry 3 "https://rhmath.pages.dev/sculta/$file" -o /tmp/sculta-verify
+            cmp /tmp/sculta-verify "dist-rh/sculta/$file"
+          done
           curl --fail --silent --show-error https://rhmath.pages.dev/ruoshui-brand.json -o /tmp/ruoshui-brand.json
           cmp /tmp/ruoshui-brand.json dist-rh/ruoshui-brand.json
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/api/health -o /tmp/rhmath-health.json
