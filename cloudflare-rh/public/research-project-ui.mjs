@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -288,14 +288,28 @@ $('result-extract').onclick=()=>run(async()=>{
  status('所选单项原始记录已核验并请求导出；未核验其他记录、未重跑、未导入回执。');
 });
 $('batch-tasks').addEventListener('change',()=>{
- $('batch-preview').textContent='任务选择已变化，请重新检查批量顺序。';
+ $('batch-preview').textContent='任务选择已变化，请重新检查批量顺序。';status('任务选择已变化，原件核验须重新执行。');
 });
+$('batch-files').addEventListener('change',()=>status('所选原件已变化，请重新核验。'));
 $('batch-check').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('batch-tasks'));
  await ensureCurrentVersion(snapshot);
  const plan=planProjectBatch(snapshot,ids);
  showBatchPlan(plan);
  status('批量顺序预检通过；仍须选择并验证原始文件。');
+});
+$('batch-verify-inputs').onclick=()=>run(async()=>{
+ const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);
+ await ensureCurrentVersion(snapshot);
+ const controller=new AbortController();replayAbort=controller;lock(true);status('正在核验批量原件…');
+ try{
+  const result=await verifyProjectBatchInputs(snapshot,ids,files,{signal:controller.signal});
+  controller.signal.throwIfAborted();
+  await ensureCurrentVersion(snapshot);
+  controller.signal.throwIfAborted();
+  showBatchPlan(planProjectBatch(snapshot,ids));
+  status('本次 '+result.inputs.length+' 份原件长度、摘要和结构核验通过；未执行计算，未写入项目。正式执行仍重新核验。');
+ }finally{replayAbort=null;lock(busy)}
 });
 $('batch-run').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);

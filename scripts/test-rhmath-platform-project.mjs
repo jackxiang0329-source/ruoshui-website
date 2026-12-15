@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -197,7 +197,25 @@ const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchStat
 await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);
 await assert.rejects(executeProjectBatch(clean,allIds,[mathSource,mathSource,measureSource],{commit:saveBatch,factory}),/重复/);
 assert.equal(commits,0);
-// 即使坏原件属于末尾任务，结构性错误也必须在任何 Worker 或 CAS 之前阻断。
+{
+ const before=JSON.stringify(clean),report=await verifyProjectBatchInputs(clean,[...allIds].reverse(),[...allFiles].reverse());
+ assert.deepEqual(report.taskIds,allIds);
+ assert.equal(report.totalBytes,allFiles.reduce((n,f)=>n+f.size,0));
+ assert.equal(report.inputs.length,allFiles.length);
+ assert.equal(JSON.stringify(clean),before);
+ assert.equal(commits,0);
+ let reads=0;
+ const tracked=allFiles.map(f=>({name:f.name,size:f.size,arrayBuffer:async()=>{reads++;return f.arrayBuffer()}}));
+ const impossible={name:'wrong.json',size:Math.max(...allFiles.map(f=>f.size))+1,arrayBuffer:async()=>{reads++;throw Error('不得读取')}};
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,[...tracked.slice(0,-1),impossible]),/长度|超限/);
+ assert.equal(reads,0);
+ const stop=new AbortController();stop.abort();
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,tracked,{signal:stop.signal}),/取消/);
+ assert.equal(reads,0);
+ const bytes=new Uint8Array(await allFiles[0].arrayBuffer());bytes[0]^=1;
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,[new File([bytes],allFiles[0].name),...allFiles.slice(1)]),/未登记/);
+}
+ // 即使坏原件属于末尾任务，结构性错误也必须在任何 Worker 或 CAS 之前阻断。
 const badBatchInputs=[
  ['math','{broken','JSON'],
  ['math','[]','单项对象'],
