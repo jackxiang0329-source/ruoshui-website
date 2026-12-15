@@ -308,6 +308,15 @@ if(process.argv.includes('--publication-bundle')){
  console.log('PASS: unified publication package fast contract, historical receipts, rehashed tampering and project unchanged');
 }
 const checkedPublication=await verifyProjectPublicationReference(batchState,asFile(evidence),publicationFile);
+{
+ const aborted=new AbortController();aborted.abort();
+ await assert.rejects(verifyProjectPublicationReference(batchState,asFile(evidence),publicationFile,{signal:aborted.signal}),/取消/);
+ await assert.rejects(prepareProjectPublicationReference(batchState,asFile(evidence),allIds.slice(0,1),{signal:aborted.signal}),/取消/);
+ const controller=new AbortController(),source=asFile(evidence);
+ const interrupted={size:source.size,arrayBuffer:async()=>{const bytes=await source.arrayBuffer();controller.abort();return bytes}};
+ await assert.rejects(verifyProjectResultBundle(batchState,interrupted,{signal:controller.signal}),/取消/);
+}
+
 assert.equal(checkedPublication.records,2);
 assert.equal(checkedPublication.referenceSha256,sha(publication.raw));
 const printable=await prepareProjectPublicationReport(batchState,asFile(evidence),[allIds[2],allIds[0]]);
