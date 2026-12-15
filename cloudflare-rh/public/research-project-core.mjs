@@ -269,6 +269,39 @@ export function planProjectBatch(project,taskIds){
 }
 // 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
 // 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
+export const MAX_BATCH_PROPOSAL_BYTES=16000;
+export function expandProjectBatch(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
+ const chosen=new Set(taskIds),requested=new Set(taskIds),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ need([...chosen].every(i=>byId.has(i)),'批量任务不存在');
+ let changed=true;
+ while(changed){
+  changed=false;
+  const invalidated=affectedTaskIds(p.tasks,chosen);
+  for(const t of p.tasks){
+   if(!chosen.has(t.id))continue;
+   for(const dep of t.dependsOn){
+    if(!chosen.has(dep)&&(!isDirect(byId.get(dep))||invalidated.has(dep))){
+     chosen.add(dep);changed=true;
+     need(chosen.size<=MAX_BATCH_TASKS,'补齐前序后超过8项，请分批执行');
+    }
+   }
+  }
+ }
+ // Reuse the exact execution gate, including derived inputs and unsupported modules.
+ const plan=planProjectBatch(p,[...chosen]);
+ return {projectId:p.id,revision:p.revision,plan,added:plan.filter(t=>!requested.has(t.id)).map(t=>t.id),inputs:[...new Set(plan.map(t=>t.input))]};
+}
+export function createProjectBatchProposal(project,taskIds){
+ const {projectId,revision,plan}=projectBatchResources(project,taskIds);
+ return {schema:'rhmath-project-batch-plan/1',projectId,revision,taskIds:plan.map(t=>t.id)};
+}
+export async function readProjectBatchProposal(project,file,{signal}={}){
+ const {value}=await readRecord(file,MAX_BATCH_PROPOSAL_BYTES,signal);
+ const plan=validateProjectBatchProposal(project,value);
+ checkProjectCancellation(signal);return plan;
+}
 export function projectBatchResources(project,taskIds){
  const p=validateProject(project),plan=planProjectBatch(p,taskIds),files=new Map(p.files.map(f=>[f.sha256,f]));
  const inputs=[...new Set(plan.map(t=>t.input))].map(hash=>{
