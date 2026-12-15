@@ -30,7 +30,7 @@ let browser;try{
  const base='http://127.0.0.1:'+server.address().port+'/toolbox/media.html';
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
   calls.length=0;mode='normal';configured=true;
-  const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport});await page.route('**/*',route=>route.request().url().startsWith(base.replace('/toolbox/media.html','')+'/')?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);await page.waitForFunction(()=>!document.getElementById('resolve').disabled);
   await page.locator('#access').fill('test-access');await page.locator('#consent').check();
   await page.locator('#probe').click();await page.waitForFunction(()=>document.getElementById('probeStatus').textContent.includes('test-only'));
@@ -50,6 +50,9 @@ let browser;try{
   await page.waitForFunction(()=>!document.getElementById('retry').disabled,{},{timeout:10000});
   assert.equal(calls.length,6,'冷却结束不得自动重试');
   mode='slow';await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#cancel').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列已停止'));assert.equal(await page.locator('#results a').count(),0);
+  await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#consent').uncheck();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列已停止'));assert.equal(await page.locator('#results a').count(),0);
+  await page.locator('#consent').check();await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#clear').click();await page.waitForFunction(()=>!document.getElementById('resolve').disabled);assert.equal(await page.locator('#results article').count(),0);assert.equal(await page.locator('#access').inputValue(),'');assert.equal(await page.locator('#status').textContent(),'');assert.equal(await page.locator('#probeStatus').textContent(),'');
+  await page.locator('#access').fill('test-access');await page.locator('#consent').check();
   mode='limited';await page.locator('#url').fill('https://youtube.com/watch?v=clear-cooldown');await page.locator('#resolve').click();
   await page.waitForFunction(()=>document.getElementById('status').textContent.includes('暂停'));
   const countBeforeClear=calls.length;

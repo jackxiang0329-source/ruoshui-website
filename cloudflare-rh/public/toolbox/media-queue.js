@@ -17,13 +17,13 @@ export function createMediaJobs(urls){
  return urls.map((url,index)=>({id:index+1,url,state:'pending',message:'',files:[]}));
 }
 export function mediaFiles(data){
- const safe=(value,label)=>{try{const u=new URL(value);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port)return {url:u.href,label}}catch{}return null};
+ const safe=(value,label)=>{try{if(typeof value!=='string'||value.length>8192)return null;const u=new URL(value),host=u.hostname;if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&host.includes('.')&&!host.endsWith('.')&&!host.includes(':')&&!/^[0-9.]+$/.test(host)&&!/\.(local|internal|localhost|test|invalid|example|onion|home|lan)$/.test(host))return {url:u.href,label:label.slice(0,260)}}catch{}return null};
  if(!data||typeof data!=='object')return [];
  if(['redirect','tunnel'].includes(data.status))return [safe(data.url,typeof data.filename==='string'&&data.filename?'保存：'+data.filename:'打开下载链接')].filter(Boolean);
- if(data.status==='picker'&&Array.isArray(data.picker)&&data.picker.length<=100){
+ if(data.status==='picker'&&Array.isArray(data.picker)&&data.picker.length>=1&&data.picker.length<=100&&data.picker.every(x=>['photo','video','gif'].includes(x?.type))){
   const out=data.picker.map((x,i)=>safe(x?.url,({photo:'图片',video:'视频',gif:'动图'}[x?.type]||'媒体')+' '+(i+1)));
   if(out.some(x=>!x))return [];
-  if(data.audio){const audio=safe(data.audio,typeof data.audioFilename==='string'&&data.audioFilename?data.audioFilename:'保存背景音频');if(audio)out.push(audio)}
+  if(data.audio){const audio=safe(data.audio,typeof data.audioFilename==='string'&&data.audioFilename?data.audioFilename:'保存背景音频');if(!audio)return [];out.push(audio)}
   return out;
  }
  return [];

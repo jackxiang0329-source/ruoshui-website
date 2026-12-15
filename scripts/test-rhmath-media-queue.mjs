@@ -25,3 +25,7 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(new Se
 for(const match of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(match[1]),'missing DOM '+match[1]);
 assert.ok(!/\b(?:localStorage|sessionStorage|indexedDB|window\.open|innerHTML)\b/.test(js));assert.ok(html.includes('src="/toolbox/media.js"'));
 console.log('RHMath 媒体队列：输入去重、串行、部分失败、限流/鉴权暂停、取消/重试及 DOM 契约通过');
+
+for(const bad of ['https://127.0.0.1/x','https://[::1]/x','https://host.local/x','https://example.org./x'])assert.deepEqual(mediaFiles({status:'redirect',url:bad}),[]);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{type:'unknown',url:'https://cdn.example.org/a'}]}),[]);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{type:'video',url:'https://cdn.example.org/a'}],audio:'javascript:alert(1)'}),[]);
