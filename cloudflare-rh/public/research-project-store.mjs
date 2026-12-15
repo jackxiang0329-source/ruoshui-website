@@ -37,7 +37,10 @@ export function createProject(db,p){
 export function commitProject(db,id,revision,command){
  return transaction(db,'readwrite',(s,on,set)=>on(s.get(id),p=>{
   if(!p)throw Error('项目不存在，请刷新');
-  const next=changeProject(p,revision,command);on(s.put(next),()=>set(next));
+  const previousRevision=p.revision,next=changeProject(p,revision,command);
+  // Still check the CAS version, but avoid disk writes for validated no-op commands.
+  if(next.revision===previousRevision){set(next);return}
+  on(s.put(next),()=>set(next));
  }));
 }
 export function deleteProject(db,id,revision){

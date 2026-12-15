@@ -1,0 +1,90 @@
+name: RHMath BusyTeX source capacity candidate
+# Experimental source-link build only, never a production runtime or release gate substitute.
+on:
+  push:
+    branches: ['rhmath/busytex-capacity-source-candidate-20261208', 'rhmath/website-integrated-collector-20261209']
+    paths:
+      - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
+      - 'scripts/build-rhmath-busytex-capacity-candidate.sh'
+      - 'scripts/verify-rhmath-busytex-capacity-candidate.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check candidate scripts
+        run: |
+          bash -n scripts/build-rhmath-busytex-capacity-candidate.sh
+          python3 -m py_compile scripts/verify-rhmath-busytex-capacity-candidate.py
+          python3 scripts/rhmath_compile_diagnostics.py
+      - name: Install upstream build prerequisites
+        timeout-minutes: 25
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 install -y build-essential cmake gperf p7zip-full icu-devtools libarchive-tools libnsl-dev dos2unix bubblewrap texlive-binaries file fonts-dejavu-core
+      - name: Setup upstream Emscripten version
+        uses: mymindstorm/setup-emsdk@v13
+        with:
+          version: '5.0.4'
+      - name: Link combined engine from pinned source and verify actual WASM declaration
+        timeout-minutes: 85
+        run: bash scripts/build-rhmath-busytex-capacity-candidate.sh
+      - name: Preserve experimental candidate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-busytex-source-link-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/rhmath-busytex-capacity
+          if-no-files-found: error
+          retention-days: 7
+  local-browser-diagnostic:
+    needs: source-link
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: cloudflare-rh/latex-workbench
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rhmath-busytex-source-link-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/capacity-candidate
+      - name: Prepare original verified runtime and Chinese resources
+        uses: ./.github/actions/rhmath-chinese-overlay
+      - name: Install browser and PDF validation
+        run: bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"
+      - name: Verify original HTTP asset identity before replacement
+        run: '"$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode assets'
+      - name: Install only experimental binary and matching JS in isolated container
+        run: |
+          test -z "$(docker compose ps -q texlive)"
+          cid="$(docker compose ps -q latex)"
+          test -n "$cid"
+          for name in busytex.js busytex.wasm; do
+            docker cp "$RUNNER_TEMP/capacity-candidate/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+      - name: Actual local Chinese article and book, both engines, with candidate bytes
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json" --capacity-candidate-report "$RUNNER_TEMP/capacity-candidate/candidate.json" 2>&1 | tee "$RUNNER_TEMP/capacity-browser.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rhmath-capacity-browser-diagnostic-not-release
+          path: |
+            ${{ runner.temp }}/capacity-browser.log
+            ${{ runner.temp }}/capacity-candidate/candidate.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Stop isolated candidate
+        if: always()
+        run: docker compose down --remove-orphans

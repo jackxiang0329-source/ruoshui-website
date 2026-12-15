@@ -1,0 +1,104 @@
+name: RHMath Siglum source-level ICU repair
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/patch-rh-siglum-icu-source.py'
+      - '.github/workflows/rhmath-siglum-icu-source.yml'
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    container:
+      image: emscripten/emsdk@sha256:e856cd59d54fd143366c2df314043d63a1ca23ab43521e0f30f9d9a7ce6d43e0
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned upstream build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y gperf icu-devtools file pkg-config perl libarchive-tools cmake p7zip-full git
+          emcc --version
+      - name: Fetch and patch fixed upstream XeTeX ICU source
+        run: |
+          git init "$RUNNER_TEMP/busytex"
+          git -C "$RUNNER_TEMP/busytex" fetch --depth=1 https://github.com/SiglumProject/busytex.git a8028d0aec939ec3778c526c09d3d35669c984bf
+          git -C "$RUNNER_TEMP/busytex" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/busytex" rev-parse HEAD)" = a8028d0aec939ec3778c526c09d3d35669c984bf
+          make -C "$RUNNER_TEMP/busytex" source/texlive.txt
+          python3 -B scripts/patch-rh-siglum-icu-source.py "$RUNNER_TEMP/busytex"
+      - name: Build native helpers and actual WASM
+        run: |
+          make -C "$RUNNER_TEMP/busytex" -j2 native
+          make -C "$RUNNER_TEMP/busytex" -j2 wasm
+          mkdir -p "$RUNNER_TEMP/source-result"
+          cp "$RUNNER_TEMP/busytex/build/wasm/busytex.js" "$RUNNER_TEMP/source-result/icu-rebuilt.js"
+          cp "$RUNNER_TEMP/busytex/build/wasm/busytex.wasm" "$RUNNER_TEMP/source-result/icu-rebuilt.wasm"
+          python3 - "$RUNNER_TEMP/source-result" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          assets={}
+          for name in ("icu-rebuilt.js","icu-rebuilt.wasm"):
+              raw=(root/name).read_bytes()
+              assert 0<len(raw)<=128*1024*1024
+              if name.endswith(".wasm"): assert raw[:8]==b"\x00asm\x01\x00\x00\x00"
+              assets[name]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+          report={"kind":"rhmath-siglum-source-diagnostic","assets":assets}
+          (root/"icu-rebuilt.json").write_text(json.dumps(report)+"\n")
+          print(report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siglum-source-diagnostic-not-release
+          path: ${{ runner.temp }}/source-result
+          if-no-files-found: error
+          retention-days: 14
+  differential:
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Stage exact original SDK resources and ICU data
+        run: |
+          node --input-type=module -e "import {stageLatex} from './scripts/stage-latex.mjs';await stageLatex('dist-rh-latex/static/latex')"
+          node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
+          curl --fail --location --retry 2 --max-time 300 --max-filesize 216558392 https://github.com/SiglumProject/siglum/releases/download/v0.2.2/siglum-runtime-v0.2.2.tar.gz -o "$RUNNER_TEMP/siglum-runtime.tar.gz"
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 21953264 https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d/libs/icu/icu-src/source/data/in/icudt78l.dat -o "$RUNNER_TEMP/icudt78l.dat"
+          python3 -B scripts/stage-rh-siglum-icu-candidate.py "$RUNNER_TEMP/siglum-runtime.tar.gz" "$RUNNER_TEMP/icudt78l.dat" dist-rh-latex/static/latex
+      - uses: actions/download-artifact@v4
+        with:
+          name: siglum-source-diagnostic-not-release
+          path: dist-rh-latex/static/latex
+      - name: Install browser and native control
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils texlive-xetex texlive-fonts-recommended fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/probe-venv"
+          "$RUNNER_TEMP/probe-venv/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/probe-venv/bin/playwright" install --with-deps chromium
+      - name: Actual rebuilt WASM font tests (original formats diagnostic only)
+        env:
+          RHMATH_ICU_PROBE: rebuilt
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-latex-sdk-probe.py'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: siglum-rebuilt-icu-browser-evidence
+          path: ${{ runner.temp }}/rhmath-sdk-probe-rebuilt.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,13 +1,18 @@
+import {nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Siglum 0.2.2 uses one module-global Worker. Keep the entire public API operation
 // exclusive, including pre-scan/network work, until it settles and the instance is unloaded.
 // Cancellation discards the result immediately in the UI; the upstream promises are not abortable.
 export function createEngineGate(onChange=()=>{}){
- let pending=null;
+ let pending=null,blocked=false;
+ const cleanupMessage='旧引擎清理失败，当前页面禁止再次启动编译；请保存或导出工程后刷新页面。';
  const notify=busy=>{try{onChange(busy)}catch{}};
  return {
-  get busy(){return pending!==null},
+  get busy(){return pending!==null||blocked},
+  get blocked(){return blocked},
+  get waitMessage(){return blocked?cleanupMessage:'上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。'},
   async run(create,signal,operation){
    signal.throwIfAborted();
+   if(blocked)throw Error(cleanupMessage);
    if(pending)throw Error('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');
    const token={};pending=token;notify(true);
    let compiler;
@@ -19,8 +24,15 @@ export function createEngineGate(onChange=()=>{}){
    }finally{
     // Do not unload a live worker while its callbacks may still post messages to it.
     // A rejected operation is also cleaned up before releasing the gate.
-    try{await compiler?.unload()}catch{}
-    if(pending===token){pending=null;notify(false)}
+    try{await compiler?.unload()}
+    catch(cause){
+     // The upstream Worker is module-global. A failed unload is not proof
+     // that its callbacks or memory were released. Fail closed for this page.
+     blocked=true;
+     throw new Error(cleanupMessage,{cause});
+    }finally{
+     if(pending===token){pending=null;notify(blocked)}
+    }
    }
   }
  };
@@ -57,7 +69,7 @@ export function createEngineTrace(){
   const line=raw.length>600?raw.slice(0,300)+' … '+raw.slice(-295):raw;
   if(tail.length===64){tail.shift();discarded++}
   tail.push(line);
-  if(/\[TeX ERR\]|fontconfig|failed to load|memory access out of bounds|abort\(/i.test(raw)){
+  if(nativeFontRuntimeFailure(raw)||runtimeCapacityFailure(raw)||/\[TeX ERR\]|fontconfig|failed to load|abort\(/i.test(raw)){
    if(errors.length===24){errors.shift();discardedErrors++}
    errors.push(line);
   }

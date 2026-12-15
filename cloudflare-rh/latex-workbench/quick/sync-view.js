@@ -24,7 +24,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    canvas.replaceChildren(sheet);info.textContent='PDF 预览：第 '+n+' / '+current.numPages+' 页';if(marker?.page===n&&supported)info.textContent+=' · 已定位 '+marker.path+':'+marker.line+(match?.total>1?'（命中 '+match.ordinal+'/'+match.total+'；再次点击源码定位查看下一页）':'');if(points.length&&!supported)info.textContent+='（此页非标准坐标，定位已关闭）';
   }catch(e){if(g===generation&&r===renderSeq){info.textContent='定位预览失败：'+e.message;onPreviewFailure();}}finally{if(rendering===localTask)rendering=null;try{pdfPage?.cleanup()}catch{}}
  }
- async function open(pdf,sync,plan){
+ async function open(pdf,sync,plan,{allowXdv=false}={}){
   clear();const g=generation;root.hidden=false;info.textContent='正在读取真实 PDF…';
   try{
    const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');if(g!==generation)return;pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;
@@ -32,16 +32,19 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    const opened=await loading.promise;if(g!==generation)return;doc=opened;navigation.attach(opened);buttons();await draw();
    if(g!==generation)return;
    if(!sync){pointInfo.textContent='未返回 SyncTeX；分页、缩放及下载不受影响。';return}
-   try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');index=createSyncIndex(points);pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
+   try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain,'project',{allowXdv}),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');index=createSyncIndex(points);pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
    catch(e){if(g===generation){points=[];index=null;match=null;buttons();pointInfo.textContent='SyncTeX 定位不可用：'+e.message+'；PDF 预览及原文件下载不受影响。'}}
   }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；已提供浏览器原生预览及下载。';onPreviewFailure();doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
  }
 
- prev.onclick=()=>{if(doc&&page>1){marker=null;match=null;page--;void draw()}};
- next.onclick=()=>{if(doc&&page<doc.numPages){marker=null;match=null;page++;void draw()}};
- function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;marker=null;match=null;void draw()}
+ prev.onclick=()=>{if(doc&&page>1){navigation.invalidateJump();marker=null;match=null;page--;void draw()}};
+ next.onclick=()=>{if(doc&&page<doc.numPages){navigation.invalidateJump();marker=null;match=null;page++;void draw()}};
+ function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}navigation.invalidateJump();page=n;marker=null;match=null;void draw()}
  pageGo.onclick=go;pageInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
  zoom.onchange=()=>{zoomLevel=Number(zoom.value)||1;void draw()};
- forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;pointInfo.textContent='当前源码行没有匹配的 SyncTeX 点，请选择实际排版的正文行。';void draw();return}pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';match=hit;page=hit.point.page;marker=hit.point;void draw()};
+ // Keep the editor's focused caret when the pointer activates source navigation.
+ // Keyboard activation remains available; only primary mouse focus transfer is suppressed.
+ forward.addEventListener('mousedown',event=>{if(event.button===0&&!forward.disabled)event.preventDefault()});
+ forward.onclick=()=>{if(!doc||!points.length)return;navigation.invalidateJump();const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;pointInfo.textContent='当前源码行 '+path+':'+line+' 没有匹配的 SyncTeX 点，请选择实际排版的正文行。';void draw();return}pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';match=hit;page=hit.point.page;marker=hit.point;void draw()};
  buttons();return {clear,open};
 }

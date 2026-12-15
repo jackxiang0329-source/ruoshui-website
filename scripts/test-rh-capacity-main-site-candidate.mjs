@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {CONTROL_RELEASE,CANDIDATE_RELEASE,CONTROL,CANDIDATE,SOURCE_CHECKOUT,candidatePins,validateCandidateReport} from './stage-rh-capacity-main-site-candidate.mjs';
+const original=await readFile(new URL('../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs',import.meta.url),'utf8'),next=candidatePins(original);
+const before=await import('data:text/javascript;base64,'+Buffer.from(original).toString('base64')),after=await import('data:text/javascript;base64,'+Buffer.from(next).toString('base64'));
+assert.equal(before.RELEASE,CONTROL_RELEASE);assert.equal(after.RELEASE,CANDIDATE_RELEASE);
+assert.equal(Object.keys(after.ASSETS).length,15);
+for(const [name,pin] of Object.entries(before.ASSETS))assert.deepEqual(after.ASSETS[name],CANDIDATE[name]??pin);
+for(const [name,pin] of Object.entries(CONTROL))assert.deepEqual(before.ASSETS[name],pin);
+assert.throws(()=>candidatePins(next));assert.throws(()=>candidatePins(original.replace(CONTROL['busytex.wasm'].sha256,'0'.repeat(64))));
+assert.throws(()=>before.validateOverlayReport(after.bridgeReport()));assert.throws(()=>after.validateOverlayReport(before.bridgeReport()));
+const report={schema:'rhmath-busytex-capacity-candidate/1',checkout:SOURCE_CHECKOUT,sourceCommit:'d45c17bf9e9cff60b1092024730561b51777d453',emscripten:'5.0.4',memory:{status:'declared',memories:[{origin:'defined',minimumBytes:67108864,maximumBytes:805306368,shared:false}]},files:CANDIDATE};
+validateCandidateReport(report);
+for(const bad of [{...report,checkout:'wrong'},{...report,memory:{status:'declared',memories:[]}},{...report,files:CONTROL}])assert.throws(()=>validateCandidateReport(bad));
+console.log('PASS: distinct candidate identity, 13 unchanged assets, source provenance, fail-closed mismatch (static test only)');

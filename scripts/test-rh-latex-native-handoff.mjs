@@ -588,6 +588,9 @@ for(const level of [0,6]){
  assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text').total,150);
  assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text',100).rows.length,50);
  assert.equal(searchNativeArchiveFiles(catalog,'','main').total,154);
+ assert.equal(searchNativeArchiveFiles(catalog,'chapter149','main').rows[0].path,'chapters/chapter149.tex');
+ assert.equal(searchNativeArchiveFiles(catalog,'chapter149','main').rows[0].mainCandidate,true);
+ assert.equal(searchNativeArchiveFiles(catalog,'plot','main').total,0);
  assert.equal(searchNativeArchiveFiles(catalog,'plot','text').total,0);
  assert.equal(await catalog.readText('other.tex'),'另一份中文主文件');
  await assert.rejects(()=>catalog.readText('binary.tex'),/UTF-8/);

@@ -1,11 +1,23 @@
 import {createDeferredAction} from '../latex-workbench/quick/persistence.mjs';
 // Exact input comparison, not an incremental TeX engine. File/Blob objects are immutable.
 // Re-imported identical files intentionally miss the cache; no filename-only or timestamp-only matches.
-export function compileIdentity(prepared,files){
- return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,files:new Map(files)};
+const runtimeModes=new Set(['siglum-shared','siglum-isolated','busytex']);
+export function compileRuntimeOptions(unified,isolated){
+ if(typeof unified!=='boolean'||typeof isolated!=='boolean')throw Error('无效编译运行模式');
+ return Object.freeze({runtimeMode:unified?'busytex':isolated?'siglum-isolated':'siglum-shared',unifiedRuntime:unified,isolated:unified||isolated});
+}
+// A native result has no browser runtime identity. Changing browser runtime
+// must not invalidate that independent native artifact.
+export function runtimeResultIsObsolete(identity,nextRuntimeMode){
+ if(!runtimeModes.has(nextRuntimeMode))throw Error('无效编译运行模式');
+ return runtimeModes.has(identity?.runtimeMode)&&identity.runtimeMode!==nextRuntimeMode;
+}
+export function compileIdentity(prepared,files,runtimeMode='siglum-shared'){
+ if(!runtimeModes.has(runtimeMode))throw Error('无效编译运行模式');
+ return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,files:new Map(files),runtimeMode};
 }
 export function sameCompileInput(a,b){
- if(!a||!b||a.doc!==b.doc||a.name!==b.name||a.engine!==b.engine||a.files.size!==b.files.size)return false;
+ if(!a||!b||a.doc!==b.doc||a.name!==b.name||a.engine!==b.engine||!runtimeModes.has(a.runtimeMode)||a.runtimeMode!==b.runtimeMode||a.files.size!==b.files.size)return false;
  for(const [path,file] of a.files)if(!b.files.has(path)||b.files.get(path)!==file)return false;
  return true;
 }

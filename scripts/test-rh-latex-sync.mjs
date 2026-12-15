@@ -59,3 +59,23 @@ assert.equal(sourceLineRange(mixedLines,6),null);
 assert.equal(sourceLineRange(mixedLines,0),null);
 assert.equal(sourceLine(null,0),null);
 assert.equal(sourceLineRange(null,1),null);
+
+// The verified unified XeLaTeX browser conversion uses the same fixed XDV
+// origin as the independent editor. Legacy/native/imported results do not
+// gain this permission merely by declaring XeLaTeX or including XDV text.
+{
+ const xdv=raw.replace('Output:pdf','Output:xdv').replaceAll('Offset:0','Offset:4736287');
+ const compiled={...identity,engine:'xelatex',runtimeMode:'busytex'};
+ const result=locateSync(xdv,compiled,compiled.doc,'tex');
+ assert.equal(result.points.length,2);
+ assert.deepEqual(result.points.map(p=>[p.path,p.line,p.page]),[['main.tex',3,1],['sections/proof.tex',1,2]]);
+ assert.ok(Math.abs(result.points[0].x-ok.points[0].x-72)<0.001);
+ assert.ok(Math.abs(result.points[0].y-ok.points[0].y-72)<0.001);
+ for(const mode of [undefined,'siglum-shared','siglum-isolated','native'])assert.equal(locateSync(xdv,{...compiled,runtimeMode:mode},compiled.doc,'tex').points.length,0);
+ for(const engine of ['pdflatex','lualatex',undefined])assert.equal(locateSync(xdv,{...compiled,engine},compiled.doc,'tex').points.length,0);
+ for(const invalid of [xdv.replace('X Offset:4736287','X Offset:0'),xdv.replace('Unit:1','Unit:2'),xdv.replace('Output:xdv','Output:xdv\nOutput:xdv')])assert.equal(locateSync(invalid,compiled,compiled.doc,'tex').points.length,0);
+ assert.equal(locateSync(xdv,compiled,'changed','tex').points.length,0);
+ assert.equal(locateSync(xdv,compiled,compiled.doc,'markdown').points.length,0);
+ assert.equal(locateSync(raw,compiled,compiled.doc,'tex').points.length,2);
+ assert.equal(locateLargeSync(xdv,{files:[{path:'main.tex',readable:true},{path:'sections/proof.tex',readable:true}]},'main.tex','xelatex').points.length,0);
+}

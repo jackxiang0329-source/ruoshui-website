@@ -144,6 +144,27 @@ await assert.rejects(()=>readCatalog(guides,new URLSearchParams(),{fetcher:async
 const staleResponse=await readCatalog(guides,new URLSearchParams(),{fetcher:async()=>Response.json({total:1,items:[{id:'A'}]},{headers:{'X-Open-Math-Cache':'stale','X-Open-Math-Cached-At':'2026-11-28T00:00:00Z'}})});
 assert.ok(staleResponse.stale&&catalogNotice(staleResponse).includes('此前成功'));
 
+// Offline fallback must not turn user cancellation into stale results.
+{
+ const sampleGuides={
+  a:{title:'拓扑',field:'拓扑学'},b:{title:'辛几何',field:'辛几何'},
+  c:{title:'信息',field:'信息论'},d:{title:'偏微分方程',field:'偏微分方程'}
+ };
+ for(const [field,want] of [['General Topology','a'],[' general topology ','a'],['拓扑学','a'],['Geometry','b'],['Computer Science','c'],['Analysis','d']])
+  assert.deepEqual(offlineCatalog(sampleGuides,new URLSearchParams({field})).items.map(x=>x.id),[want]);
+ for(const [params,want] of [[{limit:'1',offset:'1'},['b']],[{limit:'1.5',offset:'-1'},['a','b','c','d']],[{offset:'Infinity'},['a','b','c','d']],[{offset:'9'},[]],[{limit:'1e2'},['a','b','c','d']],[{offset:'9007199254740992'},['a','b','c','d']]])
+  assert.deepEqual(offlineCatalog(sampleGuides,new URLSearchParams(params)).items.map(x=>x.id),want);
+ const cancelled=new AbortController();cancelled.abort();let called=false;
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{signal:cancelled.signal,fetcher:async()=>{called=true;throw Error('unexpected request')}}),{name:'AbortError'});
+ assert.equal(called,false);
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{fetcher:async()=>{throw new DOMException('cancelled','AbortError')}}),{name:'AbortError'});
+ const during=new AbortController();
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{signal:during.signal,fetcher:async()=>({ok:true,json:async()=>{during.abort();return {total:1,items:[{id:'a'}]}}})}),{name:'AbortError'});
+ assert.equal((await readCatalog(sampleGuides,new URLSearchParams(),{fetcher:async()=>{throw Error('network')}})).offline,true);
+ console.log('开放数学离线学科、分页与请求取消17项回归通过');
+}
+
+
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
@@ -207,6 +228,46 @@ assert.ok(cat().items.every(x=>!Object.hasOwn(x,'solved')&&!Object.hasOwn(x,'liv
 assert.ok(globalModule.relatedGuides(merged.rows.find(x=>x.id==='source-erdos-5'),guides).length>0);
 assert.ok(html.includes('id="catalogMode"')&&html.includes('id="omGlobalSources"'));
 console.log('Independent multi-source index regression checks passed');
+
+// Independent catalog uses the same pagination and cancellation rules as fallback.
+{
+ const sampleGuides={a:{title:'甲',field:'数论'},b:{title:'乙',field:'数论'},c:{title:'丙',field:'数论'}};
+ const sampleIndex={rows:[],complete:true};
+ const query=p=>globalModule.globalCatalog(sampleGuides,sampleIndex,new URLSearchParams(p));
+ for(const [params,want] of [[{limit:'1',offset:'1'},['b']],[{limit:'1.5',offset:'-1'},['a','b','c']],[{limit:'1e2'},['a','b','c']],[{offset:'Infinity'},['a','b','c']],[{offset:'9'},[]],[{offset:'9007199254740992'},['a','b','c']],[{limit:'0'},['a']]]){
+  assert.deepEqual(query(params).items.map(x=>x.id),want);
+  assert.deepEqual(query(params).items.map(x=>x.id),offlineCatalog(sampleGuides,new URLSearchParams(params)).items.map(x=>x.id));
+ }
+ const partial=globalModule.globalCatalog(sampleGuides,{...sampleIndex,missingIndexes:['/open-math-formal-manifest.json']},new URLSearchParams());
+ assert.equal(partial.partialIndex,true);assert.deepEqual(partial.missingIndexes,['/open-math-formal-manifest.json']);
+ assert.ok(globalModule.globalNotice(partial).includes('下次读取将重新尝试'));
+ assert.equal(query({}).partialIndex,false);
+ const fresh=await import('data:text/javascript;base64,'+Buffer.from(globalSrc.replace('./open-math-offline.js',offlineModuleURL)+'\n// partial-cache-test').toString('base64'));
+ const oldFetch=globalThis.fetch;let requests=0,abort=null;
+ try{
+  globalThis.fetch=async path=>{
+   requests++;abort?.abort();
+   if(['/open-math-erdos-index.json','/open-math-global-index.json','/open-math-thesis-index.json'].includes(path))return Response.json({schema:1,rows:[]});
+   return new Response('{}',{status:503});
+  };
+  const pre=new AbortController();pre.abort();
+  await assert.rejects(fresh.readGlobalCatalog(sampleGuides,new URLSearchParams(),{signal:pre.signal}),{name:'AbortError'});
+  assert.equal(requests,0);
+  abort=new AbortController();
+  const cancelled=fresh.readGlobalCatalog(sampleGuides,new URLSearchParams(),{signal:abort.signal});
+  const shared=fresh.readGlobalCatalog(sampleGuides,new URLSearchParams());
+  await assert.rejects(cancelled,{name:'AbortError'});
+  const result=await shared;
+  assert.equal(requests,8);
+  assert.equal(result.partialIndex,true);assert.equal(result.missingIndexes.length,5);
+  assert.equal(result.total,3);
+  abort=null;
+  await fresh.readGlobalCatalog(sampleGuides,new URLSearchParams());
+  assert.equal(requests,16);
+ }finally{globalThis.fetch=oldFetch}
+ console.log('独立目录分页、部分索引重试与共享读取取消26项回归通过');
+}
+
 
 
 const thesisIndex=JSON.parse(await readFile(new URL('../public/open-math-thesis-index.json',import.meta.url),'utf8'));

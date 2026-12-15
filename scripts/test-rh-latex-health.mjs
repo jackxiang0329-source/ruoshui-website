@@ -100,3 +100,52 @@ for(const field of ['log','error','engineTrace']){
  assert.equal(classifyProbe(result,valid).outcome,'failed',field);
 }
 assert.equal(classifyProbe({...successfulProbe,engineTrace:'Mounted font bundle'},valid).outcome,'passed');
+
+// Verified complete BusyTeX pass transcript settles only earlier TeX notices.
+// The legacy self-test and incomplete or faulty unified evidence stay strict.
+{
+ const pass=(log,stdout='')=>({cmd:'pdflatex main.tex',exit_code:0,texmflog:'',missfontlog:'',log,stdout,stderr:''});
+ const rows=[pass('','LaTeX Warning: There were undefined references.'),pass('Output written on main.pdf')];
+ const transcript=rows.map(p=>[`$ ${p.cmd}`,'EXITCODE: 0','','TEXMFLOG:',p.texmflog,'==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n');
+ const result={success:true,pdf:new Uint8Array(5),log:transcript,qualityPasses:rows};
+ assert.equal(classifyProbe(result,valid).outcome,'failed');
+ assert.equal(classifyProbe(result,valid,{unified:true}).outcome,'passed');
+ for(const bad of [{...result,qualityPasses:null},{...result,qualityPasses:[rows[1]]},{...result,log:transcript+'\nextra'},{...result,engineTrace:'not enough memo\nry for buffer allocation'}])assert.equal(classifyProbe(bad,valid,{unified:true}).outcome,'failed');
+ const tested=await runRuntimeCases({signal,pdfValid:valid,unified:true,run:async()=>result});
+ assert.equal(tested.length,5);assert.ok(tested.every(x=>x.outcome==='passed'));
+}
+
+ // Runtime-specific self-tests must not dispatch unsupported Arphic or silently omit Lua.
+ {
+  const basic=runtimeCases('basic',{unified:true}),deep=runtimeCases('extended',{unified:true});
+  assert.deepEqual(basic.map(x=>x.id),['pdf-basic','xe-basic','xe-chinese','lua-basic','lua-chinese']);
+  assert.equal(deep.length,9);assert.deepEqual(deep.slice(-3).map(x=>x.id),['lua-reference','lua-bibtex','lua-book']);
+  assert.ok([...basic,...deep].every(x=>!x.arphic));
+  assert.equal(basic.at(-1).engine,'lualatex');
+  assert.ok(basic.at(-1).files['sections/proof.tex'].includes('RHMathChildMarker'));
+  assert.deepEqual(missingMarkers('lua-chinese','RHMathXeChinese 中文编译验收 RHMathChildMarker 中文证明'),[]);
+  assert.deepEqual(missingMarkers('lua-book',''),missingMarkers('xe-book',''));
+  const seen=[];
+  const outcome=await runRuntimeCases({suite:'extended',unified:true,signal,pdfValid:valid,
+   run:async item=>{seen.push(item);return {...successfulProbe}},
+   extractText:async()=>fixtureText[seen.length<=6?seen.length-1:[3,4,5][seen.length-7]]});
+  assert.deepEqual(seen.map(x=>x.id),deep.map(x=>x.id));
+  assert.ok(outcome.every(x=>x.outcome==='passed'&&x.textVerified));
+  assert.equal(runtimeCases().length,4);assert.equal(runtimeCases('extended').length,6);
+ }
+
+// Portable reports preserve a fixed category, never the private/raw diagnostic.
+{
+ const limit='Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!';
+ for(const [fault,kind] of [[limit,'runtime-capacity'],[nativeTrace,'native-font-runtime']]){
+  for(const field of ['error','log','engineTrace'])for(const success of [false,true]){
+   const report=classifyProbe({...successfulProbe,success,[field]:fault},valid,{unified:true});
+   assert.equal(report.outcome,'failed');assert.equal(report.failureKind,kind);
+   assert.ok(!JSON.stringify(report).includes(fault));
+  }
+  const rows=await runRuntimeCases({signal,pdfValid:valid,run:async()=>{throw Error(fault)}});
+  assert.ok(rows.every(r=>r.outcome==='failed'&&r.failureKind===kind));
+  assert.ok(!JSON.stringify(rows).includes(fault));
+ }
+ assert.equal(classifyProbe({success:false,error:'unknown synthetic error'},valid).failureKind,'tex-failure');
+}

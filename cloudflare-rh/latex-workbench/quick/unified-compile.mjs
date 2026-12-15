@@ -1,6 +1,6 @@
 // 统一主站与独立工作台的编译请求；不接收外部地址、任意引擎或 shell 参数。
 import {compileSnapshot,scanProjectProfile,validate,pdfOK} from './policy.mjs';
-import {boundedLog,resultQualityWarnings,failureSummary,passReport,compileOptions} from './busytex-contract.mjs';
+import {boundedLog,resultQualityWarnings,failureSummary,passReport,compileOptions,verifiedPassEvidence} from './busytex-contract.mjs';
 import {decodeSync} from './synctex.mjs';
 export const UNIFIED_PROTOCOL='rhmath-busytex-session-v1';
 export {RELEASE as UNIFIED_RUNTIME} from './unified-runtime-pins.mjs';
@@ -25,10 +25,11 @@ export async function unifiedResult(result){
  const trace=boundedLog([passReport(result?.logs).text,failureSummary(result)].filter(Boolean).join('\n'),56000).text;
  const log=boundedLog(result?.log).text;
  if(!pdfOK(result))return {runtime:UNIFIED_RUNTIME,success:false,error:boundedLog(result?.error||'BusyTeX 未返回完整成功 PDF',12000).text,log,engineTrace:trace};
- const warnings=resultQualityWarnings(result);
+ const warnings=resultQualityWarnings(result),qualityPasses=verifiedPassEvidence(result);
  // 不把有警告的 PDF 包装成无警告成功；保留完整日志，供主站严格判断。
- const error=warnings.length?'统一引擎日志待核验：'+warnings.map(w=>w.message).join('；').slice(0,8000):'';
+ const blocking=warnings.filter(w=>w.code!=='layout');
+ const error=blocking.length?'统一引擎日志待核验：'+blocking.map(w=>w.message).join('；').slice(0,8000):'';
  let syncTexData=null;
  try{const raw=result.synctex instanceof ArrayBuffer?new Uint8Array(result.synctex):result.synctex;if(raw instanceof Uint8Array&&raw.length)syncTexData=await decodeSync(raw)}catch{}
- return {runtime:UNIFIED_RUNTIME,success:true,pdf:new Uint8Array(result.pdf),log,error,engineTrace:trace,syncTexData};
+ return {runtime:UNIFIED_RUNTIME,success:true,pdf:new Uint8Array(result.pdf),log,error,engineTrace:trace,syncTexData,qualityPasses};
 }

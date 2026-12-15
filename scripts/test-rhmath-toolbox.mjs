@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import {TOOLS,execute} from '../cloudflare-rh/public/toolbox/toolbox-core.js';
 assert.equal(new Set(TOOLS.map(t=>t.id)).size,TOOLS.length);
+import {filterToolDirectory,toolDirectoryHref,resolveToolDirectoryEntry} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
+const navFixture=[{id:'json-format',title:'JSON 格式化',category:'develop'},{id:'pdf-audit',title:'PDF 审计',category:'private'},{id:'bad/id',title:'JSON',category:'develop'}];
+assert.deepEqual(filterToolDirectory(navFixture,'ＪＳＯＮ 开发','',{develop:'开发'}).map(t=>t.id),['json-format']);
+assert.deepEqual(filterToolDirectory(navFixture,'格式化 JSON','private').map(t=>t.id),[]);
+assert.deepEqual(filterToolDirectory(navFixture,'','').map(t=>t.id),['json-format','pdf-audit']);
+assert.equal(toolDirectoryHref('json-format'),'/toolbox/?tool=json-format');
+assert.throws(()=>toolDirectoryHref('x&password=secret'));
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=json-format&password=secret'),navFixture[0]);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=json-format&tool=pdf-audit'),null);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=unknown'),null);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=bad%2Fid'),null);
 const tests=[
  ['calculator',['sqrt(9)+2^3'],'11'],['calculator',['-2^2'],'-4'],['calculator',['2^3^2'],'512'],
  ['md5',[''],'d41d8cd98f00b204e9800998ecf8427e'],['md5',['abc'],'900150983cd24fb0d6963f7d28e17f72'],['md5',['message digest'],'f96b697d7cb7938d525a2f31aaf161d0'],
@@ -57,6 +68,25 @@ assert.equal(findElements('118')[0].symbol,'Og');
 assert.equal(findElements('铀')[0].z,92);
 assert.equal(findElements('')[0].symbol,'H');
 assert.equal(findElements('xyz').length,0);
+
+{
+ const get=q=>findElements(q).map(e=>e.z);
+ assert.deepEqual(get('周期2'),[3,4,5,6,7,8,9,10]);
+ assert.deepEqual(get('group:18'),[2,10,18,36,54,86,118]);
+ assert.deepEqual(get('周期4,族8'),[26]);
+ assert.deepEqual(get('２６'),[26]);
+ assert.deepEqual(get('57–71'),Array.from({length:15},(_,i)=>57+i));
+ assert.deepEqual(get('镧系'),Array.from({length:15},(_,i)=>57+i));
+ assert.deepEqual(get('actinides'),Array.from({length:15},(_,i)=>89+i));
+ assert.deepEqual(get('镧系,族3'),[]);
+ assert.deepEqual(get('period 7, 89-92'),[89,90,91,92]);
+ assert.deepEqual(get('Fe,period4'),[26]);
+ assert.deepEqual(get('xyz'),[]);
+ assert.deepEqual(get(''),Array.from({length:118},(_,i)=>i+1));
+ for(const q of ['周期8','group0','group19','118-1','0-4','1-119','周期2,period3','Fe,unknown','Fe,','Fe,,族8','1,2','1'.repeat(161)])assert.throws(()=>get(q));
+ console.log('周期表组合筛选24项回归通过');
+}
+
 assert.equal(new Set(ELEMENTS.map(e=>e.tableRow+','+e.tableColumn)).size,118);
 for(const e of ELEMENTS.filter(e=>e.tableRow>=8))assert.equal(e.group,null);
 const tree=parseOutline('root\n  child\n    leaf\n  sibling');
@@ -88,7 +118,7 @@ for(const id of ['project-name','english-name','nickname']){
 assert.match(await execute('face-text',['你好','happy']),/你好/);
 console.log('Life utility calculation, name uniqueness and text diff checks passed.');
 
-import {fileKind,apkDirectory} from '../cloudflare-rh/public/toolbox/toolbox-file-audit.js';
+import {fileKind,apkDirectory,auditFile,normalizeExpectedSha256,compareFileSha256} from '../cloudflare-rh/public/toolbox/toolbox-file-audit.js';
 // Independent stored ZIP fixture, with CRC32, no npm dependency in toolbox-core CI.
 function zipSync(entries){
  const chunks=[],central=[];let offset=0;
@@ -111,6 +141,30 @@ assert.throws(()=>apkDirectory(zipSync({'not-apk.txt':Uint8Array.of(1)})));
 assert.throws(()=>apkDirectory(zipSync({'AndroidManifest.xml':Uint8Array.of(1),'../bad':Uint8Array.of(1)})));
 assert.throws(()=>apkDirectory(apkFixture.slice(0,-1)));
 console.log('File header and APK directory structural regression passed.');
+
+const expectedHash='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+assert.equal(compareFileSha256(expectedHash).checksumStatus,'not-provided');
+assert.equal(compareFileSha256(expectedHash,expectedHash).checksumStatus,'matched');
+assert.equal(compareFileSha256(expectedHash,' '+expectedHash.toUpperCase()+'\n').checksumStatus,'matched');
+assert.equal(compareFileSha256(expectedHash,'0'.repeat(64)).checksumStatus,'mismatch');
+assert.equal(compareFileSha256(expectedHash,'').expectedSha256,null);
+assert.equal(compareFileSha256(expectedHash,expectedHash.toUpperCase()).expectedSha256,expectedHash);
+for(const x of ['bad',expectedHash+'  filename',expectedHash.slice(1),expectedHash+'0','g'.repeat(64),null,42,' '.repeat(257)])assert.throws(()=>normalizeExpectedSha256(x));
+assert.throws(()=>compareFileSha256('bad',expectedHash));
+const audited=JSON.parse(await auditFile('file-audit',new File(['abc'],'renamed.txt'),expectedHash));
+assert.equal(audited.sha256,expectedHash);
+assert.equal(audited.checksumStatus,'matched');
+assert.equal(audited.size,3);
+assert.equal(JSON.parse(await auditFile('file-audit',new File(['abc'],'different.txt'),'0'.repeat(64))).checksumStatus,'mismatch');
+assert.equal(JSON.parse(await auditFile('file-audit',new File(['abc'],'a.txt'))).checksumStatus,'not-provided');
+await assert.rejects(auditFile('file-audit',new File(['abc'],'a.txt'),'bad'),/64位/);
+await assert.rejects(auditFile('file-audit',new File([],'empty.txt')),/非空/);
+await assert.rejects(auditFile('invalid',new File(['abc'],'a.txt')),/未知/);
+const apkAudit=JSON.parse(await auditFile('apk-audit',new File([apkFixture],'test.apk')));
+assert.equal(apkAudit.entries,4);
+assert.equal(JSON.parse(await auditFile('apk-audit',new File([apkFixture],'test.apk'),apkAudit.sha256)).checksumStatus,'matched');
+console.log('文件与APK预期 SHA-256 核验回归通过。');
+
 
 import {gridBounds} from '../cloudflare-rh/public/toolbox/toolbox-local-ocr.js';
 assert.deepEqual(gridBounds('0,20,60,100'),[0,20,60,100]);
@@ -230,17 +284,19 @@ console.log('Selected radical, playful text mapping and classical name reference
 
 // Evaluate the actual entry module with a minimal DOM shim in dependency-free preflight.
 // Detect top-level TDZ/duplicate IDs and catalog initialization, not browser rendering.
-const entries=new Map(),makeNode=()=>({value:'',textContent:'',children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},addEventListener(){}});
+const entries=new Map(),makeNode=()=>({value:'',textContent:'',children:[],dataset:{},attributes:{},replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},addEventListener(){},setAttribute(k,v){this.attributes[k]=v},querySelectorAll(selector){assert.equal(selector,'button[data-tool-id]');return this.children.filter(x=>x.dataset.toolId)}});
 const originalGlobals={document:globalThis.document,window:globalThis.window,location:globalThis.location};
 try{
  globalThis.document={getElementById:id=>{if(!entries.has(id))entries.set(id,makeNode());return entries.get(id)},createElement:makeNode};
  globalThis.window={addEventListener(){}};
- globalThis.location={href:'https://example.invalid/toolbox/index.html'};
+ globalThis.location={href:'https://example.invalid/toolbox/index.html',search:''};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
  assert.equal(entries.get('count').textContent,'171 项本地工具 + 18 项私有服务工具');
  const children=entries.get('catalog').children;
  assert.equal(children.length,189);
  assert.equal(new Set(children.map(x=>x.textContent)).size,189);
+ assert.equal(new Set(children.map(x=>x.dataset.toolId)).size,189);
+ assert.ok(children.every(x=>x.attributes['aria-pressed']==='false'));
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -381,3 +437,13 @@ const unique=await lookupCountry('1.0.0.3',async()=>query4);
 assert.equal(unique.status,'matched');assert.equal(unique.countryCode,'AU');assert.equal(unique.conflictingRanges,1);
 }
 console.log('2352 regional postal records, IPv4/IPv6 parsing, strict audit, query conflict isolation and local geolocation passed.');
+
+// Lazy reference dataset tools retain exactly the public execute() result contract.
+for(const [id,args,expected] of [
+ ['postal-code-lookup',['100000','all'],postalLookup('100000','all')],
+ ['food-nutrition-lookup',['香蕉','150','all'],foodLookup('香蕉','150','all')],
+ ['telephone-area',['010'],areaLookup('010')],
+ ['plate-province',['粤B'],plateLookup('粤B')],
+ ['school-list-import',['学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','示例','custom','all'],schoolLookup('学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','示例','custom','all')]
+])assert.deepEqual(JSON.parse(await execute(id,args)),expected,id);
+console.log('Five on-demand reference tools preserve exact execution results.');

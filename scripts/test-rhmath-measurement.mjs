@@ -4,6 +4,11 @@ function measurementTests(api){
  for(const [v,a,b,w] of [[100,"cm","m",1],[1,"m/s","km/h",3.6],[1,"N","kg*m/s^2",1],[1,"L","cm^3",1000],[1,"MPa","Pa",1e6],[1,"eV","J",1.602176634e-19],[1,"mol/L","mol/m^3",1000],[1,"μm","nm",1000],[180,"deg","rad",Math.PI]])ok(near(api.convert(v,a,b),w),"conversion "+a);
  for(const u of ["°C","m//s","m^100","m^0.5","kg m","m s","unknown","__proto__"])bad(()=>api.unit(u),"bad unit "+u);
  bad(()=>api.convert(1,"kg","m"),"dimension mismatch");
+ // Temperature offsets apply only to standalone absolute conversions, never to uncertainty.
+ for(const [v,a,b,w] of [[0,"°C","K",273.15],[100,"℃","℉",212],[32,"°F","°C",0],[-40,"°C","°F",-40],[-273.15,"°C","K",0],[-459.67,"°F","K",0],[0,"K","°F",-459.67],[10,"Δ°C","Δ°F",18],[18,"Δ°F","ΔK",10],[-18,"Δ°F","Δ°C",-10],[0,"ΔK","Δ°F",0],[25,"°C","°C",25]])ok(near(api.convert(v,a,b),w),"temperature "+a+" -> "+b);
+ for(const [v,a,b] of [[-274,"°C","K"],[-460,"°F","°C"],[-1,"K","°C"],[-274,"°C","°C"],[1,"Δ°C","K"],[1,"°F","Δ°F"],[1,"°C/s","K/s"],[1,"m","°C"],[Number.MAX_VALUE,"K","°F"]])bad(()=>api.convert(v,a,b),"invalid temperature "+a+" -> "+b);
+ for(const u of ["°F","Δ°C","Δ°F","ΔK","℃"])bad(()=>api.unit(u),"affine/delta unit not in propagation "+u);
+
  const spec={variables:[{name:"m",value:2,unit:"kg",u:.1},{name:"v",value:3,unit:"m/s",u:.2}],expression:{op:"mul",left:.5,right:{op:"mul",left:{var:"m"},right:{op:"pow",arg:{var:"v"},power:2}}},outputUnit:"J",correlation:null,coverageFactor:2};
  const r=api.evaluate(spec);ok(near(r.value,9)&&near(r.standardUncertainty,Math.hypot(.45,1.2)),"kinetic energy and uncertainty");ok(near(r.sensitivities[0].outputPerInput,4.5)&&near(r.sensitivities[1].outputPerInput,6),"analytic derivative");
  const corr=api.evaluate({...spec,correlation:[[1,1],[1,1]]});ok(near(corr.standardUncertainty,1.65),"singular positive correlation");

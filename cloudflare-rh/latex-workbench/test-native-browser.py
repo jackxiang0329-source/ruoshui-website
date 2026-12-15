@@ -221,8 +221,8 @@ try:
         # Independent chapter draft must not replace a full native result.
         page.locator("#nativeEngine").select_option("xelatex")
         page.locator("#extras").set_input_files([
-            {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterOneMarker\n"},
-            {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterTwoMarker\n"},
+            {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterOneMarker\\par\n\\typeout{RHMATH-LOCAL-EXECUTED-ONE}\n"},
+            {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterTwoMarker\\par\n\\typeout{RHMATH-LOCAL-EXECUTED-TWO}\n"},
         ])
         book = "\n".join([r"\documentclass{book}", r"\begin{document}",
                          r"\include{one}", r"\include{two}", r"\end{document}"])
@@ -232,16 +232,35 @@ try:
         full_url = page.locator("#nativeResultDownload").get_attribute("href")
         with page.expect_download(timeout=10000) as full_download:
             page.locator("#nativeResultDownload").click()
+        full_archive = full_download.value.path().read_bytes()
         with zipfile.ZipFile(full_download.value.path()) as z:
             full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
             assert "RHMathChapterOneMarker" in full_text and "RHMathChapterTwoMarker" in full_text
+            full_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+            assert "RHMATH-LOCAL-EXECUTED-ONE" in full_log and "RHMATH-LOCAL-EXECUTED-TWO" in full_log
         page.locator("#nativeChapterPath").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
         page.locator("#nativeChapterPath").fill("two")
         page.locator("#nativeChapterRun").click()
         expect(page.locator("#nativeChapterPdf")).to_be_enabled(timeout=180000)
-        expect(page.locator("#nativeChapterInfo")).to_contain_text("目标章节")
+        expect(page.locator("#nativeChapterInfo")).to_contain_text("章节试编 two：compiled")
+        expect(page.locator("#nativeChapterInfo")).to_contain_text("recorder 不证明")
         assert page.locator("#source").input_value() == book
         assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+        with page.expect_download(timeout=10000) as preserved_download:
+            page.locator("#nativeResultDownload").click()
+        assert preserved_download.value.path().read_bytes() == full_archive
+        with page.expect_download(timeout=10000) as draft_archive:
+            page.locator("#nativeChapterArchive").click()
+        with zipfile.ZipFile(draft_archive.value.path()) as z:
+            deps = json.loads(z.read("dependencies.json"))
+            observed = {e["path"] for e in deps["entries"] if e["kind"] == "project"}
+            assert deps["recorder"] == "present" and {"main.tex", "two.tex"} <= observed, observed
+            draft_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+            assert "RHMATH-LOCAL-EXECUTED-TWO" in draft_log
+            assert "RHMATH-LOCAL-EXECUTED-ONE" not in draft_log
+            if "one.tex" in observed:
+                expect(page.locator("#nativeChapterInfo")).to_contain_text("记录到其他章节文件访问")
+            print("Local chapter recorder observed:", sorted(observed), flush=True)
         with page.expect_download(timeout=10000) as draft_download:
             page.locator("#nativeChapterPdf").click()
         draft_text = subprocess.check_output(["pdftotext", str(draft_download.value.path()), "-"]).decode("utf-8")

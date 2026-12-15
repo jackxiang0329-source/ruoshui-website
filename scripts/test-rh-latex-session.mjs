@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assessCompileResult} from '../cloudflare-rh/src/latex-starters.js';
 import {compileInSession,protocol} from '../cloudflare-rh/src/latex-session-client.js';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,UNIFIED_BRIDGE,unifiedSnapshot,unifiedOptions,unifiedResult} from '../cloudflare-rh/latex-workbench/quick/unified-compile.mjs';
 function fixture(runtime='siglum'){
@@ -39,3 +40,26 @@ assert.throws(()=>unifiedSnapshot({...payload,arphic:true}),/Arphic/);
 for(const path of ['../escape.tex','main.tex','/absolute.tex'])assert.throws(()=>unifiedSnapshot({...payload,additionalFiles:{[path]:bytes}}));
 assert.equal((await unifiedResult({success:true,exitCode:0,pdf:bytes})).success,false);
 console.log('统一BusyTeX：同源握手、版本锁定、错误关闭、附件路径、原始引擎及真实PDF结果约束通过（模拟测试）。');
+
+// Recheck the actual pass transcript on both sides of the bridge. Do not
+// trust a claimed clean verdict or settle warnings from an incomplete log.
+{
+ const clean='Output written on main.pdf (1 page).';
+ const pass=(cmd,channels={})=>({cmd,exit_code:0,texmflog:'',missfontlog:'',log:'',stdout:'',stderr:'',...channels});
+ const raw=logs=>({success:true,exitCode:0,logs,pdf:new TextEncoder().encode('%PDF-1.4\n'+'x'.repeat(1200)+'\n%%EOF\n'),log:logs.map(p=>[`$ ${p.cmd}`,`EXITCODE: ${p.exit_code}`,'','TEXMFLOG:',p.texmflog,'==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n')});
+ const early=pass('xelatex main.tex',{stdout:'LaTeX Warning: There were undefined references.\nNo file main.bbl.'}),final=pass('xelatex main.tex',{log:clean});
+ // 合成 PDF 字节仅用于桥接协议测试，须满足共享 pdfOK 的 >1000 字节门禁。
+ const short=raw([early,final]);short.pdf=new TextEncoder().encode('%PDF-1.4\n'+'x'.repeat(200)+'\n%%EOF\n');
+ assert.equal((await unifiedResult(short)).success,false);
+ const result=await unifiedResult(raw([early,final]));
+ assert.equal(result.success,true);assert.equal(result.error,'');assert.equal(result.qualityPasses.length,2);
+ assert.equal(assessCompileResult(result,{unified:true}).reusable,true);
+ assert.equal(assessCompileResult(result).reusable,false);
+ for(const bad of [{...result,qualityPasses:null},{...result,log:result.log+'\nextra'},{...result,qualityPasses:result.qualityPasses.slice(1)},{...result,engineTrace:'not enough memo\nry for buffer allocation'},{...result,error:'real error'}])assert.equal(assessCompileResult(bad,{unified:true}).reusable,false);
+ for(const fault of ['Missing character: x','internal error; cannot read font names','There were undefined references.']){
+  const failed=await unifiedResult(raw([early,{...final,stderr:fault}]));
+  assert.equal(assessCompileResult(failed,{unified:true}).reusable,false);
+ }
+ const layout=await unifiedResult(raw([early,{...final,log:clean+'\nOverfull \\hbox (2pt too wide)'}]));
+ assert.equal(layout.error,'');assert.equal(assessCompileResult(layout,{unified:true}).reusable,true);assert.ok(assessCompileResult(layout,{unified:true}).warnings.includes('版面溢出'));
+}

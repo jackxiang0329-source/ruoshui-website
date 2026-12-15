@@ -5,7 +5,25 @@ function createMeasurement(){
  const prefix={da:10,k:1e3,M:1e6,G:1e9,T:1e12,c:1e-2,d:1e-1,m:1e-3,u:1e-6,n:1e-9,p:1e-12,f:1e-15},prefixable=new Set(["m","g","s","A","K","mol","cd","Hz","N","Pa","J","W","C","V","ohm","S","F","T","H","L","eV"]),eq=(a,b)=>a.every((x,i)=>x===b[i]);
  function atom(s){if(Object.hasOwn(base,s))return base[s];for(const k of Object.keys(prefix)){const unit=s.slice(k.length);if(s.startsWith(k)&&prefixable.has(unit))return [prefix[k]*base[unit][0],base[unit][1]]}throw Error("未知单位 "+s)}
  function unit(s){need(typeof s==="string"&&s.length>=1&&s.length<=120,"单位长度无效");s=s.replace(/μ|µ/g,"u").replace(/·/g,"*").trim().replace(/\s*([*/])\s*/g,"$1");need(!/\s/.test(s),"单位间须显式乘除");if(s==="1")s="one";const tokens=s.split(/([*/])/);need(tokens.length%2===1&&tokens.length<=31,"单位项数超限");let factor=1,dim=Z.slice();for(let i=0;i<tokens.length;i+=2){const m=/^([A-Za-z]+|1)(?:\^(-?\d{1,2}))?$/.exec(tokens[i]);need(m,"单位须为显式乘除及整数幂");const [f,d]=atom(m[1]==="1"?"one":m[1]);const p=Number(m[2]||1)*(i&&tokens[i-1]==="/"?-1:1);need(Math.abs(p)<=12,"单位幂超限");factor*=f**p;dim=dim.map((x,j)=>x+p*d[j]);need(finite(factor)&&factor>0&&dim.every(x=>Math.abs(x)<=48),"单位尺度超限")}return {factor,dim}}
- function convert(value,from,to){need(finite(value),"数值无效");const a=unit(from),b=unit(to);need(eq(a.dim,b.dim),"单位量纲不一致");const r=value*(a.factor/b.factor);need(finite(r),"换算溢出");return r}
+ // Standalone affine conversion only. Never put offsets into the multiplicative unit parser.
+ const absoluteTemperature=new Set(["K","°C","°F"]),deltaTemperature=new Set(["ΔK","Δ°C","Δ°F"]);
+ function convert(value,from,to){
+  need(finite(value),"数值无效");
+  const normalize=x=>typeof x==="string"?x.trim().replace(/℃/g,"°C").replace(/℉/g,"°F"):x;
+  const aName=normalize(from),bName=normalize(to);
+  if(deltaTemperature.has(aName)||deltaTemperature.has(bName)){
+   need(deltaTemperature.has(aName)&&deltaTemperature.has(bName),"温差必须使用 ΔK、Δ°C 或 Δ°F，不能与绝对温度混用");
+   const r=value*((aName==="Δ°F"?5/9:1)/(bName==="Δ°F"?5/9:1));need(finite(r),"换算溢出");return r;
+  }
+  if(["°C","°F"].includes(aName)||["°C","°F"].includes(bName)){
+   need(absoluteTemperature.has(aName)&&absoluteTemperature.has(bName),"绝对温度只支持 K、°C、°F，不支持复合单位");
+   const kelvin=aName==="°C"?value+273.15:aName==="°F"?(value+459.67)*(5/9):value;
+   need(finite(kelvin)&&kelvin>=0,"绝对温度低于绝对零度或换算溢出");
+   const r=aName===bName?value:bName==="°C"?kelvin-273.15:bName==="°F"?kelvin*(9/5)-459.67:kelvin;
+   need(finite(r),"换算溢出");return r===0?0:r;
+  }
+  const a=unit(from),b=unit(to);need(eq(a.dim,b.dim),"单位量纲不一致");const r=value*(a.factor/b.factor);need(finite(r),"换算溢出");return r;
+ }
  function evaluate(spec){
   need(keys(spec,["variables","expression","outputUnit","correlation","coverageFactor"]),"测量项目字段无效");const vars=spec.variables;need(Array.isArray(vars)&&vars.length>=1&&vars.length<=32,"变量数须为1–32");const n=vars.length,map=new Map(),sigma=[],values=[];
   for(const v of vars){need(keys(v,["name","value","unit","u"])&&typeof v.name==="string"&&/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(v.name)&&!map.has(v.name)&&finite(v.value)&&finite(v.u)&&v.u>=0,"变量无效");const a=unit(v.unit),x=v.value*a.factor,u=v.u*a.factor;need(finite(x)&&finite(u),"SI转换溢出");map.set(v.name,{i:values.length,x,dim:a.dim});values.push(x);sigma.push(u)}

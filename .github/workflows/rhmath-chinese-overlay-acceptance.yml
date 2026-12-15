@@ -5,13 +5,17 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/actions/rhmath-chinese-overlay/action.yml'
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
       - 'cloudflare-rh/latex-workbench/*chinese_overlay*.py'
       - 'cloudflare-rh/latex-workbench/test-browser.py'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
   pull_request:
     paths:
+      - '.github/actions/rhmath-chinese-overlay/action.yml'
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
       - 'cloudflare-rh/latex-workbench/build_chinese_overlay.py'
       - 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs'
       - 'cloudflare-rh/latex-workbench/test_chinese_overlay.py'
@@ -31,6 +35,9 @@ on:
       - 'scripts/stage-rh-unified-bridge.mjs'
       - 'scripts/test-rh-unified-bridge-stage.mjs'
       - 'scripts/verify-rh-unified-remote.mjs'
+      - 'scripts/test-rh-unified-local-r2.mjs'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'cloudflare-rh/src/worker.js'
       - 'scripts/build-rh-latex.mjs'
       - 'cloudflare-rh/public/_headers'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
@@ -47,82 +54,34 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Unit test and build isolated overlay-enabled editor
-        run: |
-          python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay test_stage_chinese_overlay
-          docker compose build --build-arg RHMATH_CHINESE_OVERLAY=1 latex
-          docker compose up -d --no-build --pull never latex
-          test -z "$(docker compose ps -q texlive)"
-          mkdir "$RUNNER_TEMP/base-loader"
-          cid="$(docker compose ps -q latex)"
-          for name in texlive-extra.js rhmath-runtime-provenance.json; do
-            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/base-loader/$name"
-          done
-      - name: Prepare Python and browser dependencies
-        run: |
-          python3 -m venv "$RUNNER_TEMP/overlay-venv"
-          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0
-      - name: Restore exact-version Chinese package cache
-        id: overlay_cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
-            ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
-            ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
-          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
-      - name: Extract targeted pinned Chinese dependencies and font index
-        if: steps.overlay_cache.outputs.cache-hit != 'true'
-        run: |
-          python3 -B stage_chinese_overlay.py "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/overlay-native"
-          generator="$RUNNER_TEMP/overlay-native/build_font_index.py"
-          curl --fail --location --retry 3 --max-time 120 https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/d45c17bf9e9cff60b1092024730561b51777d453/scripts/build_font_index.py -o "$generator"
-          test "$(git hash-object "$generator")" = 347cc16945ec3ab24f787be9c2edd51aa8d01193
-          "$RUNNER_TEMP/overlay-venv/bin/python" "$generator" --texmf-dist "$RUNNER_TEMP/overlay-native/texmf-dist" --output "$RUNNER_TEMP/overlay-native/texmf-dist/busytex-fontindex.txt"
-      - name: Generate actual Chinese JS and data package with upstream packager
-        if: steps.overlay_cache.outputs.cache-hit != 'true'
-        run: |
-          git init "$RUNNER_TEMP/emsdk"
-          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git 56a2c6e3681497b04edfd0a7972e6d435b266114
-          git -C "$RUNNER_TEMP/emsdk" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 56a2c6e3681497b04edfd0a7972e6d435b266114
-          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.4
-          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.4
-          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          emcc --version
-          python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
-      - name: Verify generated or cached assets and install into isolated editor
-        run: |
-          python3 -B - "$RUNNER_TEMP" <<'PY'
-          import json, sys
-          from pathlib import Path
-          from build_chinese_overlay import digest
-          from verify_chinese_overlay import validate_report
-          root=Path(sys.argv[1])
-          out=root/"overlay-output"
-          report=validate_report((out/"rhmath-chinese-overlay.json").read_bytes())
-          assert report["baseLoader"]==digest(root/"base-loader/texlive-extra.js")
-          for name,expected in report["assets"].items():
-              assert digest(out/name)==expected
-          print("PASS: built/cached overlay asset hashes and exact base loader identity")
-          PY
-          cid="$(docker compose ps -q latex)"
-          for name in texlive-rhmath-zh.js texlive-rhmath-zh.data rhmath-chinese-overlay.json; do
-            docker cp "$RUNNER_TEMP/overlay-output/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
-          done
-          test -z "$(docker compose ps -q texlive)"
+      - name: Prepare shared verified Chinese WASM runtime
+        id: prepare
+        uses: ./.github/actions/rhmath-chinese-overlay
+      - name: Install actual browser and PDF inspection tools
+        id: browser_tools
+        timeout-minutes: 25
+        run: bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"
       - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
+        id: unicode_matrix
         run: |
-          "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
-          sudo apt-get install -y poppler-utils
           "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
+      # The independent bridge does not depend on successful Lua typesetting.
+      # Keep the failed matrix as a failed job, but obtain the actual bridge
+      # result whenever the verified resources and browser tools are available.
+      # Never upload release candidates when any prerequisite or acceptance failed.
       - uses: actions/setup-node@v4
+        id: setup_node
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' }}
         with:
           node-version: '22'
       - uses: pnpm/action-setup@v4
+        id: setup_pnpm
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' && steps.setup_node.outcome == 'success' }}
         with:
           version: 10
       - name: Build actual main-site static editor
+        id: bridge_build
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.setup_pnpm.outcome == 'success' }}
         working-directory: .
         run: |
           pnpm install --frozen-lockfile
@@ -136,12 +95,18 @@ jobs:
           test -f dist-rh-latex/texlyre/rhmath-bridge/installation.json
           test -f dist-rh-latex/texlyre/rhmath-bridge/bridge.html
       - name: Mount main site and the exact same BusyTeX resources on one origin
+        id: bridge_browser
+        if: ${{ !cancelled() && steps.bridge_build.outcome == 'success' }}
         run: |
           cid="$(docker compose ps -q latex)"
           docker cp ../../dist-rh-latex/. "$cid:/usr/share/nginx/html/"
           test -z "$(docker compose ps -q texlive)"
           "$RUNNER_TEMP/overlay-venv/bin/python" -u ../../scripts/test-rh-unified-busytex-browser.py
       - name: Verify fixed object-storage route and actual local asset bytes
+        id: asset_identity
+        # Byte identity is independent of the typesetting result. Preserve
+        # failures in both gates and require all of them before artifact upload.
+        if: ${{ !cancelled() && steps.bridge_build.outcome == 'success' }}
         run: |
           node ../../scripts/test-rh-unified-asset-route.mjs
           cid="$(docker compose ps -q latex)"
@@ -150,14 +115,31 @@ jobs:
             docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/unified-runtime/$name"
           done
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
-          rm -rf "$RUNNER_TEMP/unified-runtime"
+      - name: Real local workerd R2 resource readback and range acceptance
+        id: r2_transport
+        if: ${{ !cancelled() && steps.asset_identity.outcome == 'success' }}
+        working-directory: .
+        run: |
+          npm install --prefix "$RUNNER_TEMP/r2-emulator" --no-audit --no-fund --save-exact miniflare@4.20260730.0
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python" --assets-only
+      - name: Actual main-site browser through the local R2 binding
+        id: r2_browser
+        if: ${{ !cancelled() && steps.r2_transport.outcome == 'success' }}
+        working-directory: .
+        run: |
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python"
+      - name: Clean temporary R2 resources
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator"
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && steps.unicode_matrix.outcome == 'success' && steps.asset_identity.outcome == 'success' }}
         with:
           name: unified-pages-static-bridge
           path: dist-rh-latex/texlyre/rhmath-bridge/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && steps.unicode_matrix.outcome == 'success' && steps.asset_identity.outcome == 'success' }}
         with:
           name: unified-runtime-verified-local-upload-plan
           path: ${{ runner.temp }}/unified-upload-plan.json

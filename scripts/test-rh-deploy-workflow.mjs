@@ -174,6 +174,54 @@ jobs:
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
+  const browser=acceptance.split('\n  browser:\n')[1]?.split('\n  native-office:\n')[0];
+  assert.ok(browser,'主站真实浏览器必需验收缺失');
+  assert.match(browser,/id: install_browser\s+timeout-minutes: 25/);
+  assert.match(browser,/bash scripts\/install-rhmath-browser-ci\.sh engine/);
+  assert.doesNotMatch(browser,/^\s{4}if:|continue-on-error:\s*true/m);
+  const projectBrowser=acceptance.split('\n  project-browser:\n')[1]?.split('\n  project-native:\n')[0];
+  const projectNative=acceptance.split('\n  project-native:\n')[1]?.split('\n  browser:\n')[0];
+  assert.ok(projectBrowser&&projectNative,'项目浏览器与原生交付必需验收缺失');
+  assert.match(projectBrowser,/^\s+needs: preflight\s*$/m);
+  assert.match(projectBrowser,/bash scripts\/install-rhmath-browser-ci\.sh project/);
+  assert.match(projectBrowser,/test-rhmath-platform-project-browser\.py/);
+  assert.match(projectBrowser,/test-rhmath-ai-exam-browser\.py/);
+  assert.match(projectBrowser,/rhmath-publication-ci-evidence\.py seal/);
+  assert.match(projectBrowser,/actions\/upload-artifact@v4/);
+  assert.match(projectBrowser,/if-no-files-found: error/);
+  assert.match(projectNative,/^\s+needs: project-browser\s*$/m);
+  assert.match(projectNative,/kind: \[office, tex\]/);
+  assert.match(projectNative,/fail-fast: false/);
+  assert.match(projectNative,/actions\/download-artifact@v4/);
+  assert.match(projectNative,/rhmath-publication-ci-evidence\.py verify/);
+  assert.match(projectNative,/test-rhmath-project-office-native\.py/);
+  assert.match(projectNative,/test-rhmath-project-tex-native\.py/);
+  const artifactName='rhmath-project-publication-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}';
+  assert.ok(projectBrowser.includes(artifactName)&&projectNative.includes(artifactName));
+  for(const block of [projectBrowser,projectNative])assert.doesNotMatch(block,/^\s{4}if:|continue-on-error:|--skip-native/m);
+  const installer=await readFile(resolve('scripts/install-rhmath-browser-ci.sh'),'utf8');
+  assert.match(installer,/Acquire::Retries=2/);
+  assert.match(installer,/playwright==1\.56\.0/);
+  assert.match(installer,/playwright install chromium/);
+  assert.match(installer,/playwright install-deps chromium/);
+  assert.match(installer,/p\.chromium\.launch\(headless=True\)/);
+  assert.match(installer,/test "\$ID" = ubuntu && test "\$VERSION_ID" = 24\.04/);
+  assert.match(installer,/playwright==1\.57\.0/);
+  const labUi=await readFile(resolve('.github/workflows/rhmath-real-browser-ui.yml'),'utf8');
+  assert.match(labUi,/^    runs-on: ubuntu-24\.04$/m);
+  assert.match(labUi,/bash scripts\/install-rhmath-browser-ci\.sh lab/);
+  assert.match(labUi,/numpy==2\.3\.5 scipy==1\.17\.0 sympy==1\.14\.0/);
+  for(const script of ['test-rhmath-ui-audit.py','rhmath-ui-audit.py'])assert.ok(labUi.includes('/tmp/rhmath-latex-e2e/bin/python scripts/'+script));
+  assert.doesNotMatch(labUi,/continue-on-error:\s*true|ubuntu-latest/);
+  const office=acceptance.split('\n  native-office:\n')[1]?.split('\n  full-site:\n')[0];
+  assert.ok(office,'原生 Office 独立必需验收缺失');
+  assert.match(office,/^\s+needs: preflight\s*$/m);
+  assert.doesNotMatch(office,/^\s{4}if:|continue-on-error:|--skip-native/m);
+  assert.match(office,/scripts\/test-rh-office-visual-render\.py --native/);
+  assert.match(office,/libreoffice-writer libreoffice-calc libreoffice-impress/);
+  const fullSite=acceptance.split('\n  full-site:\n')[1];
+  assert.ok(fullSite?.includes('Build and validate website'));
+  assert.doesNotMatch(fullSite,/Install native Office render verification tools/);
   for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);
   assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
   const staged=await readFile(resolve('.github/workflows/rhmath-latex-staged-acceptance.yml'),'utf8');
@@ -181,5 +229,16 @@ jobs:
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
   for(const name of ['Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Restore actual independent publication ZIPs in main site','Verify original Elegant publication fixtures in browser'])assert.ok(staged.includes('- name: '+name),name);
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
+  assert.ok(staged.includes('bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/rhmath-latex-venv"'));
+  assert.ok(installer.includes('if [[ ! -x "$venv/bin/python" ]]'));
+  for(const [name,command] of [
+    ['rhmath-latex-acceptance.yml','bash scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"'],
+    ['rhmath-chinese-overlay-acceptance.yml','bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"']
+  ]){
+    const source=await readFile(resolve('.github/workflows',name),'utf8');
+    assert.ok(source.includes(command)&&source.includes('timeout-minutes: 25'),name);
+    assert.ok(source.includes('--mode book --local-only --require-chinese-overlay'),name);
+    assert.doesNotMatch(source,/continue-on-error:\s*true|playwright install --with-deps chromium/);
+  }
   console.log('RHMath deployment workflow contract passed on actual file; 14 identity/order/gate mutations rejected.');
 }

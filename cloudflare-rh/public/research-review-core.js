@@ -2,11 +2,32 @@
 function createReview(){
  const need=(ok,msg)=>{if(!ok)throw Error(msg)},plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),keys=(x,k)=>plain(x)&&Object.keys(x).length===k.length&&k.every(a=>Object.hasOwn(x,a)),size=x=>{const s=JSON.stringify(x);return typeof TextEncoder==='function'?new TextEncoder().encode(s).length:encodeURIComponent(s).replace(/%[0-9A-F]{2}/g,'x').length};
  const str=(x,n,required=false)=>{need(typeof x==='string'&&x.length<=n&&!/[\u0000-\u001f\u007f]/.test(x),'文本字段无效');const t=x.trim();need(!required||t.length>0,'缺少必填文本');return t};
+ function pdfCandidate(x){
+  need(keys(x,['sha256','authorCandidate','doiCandidate','yearCandidate'])&&typeof x.sha256==='string'&&/^[a-f0-9]{64}$/.test(x.sha256),'PDF 候选摘要无效');
+  const doiCandidate=str(x.doiCandidate,300);
+  need(!doiCandidate||/^10\.\d{4,9}\/\S+$/.test(doiCandidate),'PDF DOI 候选无效');
+  need(x.yearCandidate===null||Number.isInteger(x.yearCandidate)&&x.yearCandidate>=1900&&x.yearCandidate<=2099,'PDF 年份候选无效');
+  return {sha256:x.sha256,authorCandidate:str(x.authorCandidate,300),doiCandidate,yearCandidate:x.yearCandidate};
+ }
  function record(x){
-  need(keys(x,['title','authors','year','doi','journal','url']), '题录字段无效');need(Array.isArray(x.authors)&&x.authors.length<=100,'作者列表无效');
+  const baseKeys=['title','authors','year','doi','journal','url'];
+  const candidate=keys(x,[...baseKeys,'pdfCandidate']);
+  need(candidate||keys(x,baseKeys),'题录字段无效');need(Array.isArray(x.authors)&&x.authors.length<=100,'作者列表无效');
   const doi=str(x.doi,512).replace(/^(https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i,'').toLowerCase();need(!doi||/^10\.\d{4,9}\/\S+$/.test(doi),'DOI无效');
   need(x.year===null||Number.isInteger(x.year)&&x.year>=1000&&x.year<=9999,'年份无效');
-  return {title:str(x.title,1000,true),authors:x.authors.map(a=>str(a,200,true)),year:x.year,doi,journal:str(x.journal,500),url:str(x.url,2000)};
+  const out={title:str(x.title,1000,true),authors:x.authors.map(a=>str(a,200,true)),year:x.year,doi,journal:str(x.journal,500),url:str(x.url,2000)};
+  if(candidate){need(!out.authors.length&&out.year===null&&!out.doi&&!out.journal&&!out.url,'PDF 候选不得冒充已核验题录');out.pdfCandidate=pdfCandidate(x.pdfCandidate)}
+  return out;
+ }
+ function parsePdfCandidates(value){
+  need(keys(value,['schema','records'])&&value.schema==='rhmath-pdf-literature-candidates/1'&&Array.isArray(value.records)&&value.records.length>=1&&value.records.length<=100&&size(value)<=1_000_000,'PDF 候选清单格式或容量无效');
+  const seen=new Set();
+  return value.records.map(row=>{
+   need(keys(row,['title','sha256','authorCandidate','doiCandidate','yearCandidate']),'PDF 候选字段无效');
+   const {title,...metadata}=row,c=pdfCandidate(metadata);
+   need(!seen.has(c.sha256),'PDF 候选摘要重复');seen.add(c.sha256);
+   return record({title,authors:[],year:null,doi:'',journal:'',url:'',pdfCandidate:c});
+  });
  }
  function create(question,criteria){return {schema:'rhmath-systematic-review/1',question:str(question,1000,true),criteria:str(typeof criteria==='string'?criteria.replace(/\r?\n/g,' '):criteria,2000,true),sources:[],events:[]}}
  function replay(p){
@@ -61,19 +82,27 @@ function createReview(){
  function screeningCSV(p){
   const {rows}=replay(p);
   const quote=x=>{let s=String(x??'');if(/^[\s]*[=+\-@\t\r]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const header=['id','source','searchQuery','searchDate','title','doi','year','duplicateOf','duplicateReason','titleStatus','titleAChoice','titleAReason','titleBChoice','titleBReason','titleResolution','titleResolutionReason','fulltextStatus','fulltextAChoice','fulltextAReason','fulltextBChoice','fulltextBReason','fulltextResolution','fulltextResolutionReason','extracted'];
+  const header=['id','source','searchQuery','searchDate','title','doi','year','duplicateOf','duplicateReason','titleStatus','titleAChoice','titleAReason','titleBChoice','titleBReason','titleResolution','titleResolutionReason','fulltextStatus','fulltextAChoice','fulltextAReason','fulltextBChoice','fulltextBReason','fulltextResolution','fulltextResolutionReason','extracted','pdfCandidateSha256','pdfAuthorCandidate','pdfDoiCandidate','pdfYearCandidate'];
   const stage=(r,k)=>[r[k].A?.choice,r[k].A?.reason,r[k].B?.choice,r[k].B?.reason,r.resolved[k]?.choice,r.resolved[k]?.reason];
-  return [header,...rows.map(r=>{const source=p.sources[Number(r.id.split(':')[0])-1];return [r.id,r.source,source.query,source.date,r.record.title,r.record.doi,r.record.year,r.duplicateOf,r.duplicateReason,r.titleStatus,...stage(r,'title'),r.fulltextStatus,...stage(r,'fulltext'),r.extraction?'yes':'no']})].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
+  return [header,...rows.map(r=>{const source=p.sources[Number(r.id.split(':')[0])-1];return [r.id,r.source,source.query,source.date,r.record.title,r.record.doi,r.record.year,r.duplicateOf,r.duplicateReason,r.titleStatus,...stage(r,'title'),r.fulltextStatus,...stage(r,'fulltext'),r.extraction?'yes':'no',r.record.pdfCandidate?.sha256,r.record.pdfCandidate?.authorCandidate,r.record.pdfCandidate?.doiCandidate,r.record.pdfCandidate?.yearCandidate]})].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
+ }
+ // Export the actual append order, including superseded extraction values.
+ // Automatic DOI duplicates are derived during replay, not invented audit events.
+ function eventCSV(p){
+  const rows=new Map(replay(p).rows.map(r=>[r.id,r]));
+  const quote=x=>{let s=String(x??'');if(typeof x!=='number'&&(/^[\s]*[=+\-@\t\r]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const header=['sequence','type','id','source','title','doi','stage','reviewer','choice','reason','canonical','design','population','outcome','effect','standardError','reference'];
+  return [header,...p.events.map((e,i)=>{const row=rows.get(e.id);return [i+1,e.type,e.id,row.source,row.record.title,row.record.doi,e.stage,e.reviewer,e.choice,e.reason,e.canonical,e.design,e.population,e.outcome,e.effect,e.standardError,e.reference]})].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
  }
  function metaPlan(p,ids,confirmed){
   need(confirmed===true,'必须确认研究独立性、效应方向和量纲一致性');
   need(Array.isArray(ids)&&ids.length>=3&&ids.length<=512&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'),'选择3–512条不重复的研究');
   const rows=new Map(replay(p).rows.map(r=>[r.id,r]));
-  const evidence=ids.map(id=>{const r=rows.get(id),e=r?.extraction;need(r?.fulltextStatus==='include'&&e&&typeof e.effect==='number'&&typeof e.standardError==='number','所选研究必须已纳入并完成数值证据提取');const variance=e.standardError**2;need(Number.isFinite(variance)&&variance>=1e-12&&variance<=1e12,'方差超出Meta引擎范围');return {id:r.id,title:r.record.title,doi:r.record.doi,source:r.source,reference:e.reference,outcome:e.outcome,effect:e.effect,standardError:e.standardError,variance}});
+  const evidence=ids.map(id=>{const r=rows.get(id),e=r?.extraction;need(r?.fulltextStatus==='include'&&e&&typeof e.effect==='number'&&typeof e.standardError==='number','所选研究必须已纳入并完成数值证据提取');const variance=e.standardError**2;need(Number.isFinite(variance)&&variance>=1e-12&&variance<=1e12,'方差超出Meta引擎范围');return {id:r.id,title:r.record.title,doi:r.record.doi,source:r.source,reference:e.reference,outcome:e.outcome,effect:e.effect,standardError:e.standardError,variance,...(r.record.pdfCandidate?{pdfCandidate:r.record.pdfCandidate}:{})}});
   need(evidence.every(e=>e.outcome===evidence[0].outcome),'结局名称、效应尺度和单位必须完全一致');
   const project={schema:'rhmath-scientific-project/1',jobs:[{schema:'rhmath-external-job/1',operation:'scipy_meta_paule_mandel',engine:'scipy',parameters:{effects:evidence.map(e=>e.effect),variances:evidence.map(e=>e.variance)}}]};
   return {schema:'rhmath-review-meta-plan/1',question:p.question,criteria:p.criteria,evidence,project,scope:'人工确认的共同尺度独立研究；仅生成待运行Paule–Mandel任务，不自动汇总、不验证独立性、风险偏倚或出版偏倚。'};
  }
- return Object.freeze({create,replay,addSource,append,csv,screeningCSV,metaPlan});
+ return Object.freeze({create,replay,addSource,append,csv,screeningCSV,eventCSV,metaPlan,parsePdfCandidates});
 }
 Object.defineProperty(globalThis,'RHMathReview',{value:createReview(),writable:false,configurable:false});
