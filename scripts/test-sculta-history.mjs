@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createHistory} from '../cloudflare-rh/public/sculta/history-core.mjs';
+let time=0;const h=createHistory({code:'a'},{now:()=>time});
+assert.equal(h.status().undo,false);assert.equal(h.record({code:'a'}),false);
+assert.equal(h.record({code:'ab'},{typing:true}),true);time=100;h.record({code:'abc'},{typing:true});
+assert.equal(h.status().total,2);assert.equal(h.undo().code,'a');assert.equal(h.redo().code,'abc');
+h.stopTyping();h.record({code:'abcd'},{typing:true});assert.equal(h.status().total,3);
+h.undo();h.record({code:'new'});assert.equal(h.status().redo,false);assert.equal(h.undo().code,'abc');assert.equal(h.redo().code,'new');
+const asset={name:'reference.glb',bytes:new Uint8Array([1,2,3])};h.record({code:'load',asset});h.record({code:'edit',asset});
+assert.equal(h.undo().asset,asset);assert.equal(h.undo().asset,null);assert.equal(h.redo().asset,asset);
+h.record({code:'',asset});assert.equal(h.current().code,'');
+assert.throws(()=>h.record({code:'x'.repeat(16385)}));assert.throws(()=>h.record({code:'x',asset:{name:'secret.txt',bytes:new Uint8Array([1])}}));
+const bounded=createHistory({code:'a'},{maxEntries:3,maxBytes:100});for(const code of ['b','c','d','e'])bounded.record({code});
+assert.equal(bounded.status().total,3);assert.equal(bounded.undo().code,'d');assert.equal(bounded.undo().code,'c');assert.equal(bounded.undo(),null);
+const mem=createHistory({code:'aa'},{maxEntries:40,maxBytes:8});mem.record({code:'bb'});mem.record({code:'cc'});
+assert.equal(mem.status().total,2);assert.ok(mem.status().bytes<=8);assert.equal(mem.undo().code,'bb');assert.equal(mem.redo().code,'cc');
+console.log('Sculta session history: 23 assertions passed');

@@ -4,7 +4,8 @@ export function queryCommand(kind,part,other,z,names){
  if(!safe(part))throw Error('请选择有效部件（查询支持英文字母开头的标识符）');
  if(kind==='clearance'){if(!safe(other)||other===part)throw Error('请选择两个不同的有效部件');return 'clearance('+part+', '+other+')'}
  if(kind!=='section'||!['number','string'].includes(typeof z)||String(z).trim()===''||!Number.isFinite(Number(z))||Math.abs(Number(z))>1e9)throw Error('截面高度无效');
- return 'section('+part+', '+Number(z).toFixed(8).replace(/\.?0+$/,'')+')';
+ const value=Number(z),fixed=value.toFixed(8);if(Number(fixed)!==value)throw Error('截面高度最多支持八位小数，避免静默舍入');
+ return 'section('+part+', '+(Number(fixed)===0?'0':fixed.replace(/\.?0+$/,''))+')';
 }
 export function queryReport(kind,part,other,z,text,unit){
  if(!['m','cm','mm','um','in','ft'].includes(unit)||typeof text!=='string'||text.length>1000000)throw Error('引擎查询输出无效');

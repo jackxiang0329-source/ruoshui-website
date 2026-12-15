@@ -91,7 +91,18 @@ try:
         with page.expect_download() as spatial:
             page.locator('#saveQuery').click()
         assert abs(json.loads(Path(spatial.value.path()).read_bytes())['result']['minDistance']-5)<0.001
+        old_code=page.locator('#code').input_value()
+        page.locator('#code').fill('units("mm")\nreplacement = box(1,2,3)')
+        page.locator('#undoEdit').click()
+        assert page.locator('#code').input_value()==old_code
+        expect(page.locator('#export')).to_be_disabled()
+        expect(page.locator('#saveQuery')).to_be_disabled()
+        page.locator('#redoEdit').click()
+        assert 'replacement' in page.locator('#code').input_value()
+        page.locator('#undoEdit').click()
+        assert page.locator('#code').input_value()==old_code
         page.locator('#code').fill('invalid = unknown_operation()')
+        expect(page.locator('#redoEdit')).to_be_disabled()
         page.locator('#run').click()
         expect(page.locator('#status')).to_contain_text('失败',timeout=30000)
         expect(page.locator('#export')).to_be_disabled()
