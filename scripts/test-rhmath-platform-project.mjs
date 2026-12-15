@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -33,6 +33,28 @@ assert.deepEqual(parseProject(JSON.stringify(s)),s);
 const copy=importAsNew(JSON.stringify(s),id(10));assert.equal(copy.id,id(10));assert.equal(copy.revision,0);assert.deepEqual(copy.tasks,s.tasks);
 const removed=changeProject(changeProject(changeProject(s,3,{type:'remove-task',id:id(3)}),4,{type:'remove-task',id:id(2)}),5,{type:'remove-file',sha256:f.sha256});assert.equal(removed.files.length,0);
 const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(ref.bytes,3);
+// Atomic source registration, no-op duplicate handling and interruption.
+{
+ const first=new File(['abc'],'a.txt'),second=new File(['def'],'b.txt');
+ const prep=await prepareProjectSourceRegistration(p,[first,second,new File(['abc'],'copy.txt')]);
+ assert.equal(prep.added,2);assert.equal(prep.duplicates,1);assert.equal(prep.totalBytes,9);
+ assert.equal(p.files.length,0);
+ const saved=changeProject(p,0,prep.command);
+ assert.equal(saved.revision,1);assert.equal(saved.files.length,2);
+ const repeated=await prepareProjectSourceRegistration(saved,[first,second]);
+ assert.equal(repeated.command,null);assert.equal(repeated.duplicates,2);
+ assert.throws(()=>changeProject(saved,0,prep.command),/版本/);
+ assert.throws(()=>changeProject(saved,1,{type:'add-files',files:[{...saved.files[0],bytes:4}]}),/冲突/);
+ const aborted=new AbortController();aborted.abort();
+ await assert.rejects(prepareProjectSourceRegistration(p,[first],{signal:aborted.signal}),/取消/);
+ await assert.rejects(auditProjectSources(saved,[first],{signal:aborted.signal}),/取消/);
+ const interrupted=new AbortController();
+ const source={name:'a.txt',size:3,arrayBuffer:async()=>{interrupted.abort();return first.arrayBuffer()}};
+ await assert.rejects(prepareProjectSourceRegistration(p,[source],{signal:interrupted.signal}),/取消/);
+ let reads=0;
+ const huge=Array.from({length:6},(_,i)=>({name:i+'.bin',size:MAX_FILE_BYTES,arrayBuffer(){reads++;throw Error('不得读取')}}));
+ await assert.rejects(prepareProjectSourceRegistration(p,huge),/128 MiB/);assert.equal(reads,0);
+}
 // Actual WebCrypto file hashing, with renamed originals, duplicates and missing backups.
 {
  const f1=new File(['abc'],'original.txt'),f2=new File(['xyz'],'missing.txt');
