@@ -3,43 +3,13 @@ import argparse
 import json
 import math
 from pathlib import Path
-import struct
 import subprocess
 import sys
 import tempfile
 
-LIMIT = 32 * 1024 * 1024
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from glb_guard import inspect_glb
 PNG = b'\x89PNG\r\n\x1a\n'
-
-
-def inspect_glb(path):
-    path = Path(path)
-    if path.suffix.lower() != '.glb' or not 20 <= path.stat().st_size <= LIMIT:
-        raise ValueError('Expected GLB of at most 32 MiB')
-    raw = path.read_bytes()
-    magic, version, total = struct.unpack_from('<4sII', raw)
-    if (magic, version, total) != (b'glTF', 2, len(raw)):
-        raise ValueError('Invalid GLB 2.0 header')
-    offset, chunks = 12, []
-    while offset < len(raw):
-        if offset + 8 > len(raw):
-            raise ValueError('Truncated chunk header')
-        length, kind = struct.unpack_from('<I4s', raw, offset)
-        offset += 8
-        if length % 4 or offset + length > len(raw):
-            raise ValueError('Invalid chunk length')
-        chunks.append((kind, raw[offset:offset + length]))
-        offset += length
-    if not chunks or chunks[0][0] != b'JSON' or len(chunks) > 2 or (len(chunks) == 2 and chunks[1][0] != b'BIN\x00'):
-        raise ValueError('Expected JSON and optional BIN chunk')
-    doc = json.loads(chunks[0][1])
-    if not isinstance(doc, dict) or doc.get('asset', {}).get('version') != '2.0' or not doc.get('meshes'):
-        raise ValueError('Expected a glTF 2.0 mesh')
-    for key in ('buffers', 'images'):
-        for entry in doc.get(key, []):
-            if 'uri' in entry:
-                raise ValueError('External or URI-based resources are not accepted')
-    return {'meshes': len(doc['meshes']), 'bytes': len(raw)}
 
 
 def render(source, output, size, samples):

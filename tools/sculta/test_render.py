@@ -1,29 +1,27 @@
-import json
+"""CLI integration against self-contained GLB fixtures, without Blender."""
 from pathlib import Path
-import struct
+import subprocess
+import sys
 import tempfile
 import unittest
-from render import inspect_glb
+from test_glb_guard import tetrahedron
+
+SCRIPT = Path(__file__).with_name('render.py')
 
 
-def glb(doc):
-    body = json.dumps(doc).encode()
-    body += b' ' * (-len(body) % 4)
-    return struct.pack('<4sIII4s', b'glTF', 2, 20 + len(body), len(body), b'JSON') + body
-
-
-class PreflightTests(unittest.TestCase):
-    def test_inputs(self):
-        valid = {'asset': {'version': '2.0'}, 'meshes': [{}]}
+class RenderCLITests(unittest.TestCase):
+    def test_check_and_reject_existing_output(self):
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / 'model.glb'
-            path.write_bytes(glb(valid))
-            self.assertEqual(inspect_glb(path)['meshes'], 1)
-            for raw in [b'', glb(valid)[:-1], glb({'asset': {'version': '2.0'}}), glb({**valid, 'images': [{'uri': 'https://example.com/a.png'}]}), glb({**valid, 'buffers': [{'uri': '../secret.bin'}]})]:
-                with self.subTest(raw=raw[:20]):
-                    path.write_bytes(raw)
-                    with self.assertRaises(ValueError):
-                        inspect_glb(path)
+            source = Path(d)/'model.glb'
+            source.write_bytes(tetrahedron())
+            check = subprocess.run([sys.executable,str(SCRIPT),str(source),'--check'],capture_output=True,text=True)
+            self.assertEqual(check.returncode,0,check.stderr)
+            self.assertIn('"meshes": 1',check.stdout)
+            output = Path(d)/'existing.png'
+            output.write_bytes(b'preserve')
+            result = subprocess.run([sys.executable,str(SCRIPT),str(source),str(output)],capture_output=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(output.read_bytes(),b'preserve')
 
 
 if __name__ == '__main__':

@@ -26,3 +26,7 @@
 - 对上一版实际拉取的源码执行 28 项独立检查（包含 UTF-8/base64 环境适配，非 WASM 测试），全部通过。
 - 新增独立本机 Blender GLB → Cycles PNG 工具，详见 tools/sculta/README.zh-CN.md；Python 预检样例与语法编译通过，真实 Blender 未安装，渲染尚未验收。
 - 为减少重复生产部署，不修改网页、现有工作流或构建入口。上一轮真实 WASM/Chromium/生产工作流仍需完成。
+
+## 第六阶段：真实验收基础与 GLB 防护
+- 本地实际执行新增 GLB guard 的两个 unittest 方法，覆盖 1 个有效四面体及 12 个异常样例，另通过两个 Python 文件语法编译。完整 Blender 未安装，真实渲染尚未执行。
+- 新增本机渲染 CLI 回归测试及真实 Blender 烟测脚本；单独手动工作流保留渲染图和报告。无自动 push 触发，不修改生产部署。
