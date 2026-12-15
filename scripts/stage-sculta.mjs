@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {build as bundle} from 'esbuild';
 import {build,validate} from '../cloudflare-rh/public/sculta/model-core.mjs';
 const version='0.4.7',name='sculta-3d@'+version;
 const tmp=await mkdtemp(join(tmpdir(),'ruoshui-sculta-'));
@@ -15,6 +16,7 @@ function run(command,args){
  return result.stdout;
 }
 try{
+ const tests=spawnSync(process.execPath,['scripts/test-sculta-ai.mjs'],{stdio:'inherit'});assert.equal(tests.status,0);
  const gitHead=JSON.parse(run('npm',['view',name,'gitHead','--json'])).trim();
  assert.match(gitHead,/^[a-f0-9]{40}$/,'Missing exact npm source revision');
  const pack=JSON.parse(run('npm',['pack',name,'--ignore-scripts','--json']))[0];
@@ -38,7 +40,15 @@ try{
  assert.throws(()=>validate(code,'invalid','glb'));
  await mkdir(target,{recursive:true});
  for(const [src,dst] of [['lib/edge.mjs','edge.mjs'],['wasm/sculta.wasm','sculta.wasm'],['LICENSE','LICENSE']])await copyFile(join(tmp,'package',src),join(target,dst));
+ const threeVersion='0.180.0';
+ const threePack=JSON.parse(run('npm',['pack','three@'+threeVersion,'--ignore-scripts','--json']))[0];
+ assert.equal(threePack.version,threeVersion);assert.equal(threePack.name,'three');assert.equal(threePack.filename,'three-'+threeVersion+'.tgz');
+ const threeDir=join(tmp,'node_modules/three');await mkdir(threeDir,{recursive:true});
+ run('tar',['-xzf',threePack.filename,'-C',threeDir,'--strip-components=1']);
+ await copyFile(join(threeDir,'LICENSE'),join(target,'THREE-LICENSE'));
+ await bundle({entryPoints:['cloudflare-rh/src/sculta-viewer.js'],outfile:join(target,'viewer.mjs'),bundle:true,format:'esm',platform:'browser',target:'es2022',nodePaths:[join(tmp,'node_modules')],legalComments:'inline',minify:true});
+ await bundle({entryPoints:['cloudflare-rh/src/sculta-ai.js'],outfile:join(target,'ai.mjs'),bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'});
  const source='https://github.com/wrong-nebula/sculta/archive/'+gitHead+'.tar.gz';
- await writeFile(join(target,'version.json'),JSON.stringify({version,gitHead,integrity:pack.integrity,license:pkg.license,source})+'\n');
+ await writeFile(join(target,'version.json'),JSON.stringify({version,gitHead,integrity:pack.integrity,license:pkg.license,source,threeVersion,threeIntegrity:threePack.integrity})+'\n');
  console.log('Sculta '+version+': real WASM preview, strict validation and 6 model exports passed; source '+gitHead);
 }finally{await rm(tmp,{recursive:true,force:true})}

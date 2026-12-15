@@ -1,36 +1,54 @@
+import {parseScript,messages,canRepair} from './ai-core.mjs';
 const $=id=>document.getElementById(id);
-const examples={flange:'units("mm")\nflange = box(80, 40, 8)\n  | cut(cyl(10, 20))',box:'units("mm")\nbody = box(60, 40, 20) | bevel(vertical, 2)',assembly:'units("mm")\nbase = box(40, 40, 4)\npost = cyl(5, 20, z0=4)'};
+const examples={flange:'units("mm")\nflange = box(80, 40, 8) | cut(cyl(10, 20))',box:'units("mm")\nbody = box(60, 40, 20) | bevel(vertical, 2)',assembly:'units("mm")\nbase = box(40, 40, 4)\npost = cyl(5, 20, z0=4)'};
 const mime={glb:'model/gltf-binary',stl:'model/stl',step:'application/step',obj:'text/plain','3mf':'model/3mf',svg:'image/svg+xml',png:'image/png'};
-let worker=null,timer=null,previewUrl=null,verifiedCode=null;
-const status=s=>{$('status').textContent=s};
-function controls(active){$('run').disabled=active;$('spec').disabled=active;$('cancel').disabled=!active;$('export').disabled=active||verifiedCode!==$('code').value;$('loadExample').disabled=active;$('code').readOnly=active;$('view').disabled=active;$('format').disabled=active}
-function clearPreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$('preview').hidden=true;$('preview').removeAttribute('src');$('report').textContent=''}
-function stop(message){if(worker)worker.terminate();worker=null;clearTimeout(timer);timer=null;controls(false);if(message)status(message)}
+let active=null,previewUrl=null,verifiedCode=null,viewer=null;
+const status=s=>{$('status').textContent=s},aiStatus=s=>{$('aiStatus').textContent=s};
+function controls(){const busy=!!active;for(const id of ['run','spec','generate','profile','loadExample','view','format','protocol','endpoint','model','key','task','repair','revise'])$(id).disabled=busy;$('code').readOnly=busy;$('cancel').disabled=!busy;$('export').disabled=busy||verifiedCode!==$('code').value;$('interactive').disabled=$('export').disabled;$('resetView').disabled=busy||!viewer}
+function closeViewer(){viewer?.dispose();viewer=null;$('viewer').hidden=true;$('viewerStatus').textContent=''}
+function clearPreview(){closeViewer();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$('preview').hidden=true;$('preview').removeAttribute('src');$('report').textContent=''}
 function save(bytes,name,type){const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-function start(mode){
- if(worker)return;
- const code=$('code').value,view=$('view').value,format=$('format').value;
- if(mode==='preview'){verifiedCode=null;clearPreview()}
- status(mode==='spec'?'读取规范中…':'本地严格建模中…');controls(true);
- try{worker=new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'})}
- catch(error){stop('无法启动引擎：'+error.message);return}
- timer=setTimeout(()=>stop('运行超时，已终止计算。请简化脚本后重试。'),20000);
- worker.onerror=()=>stop('引擎加载或运行失败，请检查浏览器 WASM 支持与部署资源。');
- worker.onmessage=({data})=>{
-  if(!data.ok){if(mode!=='spec')verifiedCode=null;stop('失败：'+data.error);return}
-  if(mode==='spec'){
-   $('prompt').hidden=false;$('prompt').closest('details').open=true;$('prompt').value='根据以下 Sculta-Pipe 规范和用户需求，只输出可执行脚本；禁止伪造操作。\n\n'+data.spec;status('已读取规范，可复制给 AI。')
-  }else if(mode==='preview'){
-   previewUrl=URL.createObjectURL(new Blob([data.bytes],{type:'image/png'}));$('preview').src=previewUrl;$('preview').hidden=false;verifiedCode=code;
-   $('report').textContent=JSON.stringify({parts:data.report,warnings:data.warnings},null,2);status('严格检查通过；引擎计算 '+data.elapsed+' ms。')
-  }else{save(data.bytes,'ruoshui-model.'+format,mime[format]);status('已生成 '+format.toUpperCase()+' 文件。')}
-  stop();
- };
- worker.postMessage({mode,code,view,format});
+function local(mode,code,signal,format='png'){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return}
+  let w,timer;function finish(e,data){clearTimeout(timer);w?.terminate();signal.removeEventListener('abort',abort);e?reject(e):resolve(data)}
+  const abort=()=>finish(signal.reason||Error('已停止'));
+  try{w=new Worker(new URL('./model-worker.mjs',import.meta.url),{type:'module'})}catch(e){finish(e);return}
+  signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>finish(Error('本地计算超时，已停止')),20000);
+  w.onerror=()=>finish(Error('引擎加载失败，请检查 WASM 支持与部署资源'));
+  w.onmessage=({data})=>data.ok?finish(null,data):finish(Object.assign(Error(data.error),{kind:data.kind||'engine'}));
+  w.postMessage({mode,code,view:$('view').value,format});
+ });
 }
-function invalidate(){verifiedCode=null;clearPreview();controls(false);status('脚本或视图已变更，请重新生成预览。')}
-$('run').onclick=()=>start('preview');$('export').onclick=()=>start('export');$('spec').onclick=()=>start('spec');$('cancel').onclick=()=>stop('已停止');
+function show(data,code){clearPreview();previewUrl=URL.createObjectURL(new Blob([data.bytes],{type:'image/png'}));$('preview').src=previewUrl;$('preview').hidden=false;verifiedCode=code;$('report').textContent=JSON.stringify({parts:data.report,warnings:data.warnings},null,2);status('严格检查通过；引擎计算 '+data.elapsed+' ms。')}
+async function task(fn){if(active)return;const controller=new AbortController();active=controller;controls();try{await fn(controller.signal)}catch(e){status(controller.signal.aborted?'已停止':'失败：'+String(e.message||e).slice(0,4000))}finally{if(active===controller)active=null;controls()}}
+$('run').onclick=()=>task(async signal=>{verifiedCode=null;clearPreview();status('本地建模中…');const code=$('code').value;show(await local('preview',code,signal),code)});
+$('export').onclick=()=>task(async signal=>{const format=$('format').value,data=await local('export',$('code').value,signal,format);signal.throwIfAborted();save(data.bytes,'ruoshui-model.'+format,mime[format]);status('已生成 '+format.toUpperCase()+' 文件。')});
+$('spec').onclick=()=>task(async signal=>{const data=await local('spec','',signal);$('prompt').hidden=false;$('prompt').value=data.spec;status('已读取规范，可复制给 AI。')});
+$('interactive').onclick=()=>task(async signal=>{closeViewer();status('正在生成交互模型…');const data=await local('export',$('code').value,signal,'glb');const {mountViewer}=await import('./vendor/viewer.mjs');signal.throwIfAborted();$('viewer').hidden=false;try{const next=await mountViewer($('viewer'),data.bytes);if(signal.aborted){next.dispose();signal.throwIfAborted()}viewer=next;$('viewerStatus').textContent='拖动旋转、双指缩放或滚轮缩放。';status('交互预览已加载')}catch(e){closeViewer();$('viewerStatus').textContent='WebGL 不可用，仍可使用 PNG 预览。';throw e}});
+$('resetView').onclick=()=>viewer?.reset();
+$('profile').onclick=()=>task(async()=>{const {readModelProfile}=await import('./vendor/ai.mjs');const p=readModelProfile(localStorage);if(!p)throw Error('尚无本机共享配置');if(!confirm('载入 '+p.endpoint+' / '+p.model+'？将清空本页密钥。'))return;$('protocol').value=p.protocol;$('endpoint').value=p.endpoint;$('model').value=p.model;$('key').value='';aiStatus('已载入非密钥配置；请重新输入密钥。')});
+$('generate').onclick=()=>task(async signal=>{
+ const {requestAiProject,aiEndpoint}=await import('./vendor/ai.mjs');
+ const config={protocol:$('protocol').value,endpoint:$('endpoint').value.trim(),model:$('model').value.trim(),key:$('key').value};
+ const demand=$('task').value.trim(),repair=$('repair').checked,prior=$('revise').checked?$('code').value:'';
+ if(!demand||!config.key.trim()||!config.model)throw Error('请填写建模需求、API Key 与具体模型 ID');
+ const endpoint=aiEndpoint(config.endpoint,config.protocol,config.model);
+ if(!confirm('向 '+endpoint+' 发送建模需求、引擎规范'+(prior?'及当前脚本':'')+'？模型：'+config.model+'。最多 '+(repair?2:1)+' 次计费请求；自动修复时会发送候选脚本与本地报错。'))return;
+ const spec=(await local('spec','',signal)).spec;
+ let candidate='',error='';
+ try{for(let attempt=0;attempt<=(repair?1:0);attempt++){
+  signal.throwIfAborted();aiStatus('模型请求 '+(attempt+1)+' / '+(repair?2:1)+'；可能产生费用');
+  const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(Error('模型请求超时')),120000);
+  const abort=()=>timeout.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  try{signal.throwIfAborted();candidate=parseScript(await requestAiProject({...config,messages:messages({task:demand,spec,prior:attempt?candidate:prior,error}),signal:timeout.signal}))}finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+  try{const data=await local('preview',candidate,signal);signal.throwIfAborted();$('code').value=candidate;show(data,candidate);aiStatus('AI 脚本通过严格几何检查；请核对实际尺寸与需求。');return}
+  catch(e){if(signal.aborted||attempt||!repair||!canRepair(e))throw e;error=e.message;aiStatus('本地几何检查失败，准备唯一一次修复请求。')}
+ }}catch(e){aiStatus('生成未通过；原有脚本及预览未替换。');throw e}
+});
+$('cancel').onclick=()=>{active?.abort(Error('已停止'));status('正在停止…')};
+function invalidate(){verifiedCode=null;clearPreview();controls();status('脚本或视图已变更，请重新生成预览。')}
 $('loadExample').onclick=()=>{$('code').value=examples[$('example').value];invalidate()};$('code').addEventListener('input',invalidate);$('view').addEventListener('change',invalidate);
 $('saveCode').onclick=()=>save($('code').value,'ruoshui-model.sculta','text/plain;charset=utf-8');
-fetch('./vendor/version.json').then(r=>{if(!r.ok)throw Error('版本文件不可用');return r.json()}).then(v=>{$('version').textContent='引擎版本：'+v.version+' · '+v.gitHead;$('source').href=v.source}).catch(()=>{$('version').textContent='引擎尚未构建或不可用'});
-controls(false);
+fetch('./vendor/version.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(v=>{$('version').textContent='Sculta '+v.version+' · '+v.gitHead+' / Three.js '+v.threeVersion;$('source').href=v.source}).catch(()=>{$('version').textContent='引擎尚未构建或不可用'});
+window.addEventListener('pagehide',()=>{active?.abort();clearPreview();$('key').value=''});controls();
