@@ -116,3 +116,8 @@ for(const hardTrace of [nativeFault,capacityLimit,'not enough memo\nry for buffe
  assert.notEqual(retained,nominalSuccess);
 }
 assert.equal(retainRuntimeTrace(failure('Failed to fetch'),'normal progress').engineTrace,'normal progress');
+
+const luaRecoveryAdvice=compileAdvice('','LuaTeX is required').find(x=>x.code==='lua').text;
+assert.match(luaRecoveryAdvice,/若主站统一编译内核可用/);
+assert.match(luaRecoveryAdvice,/完整 TeX 工程 ZIP/);
+assert.match(luaRecoveryAdvice,/不要擅自改为其他引擎/);

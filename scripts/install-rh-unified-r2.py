@@ -125,10 +125,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--verify-remote', action='store_true', help='GET-only verification of the complete fixed release')
+    mode.add_argument('--audit', action='store_true', help='GET-only complete audit with verified and missing object names')
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     plan = verified_plan(directory)
-    if not (args.apply or args.verify_remote):
+    if not (args.apply or args.verify_remote or args.audit):
         print(json.dumps(plan, ensure_ascii=False))
         return
     account = os.environ.get('RHMATH_R2_ACCOUNT', '')
@@ -146,6 +147,12 @@ def main():
                                         retries={'total_max_attempts': 1}, s3={'addressing_style': 'path'},
                                         request_checksum_calculation='when_required', response_checksum_validation='when_required'))
     try:
+        if args.audit:
+            report = audit_objects(client, bucket, plan)
+            print(json.dumps({'scope': 'remote-read-only', 'release': plan['release'], **report}, ensure_ascii=False))
+            if report['missing']:
+                raise RuntimeError('只读审计发现缺失对象')
+            return
         count = (install_plan(client, bucket, directory, plan) if args.apply
                  else verify_remote_plan(client, bucket, plan))
     finally:
