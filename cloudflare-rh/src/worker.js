@@ -2,6 +2,7 @@ import {routeCatalogBoundary} from './catalog-api.mjs';
 import {shortLinks} from './short-links.mjs';
 import {configuredAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
+import {mediaGateway} from './media-gateway.mjs';
 import {networkLab} from './network-lab.mjs';
 import {mdniceSync} from './mdnice-sync.mjs';
 import {hostedAi} from './rhmath-hosted-ai.mjs';
@@ -274,6 +275,7 @@ if(p==='/api/auth'||p.startsWith('/api/auth/'))return googleLoginApi(request,env
 if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(request,env);
 if(p.startsWith('/texlyre/core/busytex/'))return configuredAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
+if(p.startsWith('/api/media/'))return mediaGateway(request,env);
 if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
 // The existing outer API gate remains authoritative. No production binding is enabled.
 if(p.startsWith('/api/mdnice/'))return mdniceSync(request,env);
