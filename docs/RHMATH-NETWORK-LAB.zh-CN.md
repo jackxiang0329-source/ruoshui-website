@@ -21,3 +21,6 @@
 主站构建运行 test-rhmath-network-core.mjs、test-rhmath-network-gateway.mjs、test-rhmath-network-ui.mjs。独立真实 Node 回归涵盖核心计算、固定载荷、限流、上传超时及模拟 RDAP；界面回归为模拟 DOM/HTTP。生产部署、真实浏览器 CORS、IPv6、STUN、DNS 服务及 IPNET 授权尚未完成验收。
 
 本次从 #79 固定提交 1b635c95c139ddf17036a33a9b9589f420154da9 收敛，保留 #85 报告修复。没有配置生产密钥、资源绑定或修改模型。
+
+## 失败分类与独立浏览器验收
+收录 #79 后续固定错误枚举和脱敏字段，保留默认严格限流及页面离开取消机制。独立 Chromium 测试使用本地 API、模拟限流及固定第三方响应；不向外部发送真实出口，不代表真实外网或生产验收。新版 CI 尚待验证。
