@@ -70,8 +70,8 @@ def trial(label, image, overlay, report, candidate, output, repetitions, fixture
             flags.append("--capacity-book-trials")
         elif fixture == "longbook":
             flags.append("--capacity-longbook-trials")
-        command = [sys.executable, "-u", str(HERE / "test-browser.py"),
-                   "--mode", "chinese-fonts", "--engine", "lua", "--font-repetitions", str(repetitions),
+        mode_args = ["--mode", "full"] if fixture == "full" else ["--mode", "chinese-fonts", "--engine", "lua", "--font-repetitions", str(repetitions)]
+        command = [sys.executable, "-u", str(HERE / "test-browser.py"), *mode_args,
                    "--local-only", "--require-chinese-overlay", "--overlay-report", str(report), *flags]
         with (output / (label + ".log")).open("x", encoding="utf-8") as log:
             result = subprocess.run(command, cwd=HERE, env={**os.environ, "LATEX_TEST_ORIGIN": origin},
