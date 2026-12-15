@@ -488,6 +488,12 @@
         "scripts/test-rh-office-local.mjs"
       ],
       [
+        "scripts/test-rh-latex-office-download-controls.mjs"
+      ],
+      [
+        "scripts/test-rh-office-delivery-zip.mjs"
+      ],
+      [
         "scripts/test-rh-office-math.mjs"
       ],
       [
