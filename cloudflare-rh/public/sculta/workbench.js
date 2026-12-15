@@ -1,19 +1,21 @@
 import {parseScript,messages,canRepair} from './ai-core.mjs';
 import {assetName,validateAsset,encodeProject,decodeProject,ASSET_LIMIT,PROJECT_LIMIT} from './project-core.mjs';
 import {validate} from './model-core.mjs';
+import {compareDimensions} from './measurement-core.mjs';
 import {templateScript} from './templates.mjs';
 import {imageMime,imageParts} from './image-core.mjs';
 const $=id=>document.getElementById(id);
 const examples={flange:'units("mm")\nflange = box(80, 40, 8) | cut(cyl(10, 20))',box:'units("mm")\nbody = box(60, 40, 20) | bevel(vertical, 2)',assembly:'units("mm")\nbase = box(40, 40, 4)\npost = cyl(5, 20, z0=4)'};
 const mime={glb:'model/gltf-binary',stl:'model/stl',step:'application/step',obj:'text/plain','3mf':'model/3mf',svg:'image/svg+xml',png:'image/png'};
 examples.geometry='units("mm")\nsolid = box(30, 30, 30)';examples.pipe='units("mm")\npipe = cyl(15, 40) | cut(cyl(10, 60))';
-let active=null,previewUrl=null,verifiedCode=null,viewer=null,asset=null;
+let active=null,previewUrl=null,verifiedCode=null,viewer=null,asset=null,measured=null,dimensionCheck=null;
 const status=s=>{$('status').textContent=s},aiStatus=s=>{$('aiStatus').textContent=s};
-function controls(){const busy=!!active;for(const id of ['run','spec','generate','profile','loadExample','view','format','protocol','endpoint','model','key','task','repair','revise','meshFile','projectFile','importMesh','removeMesh','openProject','saveProject','template','paramA','paramB','paramC','applyTemplate','referenceImages','visionConsent'])$(id).disabled=busy;$('code').readOnly=busy;$('cancel').disabled=!busy;$('export').disabled=busy||verifiedCode!==$('code').value;$('interactive').disabled=$('export').disabled;$('resetView').disabled=busy||!viewer}
+function controls(){const busy=!!active;for(const id of ['run','spec','generate','profile','loadExample','view','format','protocol','endpoint','model','key','task','repair','revise','meshFile','projectFile','importMesh','removeMesh','openProject','saveProject','template','paramA','paramB','paramC','applyTemplate','referenceImages','visionConsent'])$(id).disabled=busy;$('code').readOnly=busy;$('cancel').disabled=!busy;$('export').disabled=busy||verifiedCode!==$('code').value;$('interactive').disabled=$('export').disabled;$('resetView').disabled=busy||!viewer;$('measurePart').disabled=busy||!$('measurePart').options.length;$('measure').disabled=busy||verifiedCode!==$('code').value||!$('measurePart').value;$('compare').disabled=busy||!measured;$('saveMeasurement').disabled=busy||!measured;for(const id of ['nominalX','nominalY','nominalZ','tolerance'])$(id).disabled=busy||!measured}
 function closeViewer(){viewer?.dispose();viewer=null;$('viewer').hidden=true;$('viewerStatus').textContent=''}
-function clearPreview(){closeViewer();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$('preview').hidden=true;$('preview').removeAttribute('src');$('report').textContent=''}
+function clearMeasurement(){measured=null;dimensionCheck=null;$('measurementReport').textContent='';$('measureStatus').textContent='';for(const id of ['nominalX','nominalY','nominalZ'])$(id).value='';}
+function clearPreview(){clearMeasurement();$('measurePart').replaceChildren();closeViewer();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;$('preview').hidden=true;$('preview').removeAttribute('src');$('report').textContent=''}
 function save(bytes,name,type){const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-function local(mode,code,signal,format='png',reference=asset){
+function local(mode,code,signal,format='png',reference=asset,part=''){
  return new Promise((resolve,reject)=>{
   if(signal.aborted){reject(signal.reason);return}
   let w,timer;function finish(e,data){clearTimeout(timer);w?.terminate();signal.removeEventListener('abort',abort);e?reject(e):resolve(data)}
@@ -22,16 +24,25 @@ function local(mode,code,signal,format='png',reference=asset){
   signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>finish(Error('本地计算超时，已停止')),20000);
   w.onerror=()=>finish(Error('引擎加载失败，请检查 WASM 支持与部署资源'));
   w.onmessage=({data})=>data.ok?finish(null,data):finish(Object.assign(Error(data.error),{kind:data.kind||'engine'}));
-  w.postMessage({mode,code,view:$('view').value,format,asset:reference});
+  w.postMessage({mode,code,view:$('view').value,format,asset:reference,part});
  });
 }
-function show(data,code){clearPreview();previewUrl=URL.createObjectURL(new Blob([data.bytes],{type:'image/png'}));$('preview').src=previewUrl;$('preview').hidden=false;verifiedCode=code;$('report').textContent=JSON.stringify({parts:data.report,warnings:data.warnings},null,2);status('严格检查通过；引擎计算 '+data.elapsed+' ms。')}
+function show(data,code){clearPreview();previewUrl=URL.createObjectURL(new Blob([data.bytes],{type:'image/png'}));$('preview').src=previewUrl;$('preview').hidden=false;verifiedCode=code;for(const row of data.report){const opt=document.createElement('option');opt.value=row.name;opt.textContent=row.name;$('measurePart').append(opt)}$('report').textContent=JSON.stringify({parts:data.report,warnings:data.warnings},null,2);status('严格检查通过；引擎计算 '+data.elapsed+' ms。')}
 async function task(fn){if(active)return;const controller=new AbortController();active=controller;controls();try{await fn(controller.signal)}catch(e){status(controller.signal.aborted?'已停止':'失败：'+String(e.message||e).slice(0,4000))}finally{if(active===controller)active=null;controls()}}
 $('run').onclick=()=>task(async signal=>{verifiedCode=null;clearPreview();status('本地建模中…');const code=$('code').value;show(await local('preview',code,signal),code)});
 $('export').onclick=()=>task(async signal=>{const format=$('format').value,data=await local('export',$('code').value,signal,format);signal.throwIfAborted();save(data.bytes,'ruoshui-model.'+format,mime[format]);status('已生成 '+format.toUpperCase()+' 文件。')});
 $('spec').onclick=()=>task(async signal=>{const data=await local('spec','',signal);$('prompt').hidden=false;$('prompt').value=data.spec;status('已读取规范，可复制给 AI。')});
 $('interactive').onclick=()=>task(async signal=>{closeViewer();status('正在生成交互模型…');const data=await local('export',$('code').value,signal,'glb');const {mountViewer}=await import('./vendor/viewer.mjs');signal.throwIfAborted();$('viewer').hidden=false;try{const next=await mountViewer($('viewer'),data.bytes);if(signal.aborted){next.dispose();signal.throwIfAborted()}viewer=next;$('viewerStatus').textContent='拖动旋转、双指缩放或滚轮缩放。';status('交互预览已加载')}catch(e){closeViewer();$('viewerStatus').textContent='WebGL 不可用，仍可使用 PNG 预览。';throw e}});
 $('resetView').onclick=()=>viewer?.reset();
+function showMeasurement(){ $('measurementReport').textContent=JSON.stringify({measurement:measured,dimensionCheck},null,2); }
+$('measurePart').onchange=()=>{clearMeasurement();controls()};
+$('measure').onclick=()=>task(async signal=>{
+ const part=$('measurePart').value;clearMeasurement();$('measureStatus').textContent='正在提取部件特征…';
+ try{const data=await local('measure',$('code').value,signal,'png',asset,part);signal.throwIfAborted();measured=data.measurement;showMeasurement();$('measureStatus').textContent='模型单位：'+measured.unit+'；可核对名义尺寸。'}catch(e){$('measureStatus').textContent='测量未完成';throw e}
+});
+for(const id of ['nominalX','nominalY','nominalZ','tolerance'])$(id).oninput=()=>{dimensionCheck=null;if(measured){showMeasurement();$('measureStatus').textContent='尺寸条件已变更，尚未核对（'+measured.unit+'）'}};
+$('compare').onclick=()=>task(async()=>{dimensionCheck=compareDimensions(measured.size,['nominalX','nominalY','nominalZ'].map(id=>$(id).value),$('tolerance').value);showMeasurement();$('measureStatus').textContent=dimensionCheck.pass===null?'未填写名义尺寸':dimensionCheck.pass?'所选包围盒尺寸在公差内':'所选包围盒尺寸超出公差'});
+$('saveMeasurement').onclick=()=>{if(measured)save(JSON.stringify({schema:'ruoshui-sculta-measurement-v1',measurement:measured,dimensionCheck},null,2),'ruoshui-measurement.json','application/json')};
 $('profile').onclick=()=>task(async()=>{const {readModelProfile}=await import('./vendor/ai.mjs');const p=readModelProfile(localStorage);if(!p)throw Error('尚无本机共享配置');if(!confirm('载入 '+p.endpoint+' / '+p.model+'？将清空本页密钥。'))return;$('protocol').value=p.protocol;$('endpoint').value=p.endpoint;$('model').value=p.model;$('key').value='';aiStatus('已载入非密钥配置；请重新输入密钥。')});
 $('generate').onclick=()=>task(async signal=>{
  const {requestAiProject,aiEndpoint}=await import('./vendor/ai.mjs');

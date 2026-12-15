@@ -26,6 +26,15 @@ try:
         expect(page.locator('#status')).to_contain_text('严格检查通过',timeout=30000)
         expect(page.locator('#preview')).to_be_visible()
         expect(page.locator('#export')).to_be_enabled()
+        page.locator('#measure').evaluate('(el)=>el.closest("details").open=true')
+        page.locator('#measure').click()
+        expect(page.locator('#measureStatus')).to_contain_text('模型单位：mm',timeout=30000)
+        page.locator('#nominalX').fill('80')
+        page.locator('#compare').click()
+        expect(page.locator('#measureStatus')).to_contain_text('在公差内')
+        with page.expect_download() as receipt:
+            page.locator('#saveMeasurement').click()
+        assert json.loads(Path(receipt.value.path()).read_bytes())['dimensionCheck']['pass'] is True
         with page.expect_download() as dl:
             page.locator('#export').click()
         data=Path(dl.value.path()).read_bytes()
@@ -34,7 +43,7 @@ try:
         expect(page.locator('#viewer canvas')).to_be_visible(timeout=30000)
         expect(page.locator('#resetView')).to_be_enabled()
         page.locator('#resetView').click()
-        page.locator('details').first.evaluate('(el)=>el.open=true')
+        page.locator('#meshFile').evaluate('(el)=>el.closest("details").open=true')
         page.locator('#meshFile').set_input_files({'name':'sample.glb','mimeType':'model/gltf-binary','buffer':data})
         page.once('dialog',lambda d:d.accept())
         page.locator('#importMesh').click()
