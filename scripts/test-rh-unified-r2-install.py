@@ -134,6 +134,44 @@ class InstallerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, '路径异常'):
             self.install()
 
+    def test_read_only_audit_missing(self):
+        self.missing()
+        self.assertEqual(m.audit_objects(self.client, BUCKET, [ROW]),
+                         {'verified': [], 'missing': [ROW['name']]})
+
+    def test_read_only_audit_existing(self):
+        stream = self.existing()
+        self.assertEqual(m.audit_objects(self.client, BUCKET, [ROW]),
+                         {'verified': [ROW['name']], 'missing': []})
+        self.assertTrue(stream.closed)
+
+    def test_preflight_blocks_all_writes(self):
+        self.missing()
+        other = dict(ROW, name='busytex.js', key='fixture-release/other/busytex.js')
+        stream = io.BytesIO(b'x' * len(DATA))
+        self.stub.add_response('get_object', dict(Body=stream, ContentLength=len(DATA),
+            ContentType=ROW['contentType'], Metadata=ROW['customMetadata'],
+            ResponseMetadata={'HTTPStatusCode': 200}), dict(Bucket=BUCKET, Key=other['key']))
+        with self.assertRaisesRegex(RuntimeError, '摘要不符'):
+            m.install_plan(self.client, BUCKET, self.directory, [ROW, other])
+        self.assertTrue(stream.closed)
+
+    def test_final_readback_required(self):
+        self.missing()  # whole-plan preflight
+        self.missing()  # immediate pre-PUT check
+        self.stub.add_response('put_object', {}, PUT)
+        self.existing()  # immediate readback
+        self.missing()  # independent final audit
+        with self.assertRaisesRegex(RuntimeError, '最终读回'):
+            m.install_plan(self.client, BUCKET, self.directory, [ROW])
+
+    def test_final_readback_pass(self):
+        self.existing()
+        self.existing()
+        self.existing()
+        self.assertEqual(m.install_plan(self.client, BUCKET, self.directory, [ROW]),
+                         {'verified': [ROW['name']], 'missing': []})
+
     def test_bad_encoding(self):
         stream = self.existing(ContentEncoding='gzip')
         with self.assertRaisesRegex(RuntimeError, '身份不符'):

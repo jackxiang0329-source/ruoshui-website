@@ -105,3 +105,16 @@ const reportedLimit='Cannot enlarge memory, requested 604975104 bytes, but the l
 const capacityAdvice=compileAdvice('','',reportedLimit).find(x=>x.code==='capacity').text;
 assert.ok(capacityAdvice.includes('604975104 字节')&&capacityAdvice.includes('603979776 字节'));
 assert.ok(!compileAdvice('Cannot enlarge memory, requested 604975104 bytes,','but the limit is 603979776 bytes!','fatal: memory exhausted').find(x=>x.code==='capacity').text.includes('603979776 字节'));
+
+import {runtimeFailureStatus} from '../cloudflare-rh/src/latex-diagnose.js';
+const capacityStatus=runtimeFailureStatus(compileFailureKind('exit 1','',reportedLimit));
+assert.match(capacityStatus,/引擎内存或 TeX 容量不足/);
+assert.match(capacityStatus,/原稿未自动修改/);
+assert.match(runtimeFailureStatus(compileFailureKind('exit 3','',nativeFault)),/底层字体初始化异常/);
+assert.equal(runtimeFailureStatus('tex-failure'),'');
+assert.equal(runtimeFailureStatus('advanced-profile-required'),'');
+const luaAdvice=compileAdvice('','LuaTeX is required').find(x=>x.code==='lua').text;
+assert.match(luaAdvice,/若主站统一编译内核可用/);
+assert.match(luaAdvice,/完整 TeX 工程 ZIP/);
+assert.match(luaAdvice,/不要擅自改为其他引擎/);
+console.log('Runtime-specific status and conditional unified Lua recovery advice passed.');

@@ -35,6 +35,109 @@ def compile_fixture(page,engine,source,tokens,forbidden=(),preserve=False):
     for token in forbidden: assert token not in text, "Stale PDF text "+token
     print("PASS: main-site unified",engine,len(raw),"bytes",flush=True)
 
+def check_capacity_recovery(page,context):
+    # Keep a genuine previously generated PDF, but inject a controlled compiler result.
+    with page.expect_download() as previous:
+        page.locator("#lastGoodDownload").click()
+    old_pdf=Path(previous.value.path()).read_bytes()
+    assert old_pdf.startswith(b"%PDF-")
+    source="\n".join([r"\documentclass{article}",r"\begin{document}",r"\input{chapters/capacity}",r"\end{document}"])
+    child="RHMathCapacityOriginalChild\n"
+    page.locator("#autoCompile").uncheck()
+    page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node)=>node.open=true")
+    page.locator("#newPath").fill("chapters/capacity.tex")
+    page.locator("#newFile").click()
+    page.locator("#dependencyText").fill(child)
+    page.locator("#saveDependency").click()
+    page.locator("#source").fill(source)
+    page.locator("#engine").select_option("lualatex")
+    main=page.locator("#mainFile").input_value()
+    intercepted=[]
+    attempted=[]
+    compile_messages=[]
+    def record_request(request):
+        attempted.append(request.url)
+    def record_console(message):
+        if message.text.startswith('RHMathCapacityFixtureCompile:'):
+            compile_messages.append(message.text)
+    bridge=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
+    # Only replace the frame document inside this browser context. No real engine
+    # request or heap allocation is made by the injected failure.
+    body="""<!doctype html><meta charset="utf-8"><script>
+    const protocol='rhmath-busytex-session-v1',runtime='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1';
+    addEventListener('message',e=>{
+      if(e.source!==parent||e.origin!==location.origin||e.data?.protocol!==protocol||e.data?.type!=='compile')return;
+      console.info('RHMathCapacityFixtureCompile:'+e.data.payload.engine);
+      const error=e.data.payload.engine==='lualatex'?'HTTP 503':'Unexpected engine';
+      const engineTrace=e.data.payload.engine==='lualatex'?'Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!':'';
+      parent.postMessage({protocol,type:'result',result:{runtime,success:false,error,log:'',engineTrace}},location.origin);
+    });
+    parent.postMessage({protocol,type:'ready',runtime},location.origin);
+    </script>"""
+    def injected(route):
+        intercepted.append(route.request.url)
+        route.fulfill(status=200,content_type="text/html",body=body)
+    context.route(bridge,injected)
+    context.on('request',record_request)
+    page.on('console',record_console)
+    try:
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=40000)
+        expect(page.locator("#status")).to_contain_text("引擎内存或 TeX 容量不足")
+        expect(page.locator("#compileAdvice")).to_contain_text("603979776 字节")
+        expect(page.locator("#capacityFailureHandoff")).to_be_enabled()
+        expect(page.locator("#source")).to_have_value(source)
+        expect(page.locator("#engine")).to_have_value("lualatex")
+        expect(page.locator("#retryReport")).to_be_empty()
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        expect(page.locator("#lastGoodActions")).to_be_visible()
+        assert intercepted==[bridge],intercepted
+        assert compile_messages==["RHMathCapacityFixtureCompile:lualatex"],compile_messages
+        # Inspect initiated requests, not merely completed ones: aborted fallback
+        # requests must also fail this acceptance test.
+        assert not any("/static/latex/worker.js" in u or "/texlyre/core/busytex/" in u or "packages.siglum.org" in u for u in attempted),attempted
+        assert all(u.startswith(ORIGIN+"/") or u.startswith(("blob:","data:")) for u in attempted),attempted
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        with page.expect_download() as saved_previous:
+            page.locator("#lastGoodDownload").click()
+        assert Path(saved_previous.value.path()).read_bytes()==old_pdf
+        page.once("dialog",lambda dialog:dialog.accept())
+        with page.expect_download() as exported:
+            page.locator("#capacityFailureHandoff").click()
+        with zipfile.ZipFile(exported.value.path()) as z:
+            assert z.read(main).decode("utf-8")==source
+            assert z.read("chapters/capacity.tex").decode("utf-8")==child
+            profile=json.loads(z.read("rhmath-project.json"))
+            assert profile["main"]==main and profile["engine"]=="lualatex"
+            assert profile["advanced"]=={"collection":"recommended","biber":False,"bibtex":False,"index":False}
+        expect(page.locator("#source")).to_have_value(source)
+        print("PASS: controlled capacity failure; no retry/fallback, genuine prior PDF and exact project ZIP retained",flush=True)
+    finally:
+        context.unroute(bridge,injected)
+        context.remove_listener('request',record_request)
+        page.remove_listener('console',record_console)
+
+    # Remove the controlled fault and compile the exact same retained project
+    # using the real bridge. A retained historical PDF alone is not recovery.
+    expect(page.locator("#source")).to_have_value(source)
+    expect(page.locator("#engine")).to_have_value("lualatex")
+    compile_fixture(page,"lualatex",source,["RHMathCapacityOriginalChild"],
+                    forbidden=["RHMathUnifiedPDF"],preserve=True)
+    expect(page.locator("#lastGoodActions")).to_be_visible()
+    expect(page.locator("#pdfActions")).to_be_visible()
+    expect(page.locator("#capacityFailureHandoff")).to_have_count(0)
+    with page.expect_download() as current_pdf:
+        page.locator("#pdfDownload").click()
+    with page.expect_download() as current_good:
+        page.locator("#lastGoodDownload").click()
+    new_pdf=Path(current_pdf.value.path()).read_bytes()
+    new_good=Path(current_good.value.path()).read_bytes()
+    assert new_pdf!=old_pdf, "Recovery returned the historical PDF"
+    assert new_good==new_pdf, "Last-good PDF was not replaced with real recovered output"
+    assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+    expect(page.locator("#source")).to_have_value(source)
+    print("PASS: real LuaLaTeX recovery after controlled capacity failure; fresh PDF and last-good updated from unchanged project",flush=True)
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for engine,source,tokens in FIXTURES:
@@ -94,6 +197,7 @@ with sync_playwright() as p:
                 expect(page.locator("#pdfActions")).to_be_hidden()
                 expect(page.locator("#lastGoodActions")).to_be_visible()
                 print("PASS: runtime switch invalidates current PDF, retains prior download",flush=True)
+                check_capacity_recovery(page,context)
             if engine=="auto":
                 # No magic comment: the confirmed ZIP profile is the only Lua engine selection.
                 lua_source=r"\documentclass{article}\begin{document}\ifdefined\luatexversion\else\errmessage{Expected LuaTeX}\fi RHMathRestoredLuaProfile\end{document}"
