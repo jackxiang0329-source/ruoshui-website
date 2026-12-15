@@ -6,6 +6,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
+from rhmath_siglum_icu_probe_policy import validate_probe_report
 root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -200,4 +201,4 @@ path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/("rhmath-
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback failed; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
-assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in (required+diagnostic if icu_mode in ("candidate","rebuilt") else required)),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
+print(json.dumps(validate_probe_report(report, icu_mode), ensure_ascii=False), flush=True)

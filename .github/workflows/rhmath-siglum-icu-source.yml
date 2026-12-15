@@ -1,11 +1,7 @@
 name: RHMath Siglum source-level ICU repair
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/patch-rh-siglum-icu-source.py'
-      - 'scripts/test-rh-siglum-icu-probe*'
-      - '.github/workflows/rhmath-siglum-icu-source.yml'
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -62,7 +58,7 @@ jobs:
   differential:
     needs: rebuild
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,7 +88,17 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/probe-venv"
           "$RUNNER_TEMP/probe-venv/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/probe-venv/bin/playwright" install --with-deps chromium
-      - name: Actual rebuilt WASM font tests (original formats diagnostic only)
+      - name: Strict differential policy regression
+        run: python3 -B scripts/test-rh-siglum-icu-probe-policy.py
+      - name: Original pinned runtime control (known font failures retained as evidence)
+        env:
+          RHMATH_ICU_PROBE: control
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'
+      - name: Original runtime with data-only mount control
+        env:
+          RHMATH_ICU_PROBE: candidate
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'
+      - name: Actual rebuilt WASM font tests (all seven must pass; original formats diagnostic only)
         env:
           RHMATH_ICU_PROBE: rebuilt
         run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'
@@ -100,6 +106,6 @@ jobs:
         if: always()
         with:
           name: siglum-rebuilt-icu-browser-evidence
-          path: ${{ runner.temp }}/rhmath-sdk-probe-rebuilt.json
+          path: ${{ runner.temp }}/rhmath-sdk-probe-*.json
           if-no-files-found: error
           retention-days: 14

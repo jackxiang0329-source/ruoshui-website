@@ -1,0 +1,75 @@
+import copy
+import unittest
+from rhmath_siglum_icu_probe_policy import FIXTURES, LOCAL_FONTS, POSITIVE_CONTROLS, validate_probe_report
+
+
+def fixture_report(negative=False):
+    rows = []
+    for key in FIXTURES:
+        row = {"id": key, "phase": "compile", "success": True, "textVerified": True,
+               "pdfBytes": 1000, "finalState": {"phase": "done"}}
+        if key in LOCAL_FONTS:
+            row["nativeControl"] = {"textVerified": True, "fontSha256": "a" * 64}
+            row["finalState"]["fontSha256"] = "a" * 64
+        if negative and key not in POSITIVE_CONTROLS:
+            row.update(success=False, textVerified=False, error="TeX compilation failed (exit code 3)",
+                       errors=["[TeX ERR] internal error; cannot read font names"])
+        rows.append(row)
+    return {"schema": "rhmath-sdk-differential-v1", "runtimeIdentity": {"remoteReadback": {"status": "verified"}},
+            "fixtures": rows}
+
+
+class PolicyTest(unittest.TestCase):
+    def test_fixed_source_all_pass(self):
+        self.assertEqual(validate_probe_report(fixture_report(), "rebuilt")["passed"], 7)
+
+    def test_negative_controls_are_evidence_only(self):
+        for mode in ("control", "candidate"):
+            result = validate_probe_report(fixture_report(True), mode)
+            self.assertEqual(result["passed"], 2)
+            self.assertEqual(len(result["observedPinnedFontFailures"]), 5)
+            self.assertFalse(result["releaseReady"])
+
+    def test_rebuilt_must_pass_every_fixture(self):
+        with self.assertRaises(ValueError):
+            validate_probe_report(fixture_report(True), "rebuilt")
+
+    def test_unrelated_failure_cannot_pass_as_negative_control(self):
+        for mode in ("control", "candidate"):
+            for change in ({"error": "timeout"}, {"errors": []}, {"probeError": "browser crash"},
+                           {"finalState": {"phase": "cleanup-failed"}}):
+                report = fixture_report(True)
+                report["fixtures"][1].update(change)
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, mode)
+
+    def test_missing_duplicate_unverified_identity(self):
+        for change in ("missing", "duplicate", "identity"):
+            report = fixture_report()
+            if change == "missing": report["fixtures"].pop()
+            elif change == "duplicate": report["fixtures"][-1] = copy.deepcopy(report["fixtures"][0])
+            else: report["runtimeIdentity"]["remoteReadback"]["status"] = "failed"
+            with self.assertRaises(ValueError):
+                validate_probe_report(report, "rebuilt")
+
+    def test_positive_controls_must_pass(self):
+        report = fixture_report(True)
+        report["fixtures"][0].update(success=False, error="exit code 3", errors=["internal error; cannot read font names"])
+        with self.assertRaises(ValueError):
+            validate_probe_report(report, "control")
+
+    def test_native_control_required_even_on_baseline_failure(self):
+        report = fixture_report(True)
+        report["fixtures"][-1]["nativeControl"]["fontSha256"] = "b" * 64
+        with self.assertRaises(ValueError):
+            validate_probe_report(report, "candidate")
+
+    def test_success_requires_pdf_text(self):
+        report = fixture_report()
+        report["fixtures"][1]["textVerified"] = False
+        with self.assertRaises(ValueError):
+            validate_probe_report(report, "rebuilt")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

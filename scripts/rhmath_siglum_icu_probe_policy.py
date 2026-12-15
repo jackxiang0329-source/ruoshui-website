@@ -1,0 +1,48 @@
+"""Strict CI differential policy; baseline observations are not release approval."""
+FIXTURES = (
+    "pdf-default", "xe-default", "xe-filename", "xe-family",
+    "xe-primitive-tfm", "xe-primitive-otf-local", "xe-primitive-ttf-local",
+)
+POSITIVE_CONTROLS = {"pdf-default", "xe-primitive-tfm"}
+LOCAL_FONTS = {"xe-primitive-otf-local", "xe-primitive-ttf-local"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def validate_probe_report(report, mode):
+    require(mode in ("control", "candidate", "rebuilt"), "Invalid probe mode")
+    require(report.get("schema") == "rhmath-sdk-differential-v1", "Invalid report schema")
+    runtime = report.get("runtimeIdentity", {})
+    require(runtime.get("remoteReadback", {}).get("status") == "verified", "Unverified runtime identity")
+    rows = report.get("fixtures", [])
+    require(len(rows) == len(FIXTURES) and {r.get("id") for r in rows} == set(FIXTURES), "Missing or duplicate fixtures")
+    failures = []
+    for row in rows:
+        key = row["id"]
+        state = row.get("finalState") or {}
+        require(state.get("phase") == "done" and not row.get("probeError"), "Incomplete probe: " + key)
+        if key in LOCAL_FONTS:
+            native = row.get("nativeControl") or {}
+            sha = native.get("fontSha256")
+            require(native.get("textVerified") is True and isinstance(sha, str) and len(sha) == 64
+                    and all(c in "0123456789abcdef" for c in sha) and state.get("fontSha256") == sha,
+                    "Missing or mismatched native font control: " + key)
+        if row.get("success") is True:
+            require(row.get("textVerified") is True and isinstance(row.get("pdfBytes"), int)
+                    and row["pdfBytes"] > 0, "Unverified PDF: " + key)
+            continue
+        # The original pinned binary and data-only variant are negative controls.
+        # Only the observed exact font-init failure is admissible; no timeout,
+        # missing artifact, crash, identity failure, or positive-control failure.
+        errors = row.get("errors") or []
+        require(mode != "rebuilt" and key not in POSITIVE_CONTROLS
+                and row.get("success") is False and row.get("phase") == "compile"
+                and "exit code 3" in row.get("error", "")
+                and any("internal error; cannot read font names" in line for line in errors),
+                "Unexpected compile failure: " + mode + "/" + key)
+        failures.append(key)
+    return {"mode": mode, "passed": len(rows) - len(failures),
+            "observedPinnedFontFailures": sorted(failures), "releaseReady": False}
