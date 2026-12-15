@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate browser fixture source
+        run: node scripts/mdnice/check-browser-fixtures.mjs
       - run: pnpm install --frozen-lockfile
       - name: Core and service tests
         run: |
@@ -48,3 +50,13 @@ jobs:
         run: |
           cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
           node "$RUNNER_TEMP/mdnice-browser/browser-check.mjs" "$PWD/.mdnice-browser-dist"
+
+      - name: Independent actual Chromium formula, composition, insertion, raster and publication fixtures
+        run: |
+          cp scripts/mdnice/*-browser-check.mjs scripts/mdnice/browser-fixture-source.mjs "$RUNNER_TEMP/mdnice-browser/"
+          for test in math-fit editor-composition insertion raster data-chart; do
+            node "$RUNNER_TEMP/mdnice-browser/$test-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+          done
+          node "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-formula.js"
+          node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
+          node "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs" "$PWD/.mdnice-browser-dist/toolbox"
