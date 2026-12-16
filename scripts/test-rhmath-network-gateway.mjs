@@ -37,5 +37,7 @@ eq(await readUpload({read:async()=>chunks.shift(),cancel:async()=>{}},10),{statu
 eq(connectivitySummary([{ok:true,elapsedMs:10},{ok:true,elapsedMs:30},{ok:false,elapsedMs:1},null]),{attempted:3,success:2,failed:1,median:20});
 eq(connectivitySummary([]),{attempted:0,success:0,failed:0,median:null});
 const paths=sanitizeReport({paths:[{source:'IPv4 · ipify',ok:true,elapsedMs:12,family:4,ip},{source:'IPv6 · ipify',ok:false,elapsedMs:15,family:6}]}).paths;
-eq(paths,[{source:'IPv4 · ipify',ok:true,elapsedMs:12,family:4},{source:'IPv6 · ipify',ok:false,elapsedMs:null,family:null}]);ok(!JSON.stringify(paths).includes(ip));
+eq(paths,[{source:'IPv4 · ipify',ok:true,elapsedMs:12,family:4,failure:null},{source:'IPv6 · ipify',ok:false,elapsedMs:null,family:null,failure:null}]);ok(!JSON.stringify(paths).includes(ip));
+const failurePaths=sanitizeReport({paths:[{source:'IPv6 · ipify',ok:false,failure:'family-mismatch',ip},{source:'IPv4 · ipify',ok:false,failure:ip}]}).paths;
+eq(failurePaths,[{source:'IPv6 · ipify',ok:false,elapsedMs:null,family:null,failure:'family-mismatch'},{source:'IPv4 · ipify',ok:false,elapsedMs:null,family:null,failure:null}]);ok(!JSON.stringify(failurePaths).includes(ip));
 console.log('网络网关及新报告字段：'+count+' 项 Node 断言通过（模拟限流与无外联）');

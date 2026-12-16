@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createCueHistory,HISTORY_STEPS,HISTORY_BYTES} from '../cloudflare-rh/public/toolbox/media-cue-history.js';
+import {parseSubtitles} from '../cloudflare-rh/public/toolbox/media-subtitles-core.js';
+const h=createCueHistory();assert.equal(h.record('a','a',0,0),false);
+assert.equal(h.record('a','b',0,1),true);assert.equal(h.record('b','c',1,2),true);
+assert.deepEqual(h.undo('c'),{text:'b',index:1});assert.deepEqual(h.undo('b'),{text:'a',index:0});assert.equal(h.undo('a'),null);
+assert.deepEqual(h.redo('a'),{text:'b',index:1});h.record('b','d',1,0);assert.equal(h.redo('d'),null);
+assert.throws(()=>h.undo('outside'),/原文已变化/);assert.deepEqual(h.state(),{undo:0,redo:0,bytes:0});
+for(let i=0;i<15;i++)h.record(String(i),String(i+1),0,0);assert.equal(h.state().undo,HISTORY_STEPS);
+let value='15';for(let i=0;i<HISTORY_STEPS;i++)value=h.undo(value).text;assert.equal(value,'5');assert.equal(h.undo(value),null);
+h.clear();for(let i=0;i<6;i++)h.record('中'.repeat(300000)+i,'中'.repeat(300000)+(i+1),0,0);assert.ok(h.state().bytes<=HISTORY_BYTES);assert.equal(h.state().undo,2);assert.throws(()=>h.record('x'.repeat(1048577),'a',0,0));
+class Element{constructor(){this.value='';this.disabled=false;this.handlers={};this.selectionStart=0;this.selectionEnd=0;this.textContent=''}addEventListener(n,f){(this.handlers[n]??=[]).push(f)}fire(n){for(const f of this.handlers[n]||[])f()}dispatchEvent(e){this.fire(e.type)}}
+const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};globalThis.document={getElementById:get};globalThis.addEventListener=()=>{};
+const original='\uFEFF7\r\n00:00:01,000 --> 00:00:03,000\r\n第一条\r\n\r\n9\r\n00:00:04,000 --> 00:00:05,000\r\n第二条\r\n';
+get('source').value=original;get('cueNumber').value='1';let invalidations=0;get('source').addEventListener('input',()=>invalidations++);
+await import('../cloudflare-rh/public/toolbox/media-cue-editor.js');const click=id=>get(id).fire('click');
+click('cueLoad');click('cueMerge');const merged=get('source').value;assert.equal(parseSubtitles(merged).cues.length,1);assert.equal(get('cueUndo').disabled,false);
+get('cueText').value='未提交';click('cueUndo');assert.equal(get('source').value,merged);assert.match(get('cueEditStatus').textContent,/先应用/);
+click('cueLoad');click('cueUndo');assert.equal(get('source').value,original);assert.equal(get('cueRedo').disabled,false);assert.equal(invalidations,2);
+click('cueRedo');assert.equal(get('source').value,merged);assert.equal(invalidations,3);click('cueUndo');click('cueDelete');assert.equal(parseSubtitles(get('source').value).cues[0].text,'第二条');assert.equal(get('cueRedo').disabled,true);
+click('cueUndo');get('source').value='外部原文';get('source').fire('input');assert.equal(get('cueRedo').disabled,true);assert.equal(get('cueUndo').disabled,true);
+get('source').value=original;click('cueLoad');click('cueMerge');get('file').fire('change');assert.equal(get('cueUndo').disabled,true);
+get('source').value=original;click('cueLoad');click('cueMerge');click('clear');assert.equal(get('cueUndo').disabled,true);
+const html=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-subtitles.html',import.meta.url),'utf8');for(const id of ['cueUndo','cueRedo','cueHistoryStatus'])assert.ok(html.includes('id="'+id+'"'));
+console.log('字幕撤销重做：原文逐字节等价恢复、10 步/4 MiB 限额、分支清除、未提交修改保护、导入/外部修改隔离及控制器通过（模拟 DOM）');

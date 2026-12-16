@@ -1,9 +1,10 @@
 // API checked against BusyTeX 1.4.1 source and TeXlyre's locked dependency.
 // Combined WASM supports all three drivers; opt-in same-origin resources only; no shell handlers.
-export function runnerOptions(collection,onDownloadProgress,chineseOverlay=false){
+import {RELEASE,runtimeResourcePrefix} from './unified-runtime-pins.mjs';
+export function runnerOptions(collection,onDownloadProgress,chineseOverlay=false,runtime=RELEASE){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
  if(typeof chineseOverlay!=='boolean')throw Error('无效中文补充包配置');
- const base='/texlyre/core/busytex';
+ const base=runtimeResourcePrefix(runtime).slice(0,-1);
  const preloadDataPackages=[base+'/texlive-'+collection+'.js'];
  if(chineseOverlay&&collection==='extra')preloadDataPackages.push(base+'/texlive-rhmath-zh.js');
  return {busytexBasePath:base,engineMode:'combined',preloadDataPackages,catalogDataPackages:[],initRetries:0,onDownloadProgress};

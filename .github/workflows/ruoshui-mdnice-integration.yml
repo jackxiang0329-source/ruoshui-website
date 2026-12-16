@@ -1,0 +1,134 @@
+name: 弱水百宝箱 Markdown Nice 联合验收
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/toolbox/mdnice*'
+      - 'cloudflare-rh/src/mdnice-*'
+      - 'cloudflare-rh/src/worker.js'
+      - 'cloudflare-rh/src/api-security-gate.mjs'
+      - 'cloudflare-rh/public/_headers'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'scripts/mdnice/**'
+      - 'scripts/stage-mdnice-mathjax.mjs'
+      - 'scripts/test-rhmath-mdnice*.mjs'
+      - 'scripts/build-rh.mjs'
+      - '.github/workflows/ruoshui-mdnice-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate browser fixture source
+        run: node scripts/mdnice/check-browser-fixtures.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Core and service tests
+        run: |
+          node scripts/test-rhmath-mdnice-core.mjs
+          node scripts/test-rhmath-mdnice-current-contract.mjs
+          node scripts/test-rhmath-mdnice-formula-core.mjs
+          node scripts/test-rhmath-mdnice-mathjax-stage.mjs
+          node --test scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-renderer.mjs scripts/test-rhmath-mdnice-sync.mjs
+          node scripts/test-rhmath-research-hub.mjs
+          node scripts/test-ruoshui-api-security-gate.mjs
+      - name: Shared production bundle in isolated directory
+        run: node scripts/mdnice/build-native.mjs
+      - name: Install pinned browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Real desktop and mobile browser acceptance (mocked cloud APIs)
+        run: |
+          cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/browser-check.mjs" "$PWD/.mdnice-browser-dist"
+
+      - name: Independent actual Chromium formula, composition, insertion, raster and publication fixtures
+        run: |
+          cp scripts/mdnice/*-browser-check.mjs scripts/mdnice/browser-fixture-source.mjs "$RUNNER_TEMP/mdnice-browser/"
+          for test in math-fit editor-composition insertion raster data-chart; do
+            node "$RUNNER_TEMP/mdnice-browser/$test-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+          done
+          node "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-formula.js"
+          node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
+          node "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs" "$PWD/.mdnice-browser-dist/toolbox"
+
+  upstream-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify supported browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          printf 'Browser runner: %s %s\n' "$ID" "$VERSION_ID"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mdnice/markdown-nice
+          ref: 6525a5aba371209c2840593e8f537b4a69137a4b
+          path: upstream-mdnice
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Patch pinned GPL source
+        run: python3 scripts/mdnice/prepare.py upstream-mdnice
+      - name: Install locked upstream dependencies
+        working-directory: upstream-mdnice
+        run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --non-interactive
+      - name: Build isolated candidate, never deploy
+        working-directory: upstream-mdnice
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          PUBLIC_URL: /
+          INLINE_RUNTIME_CHUNK: 'false'
+          CI: 'true'
+        run: npx --yes yarn@1.22.22 build
+      - name: Validate distribution and package corresponding source
+        run: |
+          test -s upstream-mdnice/build/index.html
+          test -s upstream-mdnice/LICENSE
+          test -s upstream-mdnice/yarn.lock
+          mkdir -p candidate
+          cp -a upstream-mdnice/build candidate/site
+          cp upstream-mdnice/LICENSE candidate/site/LICENSE
+          git -C upstream-mdnice diff --binary > candidate/upstream-changes.patch
+          cp scripts/mdnice/prepare.py candidate/prepare.py
+          tar --exclude=.git --exclude=node_modules --exclude=build -czf candidate/site/corresponding-source.tar.gz -C upstream-mdnice .
+          cp candidate/upstream-changes.patch candidate/site/upstream-changes.patch
+          printf 'Upstream: mdnice/markdown-nice\nCommit: 6525a5aba371209c2840593e8f537b4a69137a4b\nLicense: GPL-3.0\nCandidate only; not security cleared or production approved.\n' > candidate/site/UPSTREAM.txt
+      - name: Write independent origin security headers
+        run: |
+          cat > candidate/site/_headers <<'EOF'
+          /*
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: no-referrer
+            X-Frame-Options: DENY
+            Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+          EOF
+      - name: Install isolated upstream browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-upstream-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-upstream-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real upstream editor smoke test under candidate CSP
+        run: |
+          cp scripts/mdnice/upstream-browser-check.mjs "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs" "$PWD/candidate/site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-mdnice-candidate
+          path: candidate/
+          if-no-files-found: error

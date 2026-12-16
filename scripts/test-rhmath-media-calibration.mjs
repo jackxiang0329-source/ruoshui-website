@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {calibrationMapper,batchSubtitle} from '../cloudflare-rh/public/toolbox/media-cue-batch.js';
+import {parseSubtitles,convertSubtitles} from '../cloudflare-rh/public/toolbox/media-subtitles-core.js';
+import {previewTimeline} from '../cloudflare-rh/public/toolbox/media-timeline-core.js';
+const source='1\n00:00:10,000 --> 00:00:12,000\n第一条\n\n2\n01:00:00,000 --> 01:00:02,000\n第二条\n';
+const anchors={sourceA:0,sourceB:3600000,targetA:1000,targetB:3604600};
+const r=batchSubtitle(source,'calibrate',anchors);assert.equal(r.changed,2);assert.equal(r.calibration.ratio,1.001);
+assert.deepEqual(parseSubtitles(r.text).cues,[{start:11010,end:13012,text:'第一条'},{start:3604600,end:3606602,text:'第二条'}]);
+assert.equal(r.calibration.maxShift,4602);assert.equal(previewTimeline(r.text,500).cues[0].start,11510);assert.match(convertSubtitles(r.text,'vtt',500).text,/00:00:11\.510/);
+assert.equal(batchSubtitle(source,'calibrate',{sourceA:0,sourceB:1000,targetA:0,targetB:1000}).text,source);
+const half=calibrationMapper({sourceA:0,sourceB:1000,targetA:0,targetB:500});assert.equal(half.map(1),1);assert.equal(half.map(3),2);
+for(const bad of [{sourceB:0},{sourceB:999},{targetB:1000},{targetB:100},{targetB:10000000},{sourceA:NaN},{targetA:-1},{targetA:0.5}])assert.throws(()=>calibrationMapper({...anchors,...bad}));
+assert.throws(()=>calibrationMapper({sourceA:1000,sourceB:2000,targetA:0,targetB:1000}).map(0),/超出/);
+assert.throws(()=>calibrationMapper({sourceA:0,sourceB:1000,targetA:359998000,targetB:359999000}).map(3000),/超出/);
+assert.throws(()=>batchSubtitle('1\n00:00:00,001 --> 00:00:00,002\nx','calibrate',{sourceA:0,sourceB:1000,targetA:0,targetB:500}),/时长不足/);
+assert.throws(()=>batchSubtitle('WEBVTT\n\nNOTE test\n\n00:01.000 --> 00:02.000\nx','calibrate',anchors),/特殊 WebVTT/);
+class Element{constructor(){this.value='';this.disabled=false;this.handlers={};this.selectionStart=0;this.selectionEnd=0;this.textContent=''}addEventListener(n,f){(this.handlers[n]??=[]).push(f)}fire(n){for(const f of this.handlers[n]||[])f()}dispatchEvent(e){this.fire(e.type)}}
+const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};globalThis.document={getElementById:get};globalThis.addEventListener=()=>{};
+get('source').value=source;get('cueNumber').value='1';get('offset').value='0.5';let invalidations=0;get('source').addEventListener('input',()=>invalidations++);
+await import('../cloudflare-rh/public/toolbox/media-cue-editor.js');const click=id=>get(id).fire('click');
+for(const [k,v] of Object.entries({sourceA:'00:00:00.000',sourceB:'01:00:00.000',targetA:'00:00:01.000',targetB:'01:00:04.600'}))get('cueCal'+k).value=v;
+click('cueCalPreview');assert.equal(get('cueBatchApply').disabled,false);assert.match(get('cueBatchStatus').textContent,/1\.001000/);assert.equal(get('source').value,source);
+get('cueCaltargetB').fire('input');assert.equal(get('cueBatchApply').disabled,true);click('cueBatchApply');assert.equal(get('source').value,source);
+click('cueCalPreview');click('cueBatchApply');assert.equal(get('source').value,r.text);assert.equal(get('offset').value,'0.5');assert.equal(invalidations,1);
+click('cueUndo');assert.equal(get('source').value,source);click('cueRedo');assert.equal(get('source').value,r.text);assert.equal(invalidations,3);
+const html=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-subtitles.html',import.meta.url),'utf8');for(const id of ['cueCalsourceA','cueCalsourceB','cueCaltargetA','cueCaltargetB','cueCalPreview'])assert.ok(html.includes('id="'+id+'"'));
+console.log('双锚点校准：长时间漂移、毫秒舍入、边界拒绝、预览与导出、撤销重做、过期预览及模拟 DOM 通过');

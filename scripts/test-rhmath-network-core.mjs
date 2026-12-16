@@ -65,4 +65,16 @@ for(const target of ['https://untrusted.example/ip/203.0.113.7','https://rdap.ar
  let calls=0;const result=await r.lookupRdap('203.0.113.7',x=>x.json(),async url=>{calls++;return url.includes('data.iana.org')?new Response(JSON.stringify(registry)):new Response(null,{status:302,headers:{Location:target}})});
  eq(result.available,false);eq(calls,2);
 }
+eq(n.classifyFailure(Object.assign(Error('secret 203.0.113.7'),{code:'rate-limited'})),'rate-limited');
+eq(n.classifyFailure(new TypeError('network')),'network-or-cors');
+eq(n.classifyFailure(new SyntaxError('bad json')),'invalid-response');
+eq(n.failureLabel('rate-limited'),'请求限流（429）');
+try{n.routeObservation('IPv6','203.0.113.7',6);assert.fail('family mismatch accepted')}catch(e){eq(n.classifyFailure(e),'family-mismatch')}
+const classified=n.sanitizeReport({paths:[{source:'IPv6 · ipify',ok:false,failure:'family-mismatch',error:'203.0.113.7'},{source:'IPv4 · ipify',ok:false,failure:'203.0.113.7'}],quality:{downSamples:[{bytes:65536,mbps:null,failure:'unavailable'},{bytes:65536,mbps:null,failure:'203.0.113.7'}]}});
+eq(classified.paths[0].failure,'family-mismatch');
+eq(classified.paths[1].failure,null);
+eq(classified.quality.downSamples[0].failure,'unavailable');
+eq(classified.quality.downSamples[1].failure,null);
+ok(!JSON.stringify(classified).includes('203.0.113.7'));
+eq(n.sanitizeReport(null).quality,null);
 console.log('网络诊断独立核心：'+count+' 项真实 Node 断言通过（RDAP 模拟响应，无外网请求）');

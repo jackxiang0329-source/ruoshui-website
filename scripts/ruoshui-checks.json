@@ -108,6 +108,9 @@
         "scripts/test-ruoshui-brand.mjs"
       ],
       [
+        "scripts/test-gameanything.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-site-security.mjs"
       ],
@@ -117,6 +120,10 @@
       ],
       [
         "scripts/test-ruoshui-cloud-preflight.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-deployment-metadata.mjs"
       ],
       [
         "scripts/test-ruoshui-storage-capacity.mjs"
@@ -130,6 +137,122 @@
       ],
       [
         "scripts/test-ruoshui-catalog-postgres-health.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-validation.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-response.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-budget.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-budget-integration.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool-integration.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-pg-driver-guard.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-direct.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-hyperdrive.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-api.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-admission.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-api-sqlite.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-gateway.mjs",
+        "--worker"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-ui.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-catalog-import-plan.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-release-diff.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-sqlite-rehearsal.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-release-history.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-schema.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-sqlite-writer.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-verify.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-budget.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-archive.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-crypto.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-backup-r2.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-backup-confirm.mjs"
+      ],
+      [
+        "scripts/preview-ruoshui-catalog-import.mjs",
+        "--check",
+        "data/catalog/approved-manifest.json"
       ],
       [
         "--experimental-sqlite",
@@ -193,6 +316,14 @@
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-short-links.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-google-callback-boundary.mjs"
+      ],
+      [
         "scripts/test-ruoshui-exam-request.mjs"
       ],
       [
@@ -208,6 +339,22 @@
         "scripts/test-rhmath-mdnice-library.mjs"
       ],
       [
+        "scripts/test-rhmath-mdnice-renderer.mjs"
+      ],
+      [
+        "scripts/test-rhmath-mdnice-sync.mjs"
+      ],
+      [
+        "scripts/test-rhmath-hosted-ai.mjs"
+      ],
+      [
+        "scripts/test-rhmath-hosted-profile.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-hosted-ai-budget.mjs"
+      ],
+      [
         "scripts/test-rhmath-mdnice-core.mjs"
       ],
       [
@@ -220,6 +367,10 @@
         "scripts/test-rhmath-media-assets.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-worker-resource-isolation.mjs"
+      ],
+      [
         "scripts/test-rhmath-media-r2-plan.mjs"
       ],
       [
@@ -227,6 +378,27 @@
       ],
       [
         "scripts/test-rhmath-media-local.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-speech.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-speech-worker.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-asr.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-asr-controller.mjs"
+      ],
+      [
+        "scripts/test-rhmath-subtitle-import.mjs"
+      ],
+      [
+        "scripts/test-rhmath-transcribe.mjs"
+      ],
+      [
+        "scripts/test-rhmath-transcribe-lifecycle.mjs"
       ],
       [
         "scripts/test-rhmath-media-workbench.mjs"
@@ -240,6 +412,46 @@
       ],
       [
         "scripts/test-rhmath-media-timeline.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-batch.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media.mjs"
+      ],
+      [
+        "scripts/test-rhmath-cobalt-keys.mjs"
+      ],
+      [
+        "scripts/test-rhmath-cobalt-config.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-upstream-limit.mjs"
+      ],
+      [
+        "--experimental-sqlite",
+        "scripts/test-rhmath-media-budget-gateway.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-queue.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cooldown.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cooldown-controller.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-bilingual.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-editor.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-cue-history.mjs"
+      ],
+      [
+        "scripts/test-rhmath-media-calibration.mjs"
       ],
       [
         "scripts/test-rhmath-exam-integration.mjs"
@@ -341,6 +553,12 @@
         "scripts/test-rh-office-local.mjs"
       ],
       [
+        "scripts/test-rh-latex-office-download-controls.mjs"
+      ],
+      [
+        "scripts/test-rh-office-delivery-zip.mjs"
+      ],
+      [
         "scripts/test-rh-office-math.mjs"
       ],
       [
@@ -424,6 +642,9 @@
         "scripts/test-rh-unified-asset-route.mjs"
       ],
       [
+        "scripts/test-rh-capacity-pages-package.mjs"
+      ],
+      [
         "scripts/test-rh-latex-sync.mjs"
       ],
       [
@@ -455,9 +676,6 @@
       ]
     ],
     "desktop": [
-      [
-        "scripts/test-rhmath-cobalt-keys.mjs"
-      ],
       [
         "cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py",
         "--self-test"

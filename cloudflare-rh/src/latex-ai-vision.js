@@ -1,5 +1,5 @@
 // Optional separate vision provider: only bounded page images, no main model credentials or project text.
-import {aiEndpoint,aiMessages,requestAiProject,attachmentVisionPolicy,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
+import {aiEndpoint,aiMessages,requestAiProject,attachmentVisionPolicy,AI_MAX_IMAGES,aiImageBudget} from './latex-ai-project.js';
 export function routedVisionPolicy(kind,preference,capability,helperEnabled=false){
  return attachmentVisionPolicy(kind,preference,helperEnabled?'yes':capability);
 }
@@ -22,7 +22,8 @@ export function parseVisionTranscription(raw,count){
 export async function transcribeVisionImages({config,images,signal,request=requestAiProject,assertCurrent=()=>{}}){
  if(!config||!config.key?.trim()||!config.model?.trim())throw Error('请配置独立视觉模型与 API Key。');
  aiEndpoint(config.endpoint,config.protocol,config.model);
- if(!Array.isArray(images)||!images.length||images.length>AI_MAX_IMAGES||images.reduce((n,img)=>n+(img.url?.length||0),0)>AI_IMAGE_LIMIT)throw Error('视觉资料数量或容量超限。');
+ aiImageBudget(images);
+ if(!images.length)throw Error('视觉资料数量或容量超限。');
  const numbered=images.map((img,i)=>({label:'图像 '+(i+1),url:img.url}));
  const messages=aiMessages('按图像序号忠实转录全部 '+numbered.length+' 张图像。',[],[],numbered,'chat');messages[0]={role:'system',content:TRANSCRIPTION_PROMPT};
  signal?.throwIfAborted();assertCurrent();

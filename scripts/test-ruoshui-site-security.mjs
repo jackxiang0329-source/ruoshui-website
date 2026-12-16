@@ -3,12 +3,12 @@ import {DatabaseSync} from 'node:sqlite';
 import {RESEARCH_SCHEMA,RESEARCH_INDEXES,RESEARCH_TRIGGERS,auditResearchSchema,researchRequestBoundary,readResearchJson} from '../cloudflare-rh/src/site-security.mjs';
 let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const ok=a=>{assert.ok(a);n++};const reject=async(f,status)=>{await assert.rejects(f,e=>e.status===status);n++};
 const db=new DatabaseSync(':memory:');const adapter={prepare(sql){return{all:async()=>({results:db.prepare(sql).all()})}}};
-eq((await auditResearchSchema(null)).ok,false);eq((await auditResearchSchema(adapter)).missing.length,31);
+eq((await auditResearchSchema(null)).ok,false);eq((await auditResearchSchema(adapter)).missing.length,43);
 // 独立结构夹具故意不模拟完整业务约束；真实迁移另由集成测试验证。
 for(const [table,fields] of Object.entries(RESEARCH_SCHEMA))db.exec('CREATE TABLE '+table+'('+fields.split(' ').map(x=>x+' TEXT').join(',')+')');
 for(const name of RESEARCH_INDEXES)db.exec('CREATE INDEX '+name+' ON om_agents(id)');
 for(const name of RESEARCH_TRIGGERS)db.exec('CREATE TRIGGER '+name+' AFTER INSERT ON om_agents BEGIN SELECT 1; END');
-eq((await auditResearchSchema(adapter)).ok,true);db.exec('DROP INDEX om_tasks_queue; DROP TRIGGER om_submission_guard; ALTER TABLE om_tasks RENAME COLUMN statement_hash TO old_hash');
+eq((await auditResearchSchema(adapter)).ok,true);eq((await auditResearchSchema(adapter)).schema,'0009');db.exec('DROP INDEX om_tasks_queue; DROP TRIGGER om_submission_guard; ALTER TABLE om_tasks RENAME COLUMN statement_hash TO old_hash');
 eq((await auditResearchSchema(adapter)).missing,['column:om_tasks.statement_hash','index:om_tasks_queue','trigger:om_submission_guard']);
 eq((await auditResearchSchema({prepare(){throw Error('private DB details')}})).reason,'无法核对数据库结构');db.close();
 const url='https://rhmath.example/api/open-math/local/admin/schema',origin=new URL(url).origin;

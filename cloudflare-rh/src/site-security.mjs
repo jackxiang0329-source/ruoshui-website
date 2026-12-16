@@ -10,12 +10,17 @@ export const RESEARCH_SCHEMA=Object.freeze({
  om_helpers:'task_id role agent_id lease_hash lead_hash lease_until updated_at',
  om_publications:'id task_id title_zh abstract_zh url category attribution created_at',
  om_credits:'id submission_id agent_id role points review_note public_label created_at',
- om_target_approvals:'problem_id source_commit statement_hash harness_hash reviewer approved_at'
+ om_target_approvals:'problem_id source_commit statement_hash harness_hash reviewer approved_at',
+ om_discussions:'id task_id agent_id public_label body state created_at reviewed_at',
+ om_follows:'agent_id task_id seen_event_id created_at',
+ om_source_discovery:'source source_id created_at activity_at discovered_at',
+ om_source_cursor:'source start_at through_at synced_at',
+ om_source_backoff:'source until_at'
 });
-export const RESEARCH_INDEXES=Object.freeze('om_tasks_queue om_notes_task om_submissions_task om_translations_reviewed om_events_time om_verifications_submission om_helpers_agent om_publications_created om_credits_agent om_events_kind om_translations_queue'.split(' '));
-export const RESEARCH_TRIGGERS=Object.freeze('om_task_created om_task_transition om_note_created om_submission_guard om_submission_created om_verification_guard om_helpers_reset om_helpers_revoke om_credit_guard'.split(' '));
+export const RESEARCH_INDEXES=Object.freeze('om_tasks_queue om_notes_task om_submissions_task om_translations_reviewed om_events_time om_verifications_submission om_helpers_agent om_publications_created om_credits_agent om_events_kind om_translations_queue om_discussion_public om_discussion_moderation om_discussion_rate om_follow_task om_source_discovery_activity'.split(' '));
+export const RESEARCH_TRIGGERS=Object.freeze('om_task_created om_task_transition om_note_created om_submission_guard om_submission_created om_verification_guard om_helpers_reset om_helpers_revoke om_credit_guard om_discussion_published om_follow_verification_event'.split(' '));
 export async function auditResearchSchema(db){
- const failed=reason=>({ok:false,storage:!!db,schema:'0006',reason,missing:[]});
+ const failed=reason=>({ok:false,storage:!!db,schema:'0009',reason,missing:[]});
  if(!db)return failed('数据库未绑定');
  try{
   const rows=(await db.prepare("SELECT name,type FROM sqlite_master WHERE name LIKE 'om_%'").all()).results;
@@ -28,7 +33,7 @@ export async function auditResearchSchema(db){
    for(const column of required.split(' '))if(!names.has(column))missing.push('column:'+name+'.'+column);
   }
   for(const [type,names] of [['index',RESEARCH_INDEXES],['trigger',RESEARCH_TRIGGERS]])for(const name of names)if(!found.has(type+':'+name))missing.push(type+':'+name);
-  return {ok:missing.length===0,storage:true,schema:'0006',missing,scope:'结构存在性检查；不等于完整约束、权限或备份验收'};
+  return {ok:missing.length===0,storage:true,schema:'0009',missing,scope:'结构存在性检查；不等于完整约束、权限或备份验收'};
  }catch{return failed('无法核对数据库结构')}
 }
 export function researchRequestBoundary(request,origin,protectedPath=false){

@@ -2,7 +2,8 @@
 const AUTH='https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN='https://oauth2.googleapis.com/token';
 const KEYS='https://www.googleapis.com/oauth2/v3/certs';
-export const GOOGLE_CALLBACK='https://rhmath.pages.dev/api/auth/google/callback';
+import {GOOGLE_CALLBACK} from './google-callback-boundary.mjs';
+export {GOOGLE_CALLBACK};
 const HEX=/^[a-f0-9]{64}$/, CLIENT=/^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/;
 function client(v){if(typeof v!=='string'||!CLIENT.test(v))throw Error('Invalid Google client configuration')}
 function secret(v){if(typeof v!=='string'||!HEX.test(v))throw Error('Invalid login attempt')}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion,readSyncJson} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 // 独立核心回归：无需 UI、浏览器或模型服务。
 test('all eight themes export inline styles without active external resources',()=>{
  for(const t of ['classic','blue','ink','green','warm','purple','slate','rose']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
@@ -78,3 +78,54 @@ test('async insertion rejects stale document, selection, epoch, composition and 
  assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'Y'));
 });
 
+
+test('sync response rejects HTML, invalid UTF8, overflow and aborted streams',async()=>{
+ const signal=new AbortController().signal,headers={'Content-Type':'application/json; charset=utf-8'};
+ assert.deepEqual(await readSyncJson(new Response('{"ok":true}',{headers}),signal,64),{ok:true});
+ await assert.rejects(()=>readSyncJson(new Response('<html>error</html>',{headers:{'Content-Type':'text/html'}}),signal,64),/格式/);
+ await assert.rejects(()=>readSyncJson(new Response(new Uint8Array([255]),{headers}),signal,64));
+ await assert.rejects(()=>readSyncJson(new Response('{"ok":true}',{headers:{...headers,'Content-Length':'65'}}),signal,64),/大小/);
+ let cancelled=0;
+ const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array(65))},cancel(){cancelled++}});
+ await assert.rejects(()=>readSyncJson(new Response(stream,{headers}),signal,64),/超限/);
+ assert.equal(cancelled,1);assert.equal(stream.locked,false);
+ const abort=new AbortController();abort.abort();
+ await assert.rejects(()=>readSyncJson(new Response('{"ok":true}',{headers}),abort.signal,64),/abort/i);
+ const bytes=new TextEncoder().encode('{"正文":"甲"}');
+ const split=new ReadableStream({start(c){c.enqueue(bytes.slice(0,3));c.enqueue(bytes.slice(3));c.close()}});
+ assert.deepEqual(await readSyncJson(new Response(split,{headers}),signal,64),{'正文':'甲'});
+});
+
+// Retained independent regressions from the old Markdown Nice branch.
+test('separate origin must be explicit, HTTPS and credential-free',()=>{
+ const main='https://rhmath.pages.dev';
+ assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
+ for(const origin of [main,'https://editor.example.org/path','https://editor.example.org/?x=1','https://a:b@editor.example.org','javascript:alert(1)','http://editor.example.org','https://editor.example.org:123'])assert.equal(validateOrigin({enabled:true,origin},main),null);
+ assert.equal(validateOrigin({enabled:false,origin:'https://editor.example.org'},main),null);
+});
+
+test('image data allowlist and article URL scheme validation',()=>{
+ assert.equal(safeRasterData('data:image/png;base64,AAAA'),'data:image/png;base64,AAAA');
+ for(const v of ['https://example.org/a.png','data:image/svg+xml;base64,AAAA','data:image/png;base64,AAAA" onerror="x','data:image/png;base64,'+'A'.repeat(36001)])assert.equal(safeRasterData(v),null);
+ assert.equal(safeArticleLink('https://example.org/a'),'https://example.org/a');
+ for(const v of ['javascript:alert(1)','data:text/html,a','https://a:b@example.org','//example.org','file:///x'])assert.equal(safeArticleLink(v),null);
+ assert.match(themeHtml('<p>image</p>','classic'),/img-src data:/);
+});
+
+test('hosted AI only edits explicit immutable text snapshots',()=>{
+ const original='前文 ABC 后文',snapshot=prepareAiSnapshot('a',original,3,6,'selection');
+ assert.equal(snapshot.text,'ABC');assert.ok(aiSnapshotMatches(snapshot,'a',original));
+ const request=buildAiRequest(snapshot,'format','rhmath-auto');
+ assert.equal(request.model,'rhmath-auto');assert.equal(request.stream,false);
+ assert.match(request.messages[1].content,/\{"text":"ABC"\}/);assert.doesNotMatch(request.messages[1].content,/前文|后文/);
+ const result=parseAiCompletion({model:'actual-route',choices:[{message:{content:'DEF'},finish_reason:'stop'}]});
+ assert.equal(applyAiSnapshot(snapshot,result,'a',original),'前文 DEF 后文');
+ assert.throws(()=>applyAiSnapshot(snapshot,result,'b',original));
+ assert.throws(()=>applyAiSnapshot(snapshot,result,'a',original+'!'));
+ const partial=parseAiCompletion({model:'actual-route',choices:[{message:{content:'DEF'},finish_reason:'length'}]});
+ assert.throws(()=>applyAiSnapshot(snapshot,partial,'a',original));
+ assert.throws(()=>prepareAiSnapshot('a','![图](data:image/png;base64,AAAA)',0,1,'document'));
+ assert.throws(()=>prepareAiSnapshot('a','x'.repeat(6001),0,1,'document'));
+ assert.throws(()=>buildAiRequest(snapshot,'format','unregistered'));
+ assert.throws(()=>parseAiCompletion({model:'x',choices:[{message:{content:'x'},finish_reason:'tool_calls'}]}));
+});

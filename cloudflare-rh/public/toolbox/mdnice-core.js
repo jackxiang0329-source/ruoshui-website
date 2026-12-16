@@ -115,6 +115,33 @@ export function applyAiSnapshot(snapshot,result,docId,body){
  return next;
 }
 
+// Bound decoded JSON bytes even when a proxy omits Content-Length or sends
+// compressed data. Do not accept HTML error pages or silently replaced UTF-8.
+export async function readSyncJson(response,signal,maxBytes=4*1024*1024){
+ const length=response.headers.get('Content-Length');
+ if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type')||'')||
+    length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)||!response.body){
+  try{await response.body?.cancel()}catch{}
+  throw Error('同步响应格式或大小无效');
+ }
+ const reader=response.body.getReader(),chunks=[];let total=0,complete=false;
+ try{
+  for(;;){
+   signal.throwIfAborted();
+   const {done,value}=await reader.read();
+   signal.throwIfAborted();
+   if(done){complete=true;break}
+   if(!(value instanceof Uint8Array)||total+value.byteLength>maxBytes)throw Error('同步响应超限');
+   chunks.push(value);total+=value.byteLength;
+  }
+ }finally{
+  if(!complete){try{await reader.cancel()}catch{}}
+  reader.releaseLock();
+ }
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
 export function validatePublishedImage(value,origin,slot){
  if(!value||value.slot!==slot||!Number.isInteger(slot)||slot<1||slot>20||typeof value.sha256!=='string'||!/^[a-f0-9]{64}$/.test(value.sha256))throw Error('图床响应无效');
  const expected=origin+'/api/mdnice/v1/images/'+slot+'/'+value.sha256+'.jpg';
@@ -230,8 +257,14 @@ export async function verifyPublicJpeg(data,signal){
  if(type!=='jpeg'||n<8||n>27000||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)throw Error('不是有效的 JPEG 数据');
  const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
  try{
-  const image=new Image();image.src=url;
-  try{await image.decode()}catch{throw Error('JPEG 无法解码')}
+  let image=new Image();image.src=url;
+  try{await image.decode()}
+  catch{
+   signal?.throwIfAborted();
+   // Reuse the already validated, bounded canonical JPEG bytes; no network fallback.
+   image=new Image();image.src=data;
+   try{await image.decode()}catch{throw Error('JPEG 无法解码')}
+  }
   signal?.throwIfAborted();
   if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸无效或超限');
   return bytes;

@@ -1,0 +1,76 @@
+name: GameAnything 独立回归
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/gameanything*'
+      - 'cloudflare-rh/src/gameanything-ai-*.js'
+      - 'cloudflare-rh/src/latex-ai-*.js'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/test-gameanything*.mjs'
+      - 'scripts/test-gameanything-native.py'
+      - 'scripts/build-rh.mjs'
+      - '.github/workflows/gameanything-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner-probe:
+    name: Runner startup probe (no checkout)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Runner environment
+        run: |
+          echo 'Runner startup reached shell'
+          uname -s
+          command -v node && node --version
+          command -v python3 && python3 --version
+  standalone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        run: |
+          for f in cloudflare-rh/public/gameanything*.mjs; do
+            node --check "$f" || exit 1
+          done
+      - name: AI entry syntax
+        run: |
+          for f in cloudflare-rh/src/gameanything-ai-*.js; do
+            node --check "$f" || exit 1
+          done
+      - name: GameAnything standalone regression
+        run: node scripts/test-gameanything.mjs
+
+      - name: Native handoff unit tests
+        run: python3 scripts/test-gameanything-native.py
+
+  indexeddb-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install isolated Chromium runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gameanything-browser" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/gameanything-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real browser IndexedDB migration and CAS
+        run: |
+          cp scripts/test-gameanything-idb-browser.mjs "$RUNNER_TEMP/gameanything-browser/"
+          node "$RUNNER_TEMP/gameanything-browser/test-gameanything-idb-browser.mjs" "$PWD/cloudflare-rh/public"

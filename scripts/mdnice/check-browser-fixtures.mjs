@@ -1,0 +1,26 @@
+// Fail before installing dependencies if a classic fixture accidentally contains module syntax.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {browserFixtureSource} from './browser-fixture-source.mjs';
+const core=await readFile('cloudflare-rh/public/toolbox/mdnice-core.js','utf8');
+const formula=await readFile('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8');
+const fit=browserFixtureSource(core,{start:'export function fitPreviewMath(root){',end:'// RHMath native data charts:'});
+assert.match(fit,/function fitPreviewMath/);
+assert.doesNotMatch(fit,/function parseDataChart/);
+const editor=browserFixtureSource(core,{start:'// Literal editor operations',end:'// Emergency snapshots'});
+assert.match(editor,/function mountEditorTools/);
+const insertion=browserFixtureSource(core,{start:'// Async insertion uses',end:'// Validate downloaded and explicitly published'});
+assert.match(insertion,/function commitInsertion/);
+const raster=browserFixtureSource(core,{start:'// Validate downloaded and explicitly published',end:'// Emergency snapshots'});
+assert.match(raster,/function verifyPublicJpeg/);
+const chart=browserFixtureSource(core,{start:'// RHMath native data charts:'});
+assert.match(chart,/function renderDataChart/);
+const publication=browserFixtureSource(formula,{start:'// Publication diagnostics inspect only locally generated HTML'});
+assert.match(publication,/function publicationReport/);
+const svg=browserFixtureSource(formula,{start:'const SVG=',prepend:'async function engine(){await MathJax.startup.promise;return MathJax;}\n'});
+assert.match(svg,/function renderFormulaSvg/);
+assert.throws(()=>browserFixtureSource('export function f(){}\n//END',{start:'not found'}));
+assert.throws(()=>browserFixtureSource('export function f(){}',{start:'export function f',end:'//END'}));
+assert.throws(()=>browserFixtureSource('export function f(){}\nexport function f(){}',{start:'export function f'}));
+assert.throws(()=>browserFixtureSource('export function f(){}\nimport x from "x";',{start:'export function f'}));
+console.log('RHMath: 7 actual fixture source checks and 4 rejection checks passed');

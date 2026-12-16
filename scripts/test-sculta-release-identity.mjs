@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {SCULTA_RELEASE,verifyReleasePack} from './sculta-release-identity.mjs';
+const bytes=Buffer.from('synthetic package fixture');
+const release={...SCULTA_RELEASE,shasum:createHash('sha1').update(bytes).digest('hex')};
+const pack={name:release.name,version:release.version,filename:`${release.name}-${release.version}.tgz`,shasum:release.shasum,integrity:'sha512-'+createHash('sha512').update(bytes).digest('base64')};
+assert.deepEqual(verifyReleasePack(pack,bytes,release),{gitHead:release.gitHead,shasum:release.shasum,integrity:pack.integrity});
+for(const bad of [{...pack,name:'other'},{...pack,version:'0.4.8'},{...pack,filename:'other.tgz'},{...pack,shasum:'0'.repeat(40)},{...pack,integrity:'sha512-invalid'}])assert.throws(()=>verifyReleasePack(bad,bytes,release));
+assert.throws(()=>verifyReleasePack(pack,Buffer.from('altered'),release));
+assert.throws(()=>verifyReleasePack(pack,Buffer.alloc(0),release));
+assert.throws(()=>verifyReleasePack(pack,bytes));
+console.log('PASS: 9 Sculta release identity assertions (synthetic tarball; not live npm acceptance)');
