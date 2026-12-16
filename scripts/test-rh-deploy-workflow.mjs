@@ -176,7 +176,7 @@ async function testReleaseReadback(){
  await assert.rejects(()=>verifyAsset(file,expected,run(followed)),/identity/);
  const followedCanonical=response();Object.defineProperty(followedCanonical,'redirected',{value:true});
  await assert.rejects(()=>verifyAsset(file,expected,run(redirect('/personal-workspace'),followedCanonical)),/response/);
- const flagship=['research-projects.html','research-project-ui.mjs','research-compute.html','research-hub.html','static/latex/math-console.js','static/latex/research-console.js','static/latex/ai-exam.js','static/latex/project-office.js','exam-ai/style.css'];
+ const flagship=['research-projects.html','research-project-ui.mjs','research-compute.html','research-hub.html','static/latex/math-console.js','static/latex/research-console.js','static/latex/ai-exam.js','static/latex/project-office.js','exam-ai/index.html','exam-ai/style.css'];
  for(const asset of flagship){
   assert.ok(RELEASE_ASSETS.includes(asset),asset);
   const type=asset.endsWith('.html')?'text/html':asset.endsWith('.css')?'text/css':'text/javascript';
@@ -184,8 +184,18 @@ async function testReleaseReadback(){
   await assert.rejects(()=>verifyAsset(asset,expected,run(mime('application/octet-stream'))),/content type/);
   await assert.rejects(()=>verifyAsset(asset,expected,run(response(Buffer.from('stale'),{headers:{'content-type':type}}))),/bytes|length/);
  }
- assert.equal(RELEASE_ASSETS.length,33);assert.equal(new Set(RELEASE_ASSETS).size,33);
- console.log('正式资源读回契约：33 项固定资源、同域规范化、越域拒绝、字节错误、截断、MIME、nosniff、响应身份及重试模拟通过');
+ // Check the actual navigation target, not the underlying index.html filename.
+ const exam='exam-ai/index.html';
+ calls.length=0;
+ assert.deepEqual(await verifyAsset(exam,expected,run(response())),{file:exam,bytes:expected.length});
+ assert.deepEqual(calls,[ORIGIN+'/exam-ai/']);
+ for(const target of ['/exam-ai/index','/exam-ai/index.html','/exam-ai','/exam-ai/?x=1','https://other.example/exam-ai/']){
+  calls.length=0;
+  await assert.rejects(()=>verifyAsset(exam,expected,run(redirect(target))),/redirect/);
+  assert.deepEqual(calls,[ORIGIN+'/exam-ai/']);
+ }
+ assert.equal(RELEASE_ASSETS.length,34);assert.equal(new Set(RELEASE_ASSETS).size,34);
+ console.log('正式资源读回契约：34 项固定资源、同域规范化、越域拒绝、字节错误、截断、MIME、nosniff、响应身份及重试模拟通过');
 }
 await testReleaseReadback();
 

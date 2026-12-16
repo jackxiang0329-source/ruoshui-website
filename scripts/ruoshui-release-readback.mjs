@@ -14,7 +14,7 @@ export const RELEASE_ASSETS=Object.freeze([
  'toolbox/short-links-review.mjs','short-link-challenge.html','short-link-challenge.mjs',
  'rh-unified-search.js','research-project-core.mjs','research-project-store.mjs',
  'static/latex/math-worker.js','static/latex/research-worker.js',
- 'research-projects.html','research-project-ui.mjs','research-compute.html','research-hub.html','static/latex/math-console.js','static/latex/research-console.js','static/latex/ai-exam.js','static/latex/project-office.js','exam-ai/style.css'
+ 'research-projects.html','research-project-ui.mjs','research-compute.html','research-hub.html','static/latex/math-console.js','static/latex/research-console.js','static/latex/ai-exam.js','static/latex/project-office.js','exam-ai/index.html','exam-ai/style.css'
 ]);
 const redirects=new Set([301,302,303,307,308]);
 const maxBytes=8*1024*1024;
@@ -41,7 +41,9 @@ export async function verifyPreviewStaticAsset(origin,file,expected,fetcher=fetc
 }
 async function verifyExactPublicAsset(origin,file,expected,fetcher){
  if(!Buffer.isBuffer(expected)||!expected.length||expected.length>maxBytes)throw Error('Invalid release asset input');
- const original=origin+'/'+file,canonical=file.endsWith('.html')?origin+'/'+file.slice(0,-5):null;
+ // Directory entry pages must be verified at the actual user-facing slash route.
+ const directoryEntry=file.endsWith('/index.html');
+ const original=origin+'/'+(directoryEntry?file.slice(0,-'index.html'.length):file),canonical=!directoryEntry&&file.endsWith('.html')?origin+'/'+file.slice(0,-5):null;
  const signal=AbortSignal.timeout(45000);
  const opts={method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',headers:{'Accept-Encoding':'identity'},signal};
  let url=original,response=await fetcher(url,opts);
