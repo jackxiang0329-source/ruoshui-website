@@ -183,21 +183,31 @@ RHMathCombinedGraphicsMarker.
 
 def private_texmf_fixture(image):
     # Use font bytes from the already audited image, not an external download.
-    font = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
-                                    "--entrypoint", "kpsewhich", image, "texgyretermes-regular.otf"],
-                                   text=True, timeout=30).strip()
-    if not font.startswith("/usr/local/texlive/2026/") or not font.endswith("/texgyretermes-regular.otf"):
-        raise RuntimeError("Expected installed TeX Gyre font in TeX Live 2026")
-    font_data = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
-                                         "--entrypoint", "cat", image, font], timeout=30)
-    if not font_data.startswith(b"OTTO") or len(font_data) > 8 * 1024 * 1024:
-        raise RuntimeError("Invalid OTF fixture")
+    fonts = {}
+    for weight, filename in (("regular", "rhmath-test.otf"),
+                             ("bold", "rhmath-test-bold.otf"),
+                             ("italic", "rhmath-test-italic.otf"),
+                             ("bolditalic", "rhmath-test-bolditalic.otf")):
+        upstream = "texgyretermes-" + weight + ".otf"
+        font = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+                                        "--entrypoint", "kpsewhich", image, upstream],
+                                       text=True, timeout=30).strip()
+        if not font.startswith("/usr/local/texlive/2026/") or not font.endswith("/" + upstream):
+            raise RuntimeError("Expected installed TeX Gyre font in TeX Live 2026")
+        data = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+                                        "--entrypoint", "cat", image, font], timeout=30)
+        if not data.startswith(b"OTTO") or len(data) > 8 * 1024 * 1024:
+            raise RuntimeError("Invalid OTF fixture")
+        fonts["texmf/fonts/opentype/rhmath/" + filename] = data
+    if len({hashlib.sha256(data).hexdigest() for data in fonts.values()}) != 4:
+        raise RuntimeError("Expected four distinct font faces")
     tex = r"""\documentclass{article}
 \usepackage{fontspec}
 \usepackage{rhmath-private-probe}
-\setmainfont[Path=texmf/fonts/opentype/rhmath/]{rhmath-test.otf}
+\setmainfont[Path=texmf/fonts/opentype/rhmath/,BoldFont=rhmath-test-bold.otf,ItalicFont=rhmath-test-italic.otf,BoldItalicFont=rhmath-test-bolditalic.otf]{rhmath-test.otf}
 \begin{document}
 \RHMathPrivateMarker
+\textbf{\textit{RHMathPrivateBoldItalicMarker}}
 \cite{knuth}
 \bibliographystyle{plain}
 \bibliography{rhmath-private-refs}
@@ -207,7 +217,7 @@ def private_texmf_fixture(image):
     return archive({"main.tex": tex,
                     "texmf/tex/latex/rhmath/rhmath-private-probe.sty": style,
                     "texmf/bibtex/bib/rhmath/rhmath-private-refs.bib": REFS,
-                    "texmf/fonts/opentype/rhmath/rhmath-test.otf": font_data})
+                    **fonts})
 
 
 def xindy_fixture(mode):
@@ -400,7 +410,7 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                                and x["kind"] in ("project", "generated") for x in deps["entries"]), deps
                 assert "main.synctex.gz" in z.namelist()
             if label.startswith("private-texmf-"):
-                assert result["privateTexmfFiles"] == 3, result
+                assert result["privateTexmfFiles"] == 6, result
                 log = z.read("main.log").decode("utf-8", "replace")
                 assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
             if label.startswith("index-"):
@@ -450,6 +460,9 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                 assert automatic["embeddingPassed"] == (automatic["fontRecords"] > 0 and automatic["embeddedFonts"] == automatic["fontRecords"]), automatic
             else:
                 assert automatic["status"] == "unavailable" and automatic["reason"] in ("timeout", "tool-unavailable", "invalid-output"), automatic
+            if label.startswith("private-texmf-"):
+                assert automatic["status"] == "checked" and automatic["embeddingPassed"], automatic
+                assert automatic["embeddedFonts"] == 4, automatic
             if label in ("chinese-exam-questions", "chinese-exam-solutions"):
                 solutions = label == "chinese-exam-solutions"
                 check_exam_text(text, solutions)
@@ -614,7 +627,7 @@ RhmathCitationMarker \cite{knuth}.
     for engine in ("xelatex", "lualatex"):
         attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
             image, "private-texmf-"+engine, engine, private_texmf_fixture(image),
-            ("RHMathPrivatePackageFontMarker", "TheTeXbook")))
+            ("RHMathPrivatePackageFontMarker", "RHMathPrivateBoldItalicMarker", "TheTeXbook"), pages=1))
     for mode, engine in (("xindy-english", "xelatex"), ("xindy-german-duden", "lualatex")):
         attempt("index-"+mode, lambda mode=mode, engine=engine: compile_and_check(
             image, "index-"+mode, engine, xindy_fixture(mode),
