@@ -28,3 +28,26 @@ console.log('Sculta transforms: 22 assertions passed');
  assert.throws(()=>transformPlan('a','scale',[.01,.01,.01],[{...a,volume:Number.MIN_VALUE}]),/范围/);
 }
 console.log('Sculta decimal serialization and finite volume: 9 additional assertions passed');
+
+
+{
+ const far={...a,bboxMin:[1e8,20,0],bboxMax:[1e8+10,40,30]};
+ const m=transformPlan('a','move',[1,0,0],[far]);
+ assert.ok(!checkTransform([far],[far],m));
+ assert.ok(checkTransform([far],[{...far,...m.expected}],m));
+ assert.ok(!checkTransform([far],[{...far,...m.expected,bboxMax:[m.expected.bboxMax[0]+0.01,40,30]}],m));
+ const tiny={...a,volume:1e-20};
+ const unchanged=transformPlan('a','move',[0,0,0],[tiny]);
+ assert.ok(checkTransform([tiny],[tiny],unchanged));
+ assert.ok(!checkTransform([tiny],[{...tiny,volume:0}],unchanged));
+ assert.ok(!checkTransform([tiny],[{...tiny,volume:2e-20}],unchanged));
+ assert.ok(!checkTransform([tiny],[{...tiny,volume:-1e-20}],unchanged));
+ const stable=transformPlan('a','move',[0,0,0],rows);
+ assert.ok(checkTransform(rows,[{...a,bboxMin:[10+1e-8,20,0]},b],stable));
+ assert.ok(!checkTransform(rows,[a,{...b,bboxMin:[50.00000001,20,0],bboxMax:[50,40,30]}],stable));
+ const flat={...a,bboxMin:[10,20,0],bboxMax:[10,40,30]};
+ const flatPlan=transformPlan('a','move',[0,0,0],[flat]);
+ assert.ok(!checkTransform([flat],[{...flat,bboxMin:[10+1e-12,20,0]}],flatPlan));
+ assert.ok(!checkTransform(rows,[a,{...b,volume:Infinity}],stable));
+}
+console.log('Sculta origin-independent geometry verification: 11 additional assertions passed');

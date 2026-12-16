@@ -21,7 +21,16 @@ export function transformPlan(part,kind,values,rows){
 export function checkTransform(before,after,plan){
  if(!Array.isArray(before)||!Array.isArray(after)||!before.length||before.length!==after.length||!plan?.expected||!before.some(r=>r?.name===plan.part))return false;
  const map=new Map(after.map(r=>[r?.name,r]));if(map.size!==after.length||new Set(before.map(r=>r?.name)).size!==before.length)return false;
- const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-7*Math.max(Math.abs(a),Math.abs(b),1e-4);
- const vec=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===3&&b.length===3&&a.every((v,i)=>near(v,b[i]));
- return before.every(a=>{const b=map.get(a?.name),e=a?.name===plan.part?plan.expected:a;return !!a&&!!b&&a.watertight===true&&b.watertight===true&&Number.isSafeInteger(a.vertices)&&a.vertices>0&&Number.isSafeInteger(a.triangles)&&a.triangles>0&&a.vertices===b.vertices&&a.triangles===b.triangles&&near(e.volume,b.volume)&&vec(e.bboxMin,b.bboxMin)&&vec(e.bboxMax,b.bboxMax)});
+ // Coordinate accuracy is relative to the part's expected extent, not its
+ // distance from the origin. Volume has its own positive relative budget.
+ const validBox=r=>!!r&&Array.isArray(r.bboxMin)&&Array.isArray(r.bboxMax)&&r.bboxMin.length===3&&r.bboxMax.length===3&&r.bboxMin.every((v,i)=>Number.isFinite(v)&&Number.isFinite(r.bboxMax[i])&&v<=r.bboxMax[i]&&Number.isFinite(r.bboxMax[i]-v))&&Number.isFinite(r.volume)&&r.volume>0;
+ const geometryMatches=(e,b)=>{
+  if(!validBox(e)||!validBox(b))return false;
+  if(Math.abs(e.volume-b.volume)>1e-7*e.volume)return false;
+  return e.bboxMin.every((lo,i)=>{
+   const hi=e.bboxMax[i],tol=1e-7*Math.max(hi-lo,1e-4);
+   return Math.abs(lo-b.bboxMin[i])<=tol&&Math.abs(hi-b.bboxMax[i])<=tol;
+  });
+ };
+ return before.every(a=>{const b=map.get(a?.name),e=a?.name===plan.part?plan.expected:a;return validBox(a)&&!!b&&a.watertight===true&&b.watertight===true&&Number.isSafeInteger(a.vertices)&&a.vertices>0&&Number.isSafeInteger(a.triangles)&&a.triangles>0&&a.vertices===b.vertices&&a.triangles===b.triangles&&geometryMatches(e,b)});
 }
