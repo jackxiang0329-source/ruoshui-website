@@ -186,3 +186,17 @@ console.log('AI编辑、严格约束、认证题只读、重算与撤销回归�
  state=before;controller.abort();assert.throws(auth.assertCurrent,/abort/i);
  state={...before,fields:{...before.fields,consent:false}};assert.throws(()=>captureExamAuthorization(read),/授权已变化/);
 }
+
+// Preserve historical cross-response model-label guard using the shared challenge.
+{
+ const run=(labels,answer='XYZ',options={})=>probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages,onMetadata,probeBudget})=>{assert.equal(probeBudget,256);const text=typeof messages[1].content==='string';onMetadata({model:labels[text?0:1]});return text?'ABC':answer},...options});
+ const mismatch=await run(['text-model','vision-model']);
+ assert.equal(mismatch.vision,'unknown');assert.equal(mismatch.modelLabelsDiffer,true);assert.equal(mismatch.visionReportedModel,'vision-model');
+ assert.equal(resolveVision({main:model,probe:mismatch}).route,'text');assert.equal(resolveVision({main:model,probe:mismatch,helper:{}}).route,'helper');
+ const matched=await run(['m','m']);assert.equal(matched.vision,'yes');assert.equal(matched.modelLabelsDiffer,false);
+ const missing=await run([undefined,undefined]);assert.equal(missing.vision,'yes');assert.equal(missing.modelLabelsDiffer,false);
+ assert.equal((await run(['m','m'],'wrong')).vision,'unknown');
+ const noImage=await run(['m','m'],'XYZ',{image:null});assert.equal(noImage.vision,'unknown');assert.equal(noImage.visionReportedModel,'');
+ let current=true;await assert.rejects(probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',assertCurrent:()=>{if(!current)throw Error('stale')},request:async()=>{current=false;return 'ABC'}}),/stale/);
+ console.log('PASS: historical cross-response model label guard, compatible routes and stale authorization');
+}
