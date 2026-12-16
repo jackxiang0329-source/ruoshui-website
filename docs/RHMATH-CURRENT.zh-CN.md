@@ -4,6 +4,18 @@
 
 > 更新日期：2026-12-06。文档对应源码基线 [`3141f662906f376c49ee0430d92a4977e5653945`](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
+## 2026-12-16 主分支复核与生产门禁
+
+审计起点为 [b228da9](https://github.com/jackxiang0329-source/ruoshui-website/commit/b228da96a1430f4d28883fdde04ff3230595f6e2)（研究同源去重及历史编号映射）；该提交查询时无 Push CI 记录。以下均标明实际验收基线，不继承为新提交的全量通过结论。
+
+- 合并 [#197](https://github.com/jackxiang0329-source/ruoshui-website/pull/197) 的 [037f83f](https://github.com/jackxiang0329-source/ruoshui-website/commit/037f83f443899848406674601fc57354119e0ac8)：独立科研、独立数学、阶段式 LaTeX、PostgreSQL、网络实验室和全站巡检成功；[主站浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49789750193) 与 [生产发布](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49789750549) 失败，deploy 跳过。
+- [b502d93 的真实浏览器 UI](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49791126448) 成功。随后 [ac551e6 的发布流水线](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49793646360) 已通过 full-site、个人工作台、轻量科研、短链浏览器、共享项目/模型等预检；截至核查 browser 已失败，其余任务仍在运行。不能视作最新版发布。
+- [真实编译日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49793646360/job/153408383359)：XeLaTeX 多个生命周期探针仍出现 internal error; cannot read font names，PDF 生成失败。[直接 SDK 差分](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49789750549/job/153395146530) 显示 TFM 例通过而 OTF/TTF 例失败，部分本地字体可读取并计算 MD5；故不能简单归因于前端或文件不存在。保留实际 PDF、字体及原生出版断言，不静默更换引擎。
+- [生产配置只读预检](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49789750148/job/153393989359) 在有效账户/只读令牌/目标数据库 UUID 校验阶段退出；未完成生产配置核验。管理员按 CI 的 CF_ACCOUNT、CF_READ_TOKEN、EXPECTED_DB 对应配置核对，不在仓库或日志粘贴凭据。
+- [e63ec6c](https://github.com/jackxiang0329-source/ruoshui-website/commit/e63ec6c13d9d6087dbbda873e248cd8d9da5a986) 修复输入配置诊断：仅列无效字段的固定名称，拒绝非字符串、异常长度与换行，不输出原值，不增加权限，不绕过门禁。[c12f145](https://github.com/jackxiang0329-source/ruoshui-website/commit/c12f1452601908308e2325f80cf8ea587313d1e6) 增加回归。修改后的实际模块体在 JS 隔离环境执行 10 个定向用例（模拟 fetch/timeout）：9 类无效输入零请求，1 类有效输入仅两次 GET。完整 Node 测试、实际构建、移动端及生产配置仍需对应新提交的 CI；未访问 Cloudflare 生产账户。此变更只改善故障定位，不解决字体内核或配置缺失本身。
+
+优先顺序：生产配置合法化与 XeLaTeX 底层字体初始化；随后复核共享项目与组卷真实浏览器失败原因、实际下载及原生编译交接。保持三站隔离、既有路由、默认关闭的候选内核及所有发布门禁。
+
 ## 2026-12-09 主分支复核
 
 基线 [`cf1810d`](https://github.com/jackxiang0329-source/ruoshui-website/commit/cf1810dd4dfb395c6cc52cbf1d4752674aaade44) 已合并统一 BusyTeX 默认内核及资源故障隔离。以下为该基线的实际 GitHub Actions 结果，而非当前候选的测试结论：
