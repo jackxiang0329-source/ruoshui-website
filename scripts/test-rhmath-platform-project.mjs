@@ -713,6 +713,35 @@ assert.equal(projectWorkflowView(manualOnly).levels[0][0].eligible,false);
 assert.equal(projectWorkflowView(manualOnly).levels[0][0].ready,false);
 console.log('工作流选择资格与执行就绪分别判定合同通过');
 
+{
+ const eligibleForPlanning=p=>JSON.parse(projectPlanningMessages(p,'规划')[1].content).tasks;
+ for(const [module,bytes,eligible] of [['math',0,false],['math',1,true],['math',12000,true],['math',12001,false],['measurement',200000,true],['measurement',200001,false],['research',1100000,true],['research',1100001,false],['latex',1,false]]){
+  let p=newProject(id(900),'资格边界');
+  const f={sha256:hash(900),name:'input.json',bytes};
+  p=apply(p,{type:'add-file',file:f});
+  p=apply(p,{type:'add-task',task:{id:id(901),module,title:'任务',inputs:[f.sha256],dependsOn:[]}});
+  const row=projectWorkflowView(p).levels[0][0];
+  assert.equal(row.eligible,eligible);assert.equal(row.ready,eligible);
+  assert.equal(eligibleForPlanning(p)[0].eligible,eligible);
+  if(eligible)assert.equal(planProjectBatch(p,[id(901)]).length,1);
+  else assert.throws(()=>planProjectBatch(p,[id(901)]));
+ }
+ let p=newProject(id(902),'依赖资格');
+ const f={sha256:hash(902),name:'input.json',bytes:50};
+ p=apply(p,{type:'add-file',file:f});
+ p=apply(p,{type:'add-task',task:{id:id(903),module:'math',title:'上游',inputs:[f.sha256],dependsOn:[]}});
+ p=apply(p,{type:'add-task',task:{id:id(904),module:'research',title:'下游',inputs:[f.sha256],dependsOn:[id(903)]}});
+ assert.equal(projectWorkflowView(p).levels[1][0].eligible,true);
+ assert.equal(projectWorkflowView(p).levels[1][0].ready,false);
+ assert.equal(eligibleForPlanning(p)[1].eligible,true);
+ assert.equal(planProjectBatch(p,[id(903),id(904)]).length,2);
+ const stale=validateProject({...p,tasks:[p.tasks[0],{...p.tasks[1],handoff:{source:id(903),adapter:'math-samples-describe',sourceRecordSha256:hash(903)}}]});
+ assert.equal(projectWorkflowView(stale).levels[1][0].eligible,false);
+ assert.equal(eligibleForPlanning(stale)[1].eligible,false);
+ assert.throws(()=>planProjectBatch(stale,[id(904)]));
+}
+console.log('工作台及AI规划资格：九个预算边界、等待依赖及过期交接一致性通过');
+
  // Transaction stub tests actual store control flow, not browser IndexedDB behavior.
  {
   let saved=structuredClone(q),writes=0;
