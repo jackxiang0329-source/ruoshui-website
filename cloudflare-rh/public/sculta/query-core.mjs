@@ -14,9 +14,13 @@ export function queryReport(kind,part,other,z,text,unit){
  if(lines.length!==1)throw Error('未收到唯一的原生几何查询结果');
  const line=lines[0].trim().slice(7);
  if(kind==='section'){
-  const m=/\): loops=(\d+) area=(\d+(?:\.\d+)?) perim=(\d+(?:\.\d+)?) xy=/.exec(line);
+  // The pinned native report prints z to three decimals. Check its identity
+  // before associating geometry with the requested plane.
+  const m=/^(-?\d+(?:\.\d+)?)\): loops=(\d+) area=(\d+(?:\.\d+)?) perim=(\d+(?:\.\d+)?) xy=/.exec(line.slice(prefix.length));
   if(!m)throw Error('无法识别原生截面报告');
-  const [loops,area,perimeter]=m.slice(1).map(Number);
+  const requested=Number(z),reported=Number(m[1]);
+  if(!['number','string'].includes(typeof z)||String(z).trim()===''||!Number.isFinite(requested)||Math.abs(requested)>1e9||!Number.isFinite(reported)||Math.abs(reported-requested)>0.0005+Number.EPSILON*Math.max(1,Math.abs(requested),Math.abs(reported)))throw Error('原生截面高度与请求不一致');
+  const [loops,area,perimeter]=m.slice(2).map(Number);
   if(![loops,area,perimeter].every(Number.isFinite)||!Number.isSafeInteger(loops))throw Error('截面结果无效');
   return {kind,part,unit,z:Number(z),loops,area,perimeter,raw:line,notes:'水平 Z 截面；面积单位为模型单位平方，周长为模型单位。引擎文本舍入至四位小数；不代表精确 CAD 解析曲面。'};
  }

@@ -23,3 +23,14 @@ console.log('Sculta native query adapter: 17 assertions passed');
 assert.equal(queryCommand('section','a','',-0,names),'section(a, 0)');
 assert.throws(()=>queryCommand('section','a','',0.000000001,names));
 assert.equal(queryCommand('section','a','',0.00000001,names),'section(a, 0.00000001)');
+
+assert.throws(()=>queryReport('section','a','',6,sec,'mm'));
+assert.throws(()=>queryReport('section','a','',5,sec.replace('z=5.000','z=invalid'),'mm'));
+assert.throws(()=>queryReport('section','a','',5,sec.replace('z=5.000','z=5.001'),'mm'));
+assert.equal(queryReport('section','a','',5.0004,sec,'mm').z,5.0004);
+assert.equal(queryReport('section','a','',5.0005,sec,'mm').area,200);
+assert.equal(queryReport('section','a','',-5.0004,sec.replace('z=5.000','z=-5.000'),'mm').z,-5.0004);
+assert.equal(queryReport('section','a','',0,sec.replace('z=5.000','z=-0.000'),'mm').z,0);
+assert.throws(()=>queryReport('section','a','',Infinity,sec,'mm'));
+assert.throws(()=>queryReport('section','a','','',sec,'mm'));
+console.log('原生截面高度绑定及三位小数舍入边界：9项回归通过');

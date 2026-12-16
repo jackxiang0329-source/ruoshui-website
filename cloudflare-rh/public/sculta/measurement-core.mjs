@@ -25,7 +25,7 @@ export function compareDimensions(size,expected,tolerance){
   if(typeof expected[i]==='string'&&expected[i].trim()==='')return [];
   const nominal=parse(expected[i]),actual=size[i],deviation=actual-nominal;
   const roundoff=Number.EPSILON*8*Math.max(Math.abs(actual),Math.abs(nominal),tol);
-  return [{axis,nominal,actual,deviation,tolerance:tol,pass:Math.abs(deviation)<=tol+roundoff}];
+  return [{axis,nominal,actual,deviation,tolerance:tol,pass:tol===0?actual===nominal:Math.abs(deviation)<=tol+roundoff}];
  });
  return {axes,pass:axes.length?axes.every(a=>a.pass):null};
 }

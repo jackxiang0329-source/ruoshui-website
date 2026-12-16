@@ -17,3 +17,10 @@ assert.throws(()=>compareDimensions([10,20,30],['x','',''],0));
 assert.throws(()=>compareDimensions([10,20,Infinity],[10,'',''],0));
 assert.equal(compareDimensions([10,20,30],['','20',''],0).axes[0].axis,'Y');
 console.log('Sculta engineering measurement: 15 independent assertions passed');
+
+assert.equal(compareDimensions([1e16,20,30],[1e16+2,'',''],0).pass,false);
+assert.equal(compareDimensions([0.1+0.2,20,30],[0.3,'',''],0).pass,false);
+assert.equal(compareDimensions([1e16,20,30],[1e16,'',''],0).pass,true);
+assert.equal(compareDimensions([0,20,30],[0,'',''],0).pass,true);
+assert.equal(compareDimensions([10.1,20,30],[10,'',''],0.1).pass,true);
+console.log('零公差严格相等及正公差边界：5项回归通过');
