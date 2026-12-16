@@ -160,12 +160,13 @@ export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  }
  const p=await get('/pages/projects/rhmath');
  if(p.name!=='rhmath'||p.production_branch!=='main'||p.subdomain!=='rhmath.pages.dev')throw Error('生产项目身份不符');
- const prod=p.deployment_configs?.production;
- if(prod?.d1_databases?.DB?.id!==database)throw Error('生产 DB 绑定与目标 UUID 不符');
- const d=await get('/d1/database/'+database);
- if(d.uuid!==database)throw Error('D1 元数据身份不符');
+ const prod=p.deployment_configs?.production,expectedDatabase=database.toLowerCase();
+ const sameDatabase=id=>validId(id)&&id.toLowerCase()===expectedDatabase;
+ if(!sameDatabase(prod?.d1_databases?.DB?.id))throw Error('生产 DB 绑定与目标 UUID 不符');
+ const d=await get('/d1/database/'+expectedDatabase);
+ if(!sameDatabase(d.uuid))throw Error('D1 元数据身份不符');
  const vars=prod.env_vars||{};
- return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:p.deployment_configs?.preview?.d1_databases?.DB?.id===database,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
+ return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:sameDatabase(p.deployment_configs?.preview?.d1_databases?.DB?.id),adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
 }
 
 // Separate short-link database preflight. Requires explicit preview and production IDs.
