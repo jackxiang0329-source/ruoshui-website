@@ -24,7 +24,10 @@ export function compareDimensions(size,expected,tolerance){
  const axes=['X','Y','Z'].flatMap((axis,i)=>{
   if(typeof expected[i]==='string'&&expected[i].trim()==='')return [];
   const nominal=parse(expected[i]),actual=size[i],deviation=actual-nominal;
-  const roundoff=Number.EPSILON*8*Math.max(Math.abs(actual),Math.abs(nominal),tol);
+  // A scale-based error allowance must never swamp the requested tolerance.
+  // Preserve ordinary decimal boundary rounding, but limit the allowance to
+  // one billionth of a positive tolerance. Zero tolerance remains exact.
+  const roundoff=Math.min(Number.EPSILON*8*Math.max(Math.abs(actual),Math.abs(nominal),tol),tol*1e-9);
   return [{axis,nominal,actual,deviation,tolerance:tol,pass:tol===0?actual===nominal:Math.abs(deviation)<=tol+roundoff}];
  });
  return {axes,pass:axes.length?axes.every(a=>a.pass):null};

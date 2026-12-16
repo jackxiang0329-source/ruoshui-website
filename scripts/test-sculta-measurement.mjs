@@ -24,3 +24,17 @@ assert.equal(compareDimensions([1e16,20,30],[1e16,'',''],0).pass,true);
 assert.equal(compareDimensions([0,20,30],[0,'',''],0).pass,true);
 assert.equal(compareDimensions([10.1,20,30],[10,'',''],0.1).pass,true);
 console.log('零公差严格相等及正公差边界：5项回归通过');
+
+
+const large=1e16;
+assert.equal(compareDimensions([large+2,20,30],[large,'',''],.1).pass,false);
+assert.equal(compareDimensions([large-2,20,30],[large,'',''],.1).pass,false);
+assert.equal(compareDimensions([large+2,20,30],[large,'',''],2).pass,true);
+assert.equal(compareDimensions([large+4,20,30],[large,'',''],2).pass,false);
+assert.equal(compareDimensions([10.3,20,30],[10,'',''],.3).pass,true);
+assert.equal(compareDimensions([9.7,20,30],[10,'',''],.3).pass,true);
+assert.equal(compareDimensions([10.300000001,20,30],[10,'',''],.3).pass,false);
+assert.equal(compareDimensions([Number.MIN_VALUE,20,30],[0,'',''],Number.MIN_VALUE).pass,true);
+assert.equal(compareDimensions([2*Number.MIN_VALUE,20,30],[0,'',''],Number.MIN_VALUE).pass,false);
+assert.equal(compareDimensions([large+2,20,30],[large,'',''],0).pass,false);
+console.log('大尺度严格公差、普通小数边界及次正规数：10项回归通过');
