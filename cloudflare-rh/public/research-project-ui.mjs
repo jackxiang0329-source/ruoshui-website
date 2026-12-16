@@ -165,12 +165,12 @@ async function refreshChecked(snapshot,result,message){
  if(current?.id!==snapshot.id||current.revision!==snapshot.revision||result.projectId!==snapshot.id||result.revision!==snapshot.revision)throw Error(message);
 }
 // Preserve selected files on a successful preflight; invalidate them only on stale state.
-async function ensureCurrentVersion(snapshot){
+async function ensureCurrentVersion(snapshot,message='项目版本已变化，请重新选择任务与登记原件'){
  if(!snapshot)throw Error('请先建立项目');
  const latest=await getProject(db,snapshot.id);
  if(!latest||latest.revision!==snapshot.revision){
   await refresh(snapshot.id);
-  throw Error('项目版本已变化，请重新选择任务与登记原件');
+  throw Error(message);
  }
 }
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
@@ -185,9 +185,10 @@ $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('proj
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消当前操作。')};
 $('batch-import-plan').onclick=()=>runCancellable(async(signal,check)=>{
  const snapshot=current,f=$('batch-proposal').files?.[0];if(!snapshot||!f||f.size>MAX_BATCH_PROPOSAL_BYTES)throw Error('请选择不超过16 KB的候选计划 JSON');
- await ensureCurrentVersion(snapshot);check();
+ const stalePlanMessage='项目版本已变化，请重新选择候选计划';
+ await ensureCurrentVersion(snapshot,stalePlanMessage);check();
  const plan=await readProjectBatchProposal(snapshot,f,{signal});
- await ensureCurrentVersion(snapshot);check();
+ await ensureCurrentVersion(snapshot,stalePlanMessage);check();
  showBatchPlan(plan,true);$('batch-proposal').value='';
  status('已载入同版本候选计划；尚未执行，请核对计划并选择原件。');
 });
