@@ -1,3 +1,12 @@
+// Shared primary-candidate contract for streaming and complete responses.
+// A single unindexed legacy response is supported; never substitute an indexed alternative.
+export function selectPrimaryChoice(choices){
+ if(choices==null)return null;
+ if(!Array.isArray(choices)||choices.some(c=>!c||typeof c!=='object'||Array.isArray(c)))throw Error('模型返回了无效候选数据。');
+ const primary=choices.filter(c=>c.index===0);
+ if(primary.length>1)throw Error('模型返回了重复的主候选。');
+ return primary[0]||(choices.length===1&&choices[0].index===undefined?choices[0]:null);
+}
 // Bounded SSE decoder for OpenAI-compatible chat. No tool calls or hidden reasoning are rendered.
 export function createChatStream(onText=()=>{},limit=1500000){
  let buffer='',data=[],answer='',finished=false,done=false,total=0,reportedModel='';
@@ -9,14 +18,7 @@ export function createChatStream(onText=()=>{},limit=1500000){
   let obj;try{obj=JSON.parse(raw)}catch{throw Error('模型返回了无效 SSE 数据。')}
   if(obj.error)throw Error('模型流返回错误。');
   if(typeof obj.model==='string'&&!reportedModel)reportedModel=obj.model.slice(0,200);
-  // Never merge another completion into choice zero. Keep compatibility with
-  // a single unindexed choice from older OpenAI-compatible gateways.
-  const choices=obj.choices;
-  if(choices==null)return;
-  if(!Array.isArray(choices)||choices.some(c=>!c||typeof c!=='object'||Array.isArray(c)))throw Error('模型返回了无效候选数据。');
-  const primary=choices.filter(c=>c.index===0);
-  if(primary.length>1)throw Error('模型返回了重复的主候选。');
-  const c=primary[0]||(choices.length===1&&choices[0].index===undefined?choices[0]:null);
+  const c=selectPrimaryChoice(obj.choices);
   if(!c)return;
   if(finished)throw Error('主候选结束后仍返回数据。');
   if(c.delta?.tool_calls||c.delta?.function_call)throw Error('当前对话不支持模型工具调用。');

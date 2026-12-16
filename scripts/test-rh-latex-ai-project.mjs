@@ -154,6 +154,30 @@ assert.equal(aiProtocolText({stop_reason:'end_turn',content:[{type:'thinking',th
 assert.throws(()=>aiProtocolText({stop_reason:'max_tokens',content:[{type:'text',text:'partial'}]},'anthropic'));
 assert.equal(aiProtocolText({candidates:[{finishReason:'STOP',content:{parts:[{text:'hidden',thought:true},{text:'ok'}]}}]},'gemini'),'ok');
 assert.throws(()=>aiProtocolText({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'partial'}]}}]},'gemini'));
+{
+ const chat=(index,content,extra={})=>({index,finish_reason:'stop',message:{content,...extra}});
+ const gem=(index,text,extra=[])=>({index,finishReason:'STOP',content:{parts:[{text},...extra]}});
+ assert.equal(aiProtocolText({choices:[chat(1,'other'),chat(0,'primary')]}),'primary');
+ assert.equal(aiProtocolText({candidates:[gem(1,'other'),gem(0,'primary')]},'gemini'),'primary');
+ for(const bad of [
+  {choices:[chat(1,'other')]},
+  {choices:[chat(0,'a'),chat(0,'b')]},
+  {choices:[chat(undefined,'a'),chat(undefined,'b')]},
+  {choices:[chat(0,'partial',{tool_calls:[{id:'call'}]})]},
+  {choices:[chat(0,'partial',{function_call:{name:'test'}})]},
+  {choices:[chat(0,'partial',{refusal:'refused'})]},
+  {error:{message:'failed'},choices:[chat(0,'partial')]}
+ ])assert.throws(()=>aiProtocolText(bad));
+ for(const bad of [
+  {candidates:[gem(1,'other')]},
+  {candidates:[gem(0,'a'),gem(0,'b')]},
+  {candidates:[gem(0,'partial',[{functionCall:{name:'test'}}])]},
+  {error:{message:'failed'},candidates:[gem(0,'partial')]}
+ ])assert.throws(()=>aiProtocolText(bad,'gemini'));
+ assert.equal(aiProtocolText({choices:[chat(undefined,'legacy')]}),'legacy');
+ assert.equal(aiProtocolText({candidates:[gem(undefined,'legacy')]},'gemini'),'legacy');
+}
+
 assert.match(aiMessages('解题',[],[],[],'chat')[0].content,/不创建或修改工程/);
 assert.match(aiPublicationRequest('制作简历','resume'),/不虚构/);
 assert.match(aiPublicationRequest('实验','physics'),/不确定度/);

@@ -1,5 +1,5 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
-import {createChatStream} from './latex-ai-stream.js';
+import {createChatStream,selectPrimaryChoice} from './latex-ai-stream.js';
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 import {nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 import {guardPilotCredential} from './rhmath-hosted-profile.mjs';
@@ -47,15 +47,19 @@ export function aiProtocolRequest({endpoint,key,model,messages,protocol='openai'
 export function aiProtocolText(result,protocol='openai'){
  let value;
  if(protocol==='openai'){
-  const choice=result?.choices?.[0];
-  if(choice?.finish_reason==='stop'||choice?.finish_reason==null)value=choice?.message?.content;
+  const choice=selectPrimaryChoice(result?.choices);
+  const message=choice?.message;
+  if(!result?.error&&message&&!message.tool_calls&&!message.function_call&&!message.refusal&&
+     (choice.finish_reason==='stop'||choice.finish_reason==null))value=message.content;
  }else if(protocol==='responses'){
   if(result?.status==='completed'&&!result.error&&!result.incomplete_details)value=(result.output||[]).filter(x=>x.type==='message'&&x.role==='assistant'&&x.status==='completed').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
  }else if(protocol==='anthropic'){
   if(['end_turn','stop_sequence'].includes(result?.stop_reason))value=(result.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('');
  }else if(protocol==='gemini'){
-  const candidate=result?.candidates?.[0];
-  if(candidate?.finishReason==='STOP')value=(candidate.content?.parts||[]).filter(x=>!x.thought&&typeof x.text==='string').map(x=>x.text).join('');
+  const candidate=selectPrimaryChoice(result?.candidates);
+  const parts=candidate?.content?.parts;
+  if(!result?.error&&candidate?.finishReason==='STOP'&&Array.isArray(parts)&&
+     !parts.some(x=>x?.functionCall||x?.functionResponse))value=parts.filter(x=>x&&!x.thought&&typeof x.text==='string').map(x=>x.text).join('');
  }
  if(typeof value!=='string'||!value.trim())throw Error('模型未返回完整文本；可能被截断、拒绝或调用了不支持的工具。请缩小任务或检查模型能力。');
  return value;
