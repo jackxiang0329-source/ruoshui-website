@@ -1,5 +1,5 @@
 import {activeTex} from './latex-source-plan.js';
-import {logExcerpt} from './latex-log.js';
+import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 import {missingResources,missingFonts,nativeFontRuntimeFailure,runtimeCapacityFailure,runtimeCapacityEvidence} from '../latex-workbench/quick/busytex-contract.mjs';
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
@@ -22,7 +22,8 @@ export {nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contrac
 // Preserve the distinction even when the SDK only exposes its native failure
 // in the separate engine trace. AI repair must not rewrite source for it.
 export function compileFailureKind(error,log,engineTrace=''){
- const evidence=[logExcerpt(error,12000).text,logExcerpt(log,400000).text,logExcerpt(engineTrace,56000).text];
+ // Match the retained quality-audit budget, not the shorter display excerpt.
+ const evidence=[logExcerpt(error,12000).text,logExcerpt(log,LOG_LIMIT).text,logExcerpt(engineTrace,56000).text];
  // Separate upstream channels: a truncated suffix and unrelated next channel
  // must never combine into a fabricated diagnostic.
  return evidence.some(nativeFontRuntimeFailure)?'native-font-runtime':evidence.some(runtimeCapacityFailure)?'runtime-capacity':'tex-failure';
@@ -61,6 +62,8 @@ export function retryableResourceFailure(result){
  if(!result||result.success)return false;
  const error=logExcerpt(result.error,12000).text,log=logExcerpt(result.log,400000).text,input=error+'\n'+log;
  if(compileFailureKind(result.error,result.log,result.engineTrace)!=='tex-failure')return false;
+ // A missing middle section cannot establish that retrying is safe.
+ if(logExcerpt(result.log,LOG_LIMIT).truncated||String(result.log||'').includes('[RHMath：中间日志已省略]'))return false;
  if(missingResources(input).length||missingFonts(input).length||
  /Undefined control sequence|LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Emergency stop|Runaway argument|Missing character:|TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|fontspec Error|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
  const transport=/failed to fetch|fetch failed|network error|network request failed|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载|中文字体下载失败|HTTP\s+(?:408|429|50[0234])\b/i;

@@ -117,6 +117,19 @@ for(const hardTrace of [nativeFault,capacityLimit,'not enough memo\nry for buffe
 }
 assert.equal(retainRuntimeTrace(failure('Failed to fetch'),'normal progress').engineTrace,'normal progress');
 
+// Long retained logs must not hide a hard runtime fault behind a short display excerpt.
+const logPadding='kpathsea: lookup progress\n'.repeat(12000);
+for(const [hard,kind,code] of [[nativeFault,'native-font-runtime','native-font-runtime'],[capacityLimit,'runtime-capacity','capacity']]){
+ const longLog=logPadding+hard+'\n'+logPadding;
+ assert.ok(longLog.length>400000&&longLog.length<4*1024*1024);
+ assert.equal(compileFailureKind('Failed to fetch',longLog),kind);
+ assert.ok(compileAdvice('Failed to fetch',longLog).some(x=>x.code===code));
+ assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:longLog}),false);
+}
+assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'x\n'.repeat(2200000)}),false);
+assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'[RHMath：中间日志已省略]'}),false);
+assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:logPadding}),true);
+
 const luaRecoveryAdvice=compileAdvice('','LuaTeX is required').find(x=>x.code==='lua').text;
 assert.match(luaRecoveryAdvice,/若主站统一编译内核可用/);
 assert.match(luaRecoveryAdvice,/完整 TeX 工程 ZIP/);
