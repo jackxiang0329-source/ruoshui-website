@@ -99,6 +99,37 @@ class JobTests(unittest.TestCase):
             with self.subTest(log=log):
                 self.assertFalse(needs_final_review(log))
 
+    def test_final_review_evidence(self):
+        from native_job import final_review_evidence
+        evidence = final_review_evidence(b"Reference sec:one undefined\n"
+            b"LaTeX Font Warning: Font shape test undefined\n"
+            b"Missing character: There is no x\n"
+            b"Package fontspec Error: missing\nOverfull hbox")
+        self.assertTrue(evidence["logPresent"])
+        self.assertEqual(len(evidence["finalWarnings"]), 2)
+        self.assertEqual(len(evidence["fontSubstitutions"]), 1)
+        self.assertEqual(len(evidence["missingGlyphs"]), 1)
+        self.assertEqual(len(evidence["fontErrors"]), 1)
+        self.assertNotIn("Overfull", str(evidence))
+
+    def test_final_review_evidence_missing_and_bounded(self):
+        from native_job import final_review_evidence
+        for log in (None, b""):
+            evidence = final_review_evidence(log)
+            self.assertFalse(evidence["logPresent"])
+            self.assertTrue(all(not v for k, v in evidence.items() if k != "logPresent"))
+        evidence = final_review_evidence((b"Missing character: " + b"x" * 1000 + b"\n") * 30)
+        self.assertEqual(len(evidence["missingGlyphs"]), 8)
+        self.assertTrue(all(len(v) <= 240 for v in evidence["missingGlyphs"]))
+        self.assertEqual(len(evidence["finalWarnings"]), 8)
+
+    def test_final_review_evidence_invalid_utf8(self):
+        from native_job import final_review_evidence
+        evidence = final_review_evidence(b"Missing character: \xff")
+        self.assertTrue(evidence["logPresent"])
+        self.assertEqual(len(evidence["missingGlyphs"]), 1)
+        self.assertIn("\ufffd", evidence["missingGlyphs"][0])
+
     def test_missing(self):
         with self.assertRaises(ValueError):
             self.unpack([("other.tex", b"x")])

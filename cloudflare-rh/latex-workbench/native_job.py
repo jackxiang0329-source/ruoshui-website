@@ -1058,6 +1058,17 @@ def needs_final_review(log):
     return not log or bool(FINAL_REVIEW.search(log.decode("utf-8", "replace")))
 
 
+def final_review_evidence(log):
+    """Bounded matched diagnostics for fixed synthetic acceptance fixtures only."""
+    from itertools import islice
+    text = (log or b"").decode("utf-8", "replace")
+    patterns = {"finalWarnings": FINAL_REVIEW, "missingGlyphs": GLYPH_MISSING,
+                "fontErrors": FONT_ERROR, "fontSubstitutions": FONT_SUBSTITUTION}
+    return {"logPresent": bool(log), **{
+        key: [match.group()[:240] for match in islice(pattern.finditer(text), 8)]
+        for key, pattern in patterns.items()}}
+
+
 def compile_job(data, main, engine, timeout, versions, root, env, *, internal_seed=None, internal_resume=None):
     # Relative monotonic time only. Startup audit, upload, and ZIP compression
     # are outside this measurement; no timestamps or host paths are exported.

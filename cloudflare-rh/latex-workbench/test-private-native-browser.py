@@ -21,6 +21,7 @@ import zipfile
 from playwright.sync_api import sync_playwright, expect
 from native_service import PrivateServer
 from native_pdf_audit import publication_audit
+from native_job import final_review_evidence
 
 ROOT = pathlib.Path("dist-rh-latex").resolve(strict=True)
 IMAGE = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
@@ -191,6 +192,11 @@ http {{
                     page.locator("#nativeResultDownload").click()
                 with zipfile.ZipFile(download.value.path()) as z:
                     result = json.loads(z.read("result.json"))
+                    if result["status"] != "compiled" or result["engine"] != "xelatex":
+                        # Fixed synthetic CI manuscript only. Never dump full logs or tokens.
+                        log = z.read("main.log") if "main.log" in z.namelist() else None
+                        print("Native acceptance review evidence: " + json.dumps(
+                            final_review_evidence(log), ensure_ascii=False), flush=True)
                     assert result["status"] == "compiled" and result["engine"] == "xelatex", result
                     assert len(result["projectSha256"]) == 64
                     deps = json.loads(z.read("dependencies.json"))
