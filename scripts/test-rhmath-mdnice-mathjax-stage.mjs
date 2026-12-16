@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,symlink,access} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {stageMathJax,MATHJAX_VERSION} from './mdnice/stage-mathjax.mjs';
+import {stageMathJax,MATHJAX_VERSION} from './stage-mdnice-mathjax.mjs';
 const root=await mkdtemp(join(tmpdir(),'rh-mdnice-stage-')),src=join(root,'src'),out=join(root,'out'),file=join(src,'es5','tex-svg-full.js');
 const previous=process.env.RHMATH_MATHJAX_DIR,originalFetch=globalThis.fetch;
 try{

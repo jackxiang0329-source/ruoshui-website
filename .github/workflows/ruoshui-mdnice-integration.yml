@@ -9,6 +9,7 @@ on:
       - 'cloudflare-rh/public/_headers'
       - 'cloudflare-rh/public/research-hub.html'
       - 'scripts/mdnice/**'
+      - 'scripts/stage-mdnice-mathjax.mjs'
       - 'scripts/test-rhmath-mdnice*.mjs'
       - 'scripts/build-rh.mjs'
       - '.github/workflows/ruoshui-mdnice-integration.yml'

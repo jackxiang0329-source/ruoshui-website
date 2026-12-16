@@ -2,7 +2,7 @@
 import {mkdir} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {build} from 'esbuild';
-import {stageMathJax} from './stage-mathjax.mjs';
+import {stageMathJax} from '../stage-mdnice-mathjax.mjs';
 export async function stageMdnice(destination){
  const out=resolve(destination,'toolbox');
  await mkdir(out,{recursive:true});
