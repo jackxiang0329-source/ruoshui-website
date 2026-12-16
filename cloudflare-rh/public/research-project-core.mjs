@@ -472,6 +472,8 @@ export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter
  need(Object.hasOwn(HANDOFF_ADAPTERS,adapter)&&HANDOFF_ADAPTERS[adapter].module===source.module&&id(taskId)&&!p.tasks.some(t=>t.id===taskId)&&text(title,120),'交接配置无效');
  const spec=HANDOFF_ADAPTERS[adapter];
  validateHandoffColumns(spec,columns);
+ // Keep the approved ordered selection stable across asynchronous file reads.
+ columns=Object.freeze([...columns]);
  const rec=await readBoundRecord(recordFile,MAX_COMPUTE_RECORD,{bytes:source.receipt.recordBytes,sha256:source.receipt.recordSha256},signal,'原始结果记录与当前执行回执摘要不一致');
  checkProjectCancellation(signal);
  const result=rec.value?.result;
@@ -509,6 +511,8 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  need(Object.hasOwn(HANDOFF_ADAPTERS,config.adapter)&&source&&source.module===adapter.module,'流水线适配器与上游模块不匹配');
  need(id(config.taskId)&&!current.tasks.some(t=>t.id===config.taskId)&&text(config.title,120)&&current.tasks.length<MAX_TASKS&&current.files.length<MAX_FILES,'流水线项目容量或任务标识无效');
  validateHandoffColumns(adapter,config.columns);
+ // Bind the entire approved configuration before any asynchronous work or callback.
+ config=Object.freeze({...config,columns:Object.freeze([...config.columns])});
  const gate=executionReadiness(current,sourceId);need(gate.ready,gate.reason);
  const ref=registeredInput(current,source,inputFile,signal);
  const original=await readRegisteredRecord(inputFile,directInputLimit(source.module),ref,signal);

@@ -577,6 +577,12 @@ for(const [index,module,input] of [[61,'math',sampleTask],[62,'research',cleanTa
  const sourceFile=new File([outcome.raw],'source.json');
  const options={adapter:module==='math'?'math-samples-describe':'research-clean-describe',columns:module==='math'?[]:['y'],taskId:id(index+2),title:'派生统计 '+module};
  await assert.rejects(prepareProjectHandoff(transfer,id(index),asFile({result:{}}),options),/摘要不一致/);
+ if(module==='research'){
+  const mutable={...options,columns:['y']};
+  const changingFile={size:sourceFile.size,arrayBuffer:async()=>{mutable.columns[0]='x';return sourceFile.arrayBuffer()}};
+  const frozen=await prepareProjectHandoff(transfer,id(index),changingFile,mutable);
+  assert.deepEqual(JSON.parse(frozen.raw).columns,['y']);
+ }
  const derived=await prepareProjectHandoff(transfer,id(index),sourceFile,options);
  assert.throws(()=>apply(transfer,{...derived.command}),/实际成果/);
  assert.throws(()=>apply(apply(transfer,{type:'rename',title:'已修改'}),derived.command),/当前版本/);
@@ -622,7 +628,14 @@ for(const [i,module,input,adapter,columns,kind] of [
   }
  }
  assert.equal(count,0);
- const output=await executeProjectHandoffPipeline(initial,sourceId,src,config,{commit:persist,factory});
+ const mutable={...config,columns:[...config.columns]};
+ const output=await executeProjectHandoffPipeline(initial,sourceId,src,mutable,{commit:persist,factory,onProgress:()=>{
+  mutable.taskId=id(999);mutable.title='异步修改';mutable.adapter='invalid';
+  mutable.columns.splice(0,mutable.columns.length,'absent');
+ }});
+ assert.equal(output.adapter,adapter);
+ assert.equal(output.derived.taskId,targetId);
+ assert.equal(state.tasks.find(t=>t.id===targetId).title,config.title);
  assert.equal(output.failure,null);assert.equal(count,3);assert.equal(output.records.length,2);
  assert.equal(output.derived.file.sha256,sha(output.derived.inputJson));
  for(const row of output.records)assert.equal(row.receipt.recordSha256,sha(row.recordJson));
