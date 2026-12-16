@@ -1,5 +1,6 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
 import {createChatStream} from './latex-ai-stream.js';
+import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 import {nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 import {guardPilotCredential} from './rhmath-hosted-profile.mjs';
 import {publicationLayoutGuide} from './latex-ai-layout.js';
@@ -107,8 +108,12 @@ export function aiMessages(prompt,materials=[],history=[],images=[],mode='publis
  return messages;
 }
 export function aiRepairable(error,log){
- const input=String(error||'')+'\n'+String(log||'');
- if(nativeFontRuntimeFailure(input)||runtimeCapacityFailure(input))return false;
+ // Incomplete evidence cannot authorize edits to the manuscript.
+ const evidence=[logExcerpt(error,12000),logExcerpt(log,LOG_LIMIT)];
+ if(evidence.some(row=>row.truncated||row.text.includes('[RHMath：中间日志已省略]')))return false;
+ const channels=evidence.map(row=>row.text);
+ if(channels.some(nativeFontRuntimeFailure)||channels.some(runtimeCapacityFailure))return false;
+ const input=channels.join('\n');
  // Only known syntactic failures, not package/font/environment/transport failures.
  if(/failed to fetch|fetch failed|network error|worker (?:init|error)|WebAssembly|out of memory|TeX capacity exceeded|fontspec|not found|cannot be found|not loadable|Emergency stop.*file|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
  return /Undefined control sequence|Runaway argument|File ended while scanning|Extra \}, or forgotten|Missing \} inserted|Missing \$ inserted|Bad math environment delimiter|Environment [^\r\n]+ undefined|on input line[^\r\n]*ended by \\end/i.test(input);

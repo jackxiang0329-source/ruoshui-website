@@ -35,6 +35,18 @@ for(const diagnostic of ['fatal: memory exhausted','memory access out of bounds'
  assert.equal(aiRepairable('','! Undefined control sequence.\n'+diagnostic),false);
 }
 assert.equal(aiRepairable('','Overfull \\hbox'),false);
+// A syntax marker is insufficient if the rest of the diagnostic was lost.
+const syntaxFault='! Undefined control sequence.';
+const omittedLog='[RHMath：中间日志已省略]';
+for(const [error,log] of [
+ ['',syntaxFault+'\n'+omittedLog],
+ [omittedLog,syntaxFault],
+ ['',syntaxFault+'\n'+'x\n'.repeat(2200000)],
+ ['x\n'.repeat(7000),syntaxFault],
+ ['',syntaxFault+'\n'+'kpathsea: progress\n'.repeat(12000)+'internal error; cannot read font names']
+])assert.equal(aiRepairable(error,log),false);
+assert.equal(aiRepairable('',syntaxFault+'\n'+'kpathsea: progress\n'.repeat(12000)),true);
+assert.equal(aiRepairable('internal error;','cannot read font names\n'+syntaxFault),true);
 assert.throws(()=>aiRepairPrompt(3));
 assert.match(aiRepairPrompt(2),/第 2 轮/);
 
