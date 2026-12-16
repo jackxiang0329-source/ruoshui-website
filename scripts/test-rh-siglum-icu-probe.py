@@ -116,6 +116,8 @@ try:
         diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
         if icu_mode:
             diagnostic=("xe-primitive-tfm","xe-primitive-otf-local","xe-primitive-ttf-local")
+        if icu_mode == "rebuilt":
+            diagnostic=(*diagnostic,"xe-ctexbook")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
@@ -179,6 +181,9 @@ try:
                         path.write_bytes(raw)
                         text=subprocess.check_output(["pdftotext",str(path),"-"],text=True,timeout=30)
                     assert r["marker"] in text
+                    if fixture == "xe-ctexbook":
+                        assert "数学出版" in "".join(text.split()), "Chinese text missing from extracted PDF"
+                        r["chineseTextVerified"]=True
                     r["pdfBytes"]=len(raw)
                     r["textVerified"]=True
                 out.append(r)

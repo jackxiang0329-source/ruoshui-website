@@ -9,6 +9,7 @@ const cases={
  'xe-filename':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{lmroman10-regular.otf}\\begin{document}RHMathDirectFile\\end{document}',marker:'RHMathDirectFile'},
  'xe-family':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\begin{document}RHMathDirectFamily\\end{document}',marker:'RHMathDirectFamily'}
 };
+cases['xe-ctexbook']={engine:'xelatex',source:'\\documentclass[UTF8,fontset=fandol]{ctexbook}\\usepackage{amsmath,amssymb}\\begin{document}\\chapter{数学出版}\\section{基础公式}RHMathChineseBook\\par 数学出版\\[\\int_0^1 x^2\\,dx=\\frac13\\]\\end{document}',marker:'RHMathChineseBook'};
 cases['xe-eager-default']={...cases['xe-default'],lazy:false};
 cases['xe-eager-filename']={...cases['xe-filename'],lazy:false};
 // Diagnostic only; never a product fallback.

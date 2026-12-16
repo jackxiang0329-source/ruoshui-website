@@ -1,13 +1,17 @@
 import copy
 import unittest
-from rhmath_siglum_icu_probe_policy import FIXTURES, LOCAL_FONTS, POSITIVE_CONTROLS, validate_probe_report
+from rhmath_siglum_icu_probe_policy import FIXTURES, REBUILT_FIXTURES, LOCAL_FONTS, POSITIVE_CONTROLS, validate_probe_report
 
 
-def fixture_report(negative=False):
+def fixture_report(negative=False, rebuilt=None):
     rows = []
-    for key in FIXTURES:
+    if rebuilt is None:
+        rebuilt = not negative
+    for key in (REBUILT_FIXTURES if rebuilt else FIXTURES):
         row = {"id": key, "phase": "compile", "success": True, "textVerified": True,
                "pdfBytes": 1000, "error": "", "finalState": {"phase": "done", "id": key}}
+        if key == "xe-ctexbook":
+            row["chineseTextVerified"] = True
         if key.startswith("xe-primitive-"):
             row["primitiveMilestones"] = ["before-font", "after-font", "after-shipout"]
         if key in LOCAL_FONTS:
@@ -24,7 +28,7 @@ def fixture_report(negative=False):
 
 class PolicyTest(unittest.TestCase):
     def test_fixed_source_all_pass(self):
-        self.assertEqual(validate_probe_report(fixture_report(), "rebuilt")["passed"], 7)
+        self.assertEqual(validate_probe_report(fixture_report(), "rebuilt")["passed"], 8)
 
     def test_negative_controls_are_evidence_only(self):
         for mode in ("control", "candidate"):
@@ -35,7 +39,7 @@ class PolicyTest(unittest.TestCase):
 
     def test_rebuilt_must_pass_every_fixture(self):
         with self.assertRaises(ValueError):
-            validate_probe_report(fixture_report(True), "rebuilt")
+            validate_probe_report(fixture_report(True, rebuilt=True), "rebuilt")
 
     def test_unrelated_failure_cannot_pass_as_negative_control(self):
         for mode in ("control", "candidate"):
@@ -112,9 +116,22 @@ class PolicyTest(unittest.TestCase):
                        ["after-shipout", "before-font", "after-font"]):
             with self.subTest(stages=stages):
                 report = fixture_report()
-                report["fixtures"][-1]["primitiveMilestones"] = stages
+                next(row for row in report["fixtures"] if row["id"] == "xe-primitive-ttf-local")["primitiveMilestones"] = stages
                 with self.assertRaises(ValueError):
                     validate_probe_report(report, "rebuilt")
+
+
+    def test_rebuilt_requires_chinese_book_pdf(self):
+        for field, value in (("chineseTextVerified", False), ("textVerified", False), ("pdfBytes", 0)):
+            with self.subTest(field=field):
+                report = fixture_report()
+                report["fixtures"][-1][field] = value
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
+        report = fixture_report()
+        report["fixtures"].pop()
+        with self.assertRaises(ValueError):
+            validate_probe_report(report, "rebuilt")
 
 
 if __name__ == "__main__":

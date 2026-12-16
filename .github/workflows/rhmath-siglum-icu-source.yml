@@ -100,7 +100,7 @@ jobs:
         env:
           RHMATH_ICU_PROBE: candidate
         run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'
-      - name: Actual rebuilt WASM font tests (all seven must pass; original formats diagnostic only)
+      - name: Actual rebuilt WASM font and Chinese book tests (all eight must pass; original formats diagnostic only)
         env:
           RHMATH_ICU_PROBE: rebuilt
         run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-siglum-icu-probe.py'

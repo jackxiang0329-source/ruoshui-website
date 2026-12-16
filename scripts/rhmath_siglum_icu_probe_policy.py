@@ -5,6 +5,7 @@ FIXTURES = (
     "pdf-default", "xe-default", "xe-filename", "xe-family",
     "xe-primitive-tfm", "xe-primitive-otf-local", "xe-primitive-ttf-local",
 )
+REBUILT_FIXTURES = (*FIXTURES, "xe-ctexbook")
 POSITIVE_CONTROLS = {"pdf-default", "xe-primitive-tfm"}
 LOCAL_FONTS = {"xe-primitive-otf-local", "xe-primitive-ttf-local"}
 
@@ -20,7 +21,8 @@ def validate_probe_report(report, mode):
     runtime = report.get("runtimeIdentity", {})
     require(runtime.get("remoteReadback", {}).get("status") == "verified", "Unverified runtime identity")
     rows = report.get("fixtures", [])
-    require(len(rows) == len(FIXTURES) and {r.get("id") for r in rows} == set(FIXTURES), "Missing or duplicate fixtures")
+    expected = REBUILT_FIXTURES if mode == "rebuilt" else FIXTURES
+    require(len(rows) == len(expected) and {r.get("id") for r in rows} == set(expected), "Missing or duplicate fixtures")
     failures = []
     for row in rows:
         key = row["id"]
@@ -41,6 +43,8 @@ def validate_probe_report(report, mode):
             require(row.get("phase") == "compile" and not row.get("error")
                     and row.get("textVerified") is True and type(row.get("pdfBytes")) is int
                     and row["pdfBytes"] > 0, "Unverified PDF: " + key)
+            if key == "xe-ctexbook":
+                require(row.get("chineseTextVerified") is True, "Unverified Chinese PDF text: " + key)
             if key.startswith("xe-primitive-"):
                 require(row.get("primitiveMilestones") == ["before-font", "after-font", "after-shipout"],
                         "Incomplete successful primitive milestones: " + key)
