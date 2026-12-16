@@ -243,7 +243,24 @@ try:
         browser.close()
 finally:
     server.shutdown()
-report={"schema":"rhmath-sdk-differential-v3","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Unmodified direct SDK fixtures plus separate controlled fixed-byte delivery fixtures. Passive cache evidence remains diagnostic; controlled delivery is not instance attestation."}
+# Identify each mandatory failure in both delivery modes; diagnostic successes
+# must never compensate for a missing, failed or unverified required fixture.
+def required_fixture_failures(rows, required):
+    failures=[]
+    for mode in ("direct","controlled"):
+        for fixture in required:
+            matches=[r for r in rows if r.get("mode")==mode and r.get("id")==fixture]
+            if len(matches)!=1:
+                failures.append({"mode":mode,"id":fixture,"reason":"missing or duplicate fixture"})
+                continue
+            row=matches[0]
+            if not (row.get("success") and row.get("textVerified") and (row.get("finalState") or {}).get("phase")=="done"):
+                failures.append({"mode":mode,"id":fixture,"reason":str(row.get("probeError") or row.get("error") or "PDF text or cleanup not verified")[:300]})
+    return failures
+
+required_failures=required_fixture_failures(out,required)
+print(json.dumps({"requiredFixtureFailures":required_failures},ensure_ascii=False),flush=True)
+report={"schema":"rhmath-sdk-differential-v3","fixtures":out,"requiredFixtureFailures":required_failures,"runtimeIdentity":runtime_identity,"scope":"Unmodified direct SDK fixtures plus separate controlled fixed-byte delivery fixtures. Passive cache evidence remains diagnostic; controlled delivery is not instance attestation."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback not verified; see report"
@@ -265,4 +282,4 @@ for mode in ("direct","controlled"):
         assert control.get("success") and control.get("textVerified") and (control.get("finalState") or {}).get("phase")=="done", f"Positive control failed: {mode}/{control_id}"
         if control_id=="xe-primitive-tfm":
             assert control.get("primitiveMilestones")==["before-font","after-font","after-shipout"], f"TFM positive control milestones incomplete: {mode}"
-assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
+assert not required_failures, "Required SDK fixtures failed: "+", ".join(f'{r["mode"]}/{r["id"]}' for r in required_failures)
