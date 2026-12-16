@@ -52,7 +52,11 @@ test('扩展科研工具：清洗、FDR、聚类、回归、生存、频谱及�
 });
 test('研究记录校验与篡改拒绝',async()=>{
  const task={op:'unit_conversion',value:1,from:'atm',to:'kPa'},result=computeResearch(task),digest=async s=>createHash('sha256').update(s).digest('hex'),record=await createResearchRecord(task,result,{digest});
+ assert.equal(record.engineVersion,'research-2.9.0');
  assert.deepEqual((await verifyResearchRecord(record,{digest})).task,task);
+ const legacy=await verifyResearchRecord({...record,engineVersion:'research-2.8.0'},{digest});
+ assert.equal(legacy.engineVersion,'research-2.8.0');assert.deepEqual(legacy.task,task);
+ await assert.rejects(verifyResearchRecord({...record,engineVersion:'research-2.99.0'},{digest}),/版本/);
  await assert.rejects(verifyResearchRecord({...record,input:{...task,value:2}},{digest}),/指纹/);
  await assert.rejects(verifyResearchRecord({...record,result:{...result,result:0}},{digest}),/指纹/);
 });

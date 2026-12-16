@@ -1,5 +1,7 @@
 // 全平台共享项目：仅保存本机清单、任务计划及本机复算摘要，不保存原文件、密钥、答案或结果正文。
 export const SCHEMA='rhmath-platform-project/1';
+// Current local research algorithm identity; old records may restore inputs, not claim current recomputation.
+export const RESEARCH_ENGINE_VERSION='research-2.9.0';
 export const MAX_MANIFEST=256*1024, MAX_FILES=100, MAX_TASKS=64, MAX_FILE_BYTES=25*1024*1024;
 export const MODULES=Object.freeze(Object.fromEntries([
  ['assistant','通用 AI 与出版','/latex.html#rhPublication'],
@@ -114,7 +116,7 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
   need(d&&typeof d==='object'&&!Array.isArray(d)&&typeof d.engine==='string'&&d.input&&typeof d.input==='object'&&!Array.isArray(d.input)&&typeof d.input.op==='string'&&Object.hasOwn(d,'result'),'仅支持数学工作台的单项计算记录');
   input=d.input;expected=d;need(size(JSON.stringify(input))<=12000,'数学输入超限');
  }else{
-  need(obj(d,['schema','engineVersion','createdAt','input','inputSha256','result','resultSha256','scope'])&&d.schema==='rhmath-research-record/1'&&d.engineVersion==='research-2.8.0'&&digest(d.inputSha256)&&digest(d.resultSha256)&&typeof d.createdAt==='string'&&d.createdAt.length<=80&&typeof d.scope==='string'&&d.scope.length<=500,'科研记录格式或当前引擎版本不匹配');
+  need(obj(d,['schema','engineVersion','createdAt','input','inputSha256','result','resultSha256','scope'])&&d.schema==='rhmath-research-record/1'&&d.engineVersion===RESEARCH_ENGINE_VERSION&&digest(d.inputSha256)&&digest(d.resultSha256)&&typeof d.createdAt==='string'&&d.createdAt.length<=80&&typeof d.scope==='string'&&d.scope.length<=500,'科研记录格式或当前引擎版本不匹配');
   input=d.input;expected=d.result;
   need(input&&typeof input==='object'&&!Array.isArray(input)&&typeof input.op==='string'&&!['external_engine_job','research_pipeline'].includes(input.op)&&expected&&typeof expected==='object'&&!Array.isArray(expected)&&!['external-job-manifest','unresolved','research-pipeline'].includes(expected.kind),'仅支持本机单项已返回科研结果，不接受外部清单或流水线');
   const a=JSON.stringify(input),b=JSON.stringify(expected);
@@ -239,7 +241,7 @@ export async function executeProjectTask(project,taskId,inputFile,options={}){
  }else{
   result=await runProjectWorker('research',input,options);
   need(typeof result.kind==='string'&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind),'科研任务未返回可登记的单项结果');
-  record={schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:new Date().toISOString(),input,inputSha256:await sha256(utf8.encode(JSON.stringify(input))),result,resultSha256:await sha256(utf8.encode(JSON.stringify(result))),scope:'项目本机直接执行；指纹不证明科研结论正确。'};
+  record={schema:'rhmath-research-record/1',engineVersion:RESEARCH_ENGINE_VERSION,createdAt:new Date().toISOString(),input,inputSha256:await sha256(utf8.encode(JSON.stringify(input))),result,resultSha256:await sha256(utf8.encode(JSON.stringify(result))),scope:'项目本机直接执行；指纹不证明科研结论正确。'};
  }
  checkCancelled();
  const raw=JSON.stringify(record),bytes=utf8.encode(raw);

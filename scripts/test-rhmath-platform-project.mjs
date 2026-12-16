@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,projectSourceOverview,projectReceiptImpact,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,createProjectBatchProposal,readProjectBatchProposal,MAX_BATCH_PROPOSAL_BYTES,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {RESEARCH_ENGINE_VERSION,MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,projectSourceOverview,projectReceiptImpact,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,createProjectBatchProposal,readProjectBatchProposal,MAX_BATCH_PROPOSAL_BYTES,verifyProjectBatchInputs,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,prepareProjectSourceRegistration,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -145,12 +145,14 @@ await assert.rejects(verifyComputeRecord(mp,mathTask.id,asFile({...math.value,re
 const rt={id:id(32),module:'research',title:'化学配平复算',inputs:[],dependsOn:[]};
 const ri={op:'balance_reaction',equation:'H2 + O2 -> H2O'};
 const rr=executeResearchWorkerMessage({id:1,task:ri});assert.equal(rr.ok,true,rr.error);
-const rec={schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:'2026-12-07T00:00:00Z',input:ri,inputSha256:sha(JSON.stringify(ri)),result:rr.result,resultSha256:sha(JSON.stringify(rr.result)),scope:'fixture'};
+const rec={schema:'rhmath-research-record/1',engineVersion:RESEARCH_ENGINE_VERSION,createdAt:'2026-12-07T00:00:00Z',input:ri,inputSha256:sha(JSON.stringify(ri)),result:rr.result,resultSha256:sha(JSON.stringify(rr.result)),scope:'fixture'};
 const rp=changeProject(p,0,{type:'add-task',task:rt});
 const receipt2=await verifyComputeRecord(rp,rt.id,asFile(rec),null,{factory});assert.equal(receipt2.kind,'research-local-recomputed/1');
 const altered={...rr.result,scope:'tampered'};
 await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,result:altered,resultSha256:sha(JSON.stringify(altered))}),null,{factory}),/不一致/);
 await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,engineVersion:'research-2.7.0'}),null,{factory}),/版本/);
+await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,engineVersion:'research-2.8.0'}),null,{factory}),/版本/);
+assert.equal(RESEARCH_ENGINE_VERSION,'research-2.9.0');
 await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,input:{op:'external_engine_job'}}),null,{factory}),/外部清单/);
 const controller=new AbortController(),hanging=()=>({postMessage(){},terminate(){terminated++}});
 const pending=runProjectWorker('math',mathInput,{factory:hanging,signal:controller.signal});controller.abort();
