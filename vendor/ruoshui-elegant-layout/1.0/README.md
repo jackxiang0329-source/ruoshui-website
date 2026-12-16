@@ -19,3 +19,5 @@ TEXINPUTS="$(realpath ../../elegantbook/4.7):${TEXINPUTS:-}" latexmk -xelatex -h
 需 TeX Live、XeLaTeX、latexmk、Biber（有参考文献时）、NewTX、TeX Gyre、Noto Serif/Sans/Sans Mono CJK SC 和 AR PL KaitiM GB 等原版环境依赖。字体由系统安装，不随仓库复制。正式项目应检查实际载入类文件、两遍编译、缺字、溢出、导航和逐页视觉质量；禁止以兼容类替代正式验收。
 
 本目录只是共享模板发布，不自动改变现有讲义编译入口。原书段落级断行及长公式修正仍应逐项目处理。
+
+`exercise-layout.tex` 与 v1.1 的题库宏内容完全一致，现通过相对 Git 符号链接 `../1.1/exercise-layout.tex` 共用唯一源码。完整检出仓库时原路径保持可用；Windows 请启用 `core.symlinks=true`，独立分发时须解引用链接并包含实际文件。若未来两个版本宏出现差异，应恢复独立的固定版本文件。
