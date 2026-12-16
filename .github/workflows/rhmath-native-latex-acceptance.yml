@@ -10,6 +10,8 @@ on:
       - 'cloudflare-rh/src/latex-starters.js'
       - 'cloudflare-rh/public/research-project-core.mjs'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
   pull_request:
     branches: [main]
@@ -19,6 +21,8 @@ on:
       - 'cloudflare-rh/src/latex-starters.js'
       - 'cloudflare-rh/public/research-project-core.mjs'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
 # 集成分支 push 与 PR 是不同验收事件，分别保留最新候选。
 # 手动诊断独立，不取消正在运行的手动验收。
@@ -38,6 +42,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Isolate unused Microsoft APT feed on the CI runner
+        run: |
+          python3 -B scripts/test-rhmath-ubuntu-apt.py
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B scripts/prepare-rhmath-ubuntu-apt.py
       - name: Install TeX Live and PDF text tools
         run: |
           sudo apt-get update
