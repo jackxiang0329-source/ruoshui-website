@@ -107,6 +107,8 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
 }
 // A reproducible partial result is not a completed mathematical result.
 const hasCompleteMathResult=record=>record.status!=='unresolved'&&record.result?.kind!=='unresolved'&&record.result?.kind!=='math-batch'&&Object.hasOwn(record,'result');
+// A research result must carry a meaningful single-operation kind in both paths.
+const hasCompleteResearchResult=result=>!!result&&typeof result==='object'&&!Array.isArray(result)&&typeof result.kind==='string'&&!!result.kind.trim()&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind);
 export async function verifyComputeRecord(project,taskId,recordFile,inputFile=null,options={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&['math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的本机计算');
@@ -121,7 +123,7 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
  }else{
   need(obj(d,['schema','engineVersion','createdAt','input','inputSha256','result','resultSha256','scope'])&&d.schema==='rhmath-research-record/1'&&d.engineVersion===RESEARCH_ENGINE_VERSION&&digest(d.inputSha256)&&digest(d.resultSha256)&&typeof d.createdAt==='string'&&d.createdAt.length<=80&&typeof d.scope==='string'&&d.scope.length<=500,'科研记录格式或当前引擎版本不匹配');
   input=d.input;expected=d.result;
-  need(input&&typeof input==='object'&&!Array.isArray(input)&&typeof input.op==='string'&&!['external_engine_job','research_pipeline'].includes(input.op)&&expected&&typeof expected==='object'&&!Array.isArray(expected)&&!['external-job-manifest','unresolved','research-pipeline'].includes(expected.kind),'仅支持本机单项已返回科研结果，不接受外部清单或流水线');
+  need(input&&typeof input==='object'&&!Array.isArray(input)&&typeof input.op==='string'&&!['external_engine_job','research_pipeline'].includes(input.op)&&hasCompleteResearchResult(expected),'仅支持本机单项已返回科研结果，不接受外部清单或流水线');
   const a=JSON.stringify(input),b=JSON.stringify(expected);
   need(size(a)<=1100000&&size(b)<=3000000,'科研输入或输出超限');
   need(await sha256(utf8.encode(a))===d.inputSha256&&await sha256(utf8.encode(b))===d.resultSha256,'科研记录原始指纹不一致');
@@ -243,7 +245,8 @@ export async function executeProjectTask(project,taskId,inputFile,options={}){
   need(hasCompleteMathResult(record)&&canonical(record.input)===normalized,'数学任务未完全返回可登记的单项结果');
  }else{
   result=await runProjectWorker('research',input,options);
-  need(typeof result.kind==='string'&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind),'科研任务未返回可登记的单项结果');
+  need(hasCompleteResearchResult(result),'科研任务未返回可登记的单项结果');
+  need(size(JSON.stringify(result))<=3000000,'科研输入或输出超限');
   record={schema:'rhmath-research-record/1',engineVersion:RESEARCH_ENGINE_VERSION,createdAt:new Date().toISOString(),input,inputSha256:await sha256(utf8.encode(JSON.stringify(input))),result,resultSha256:await sha256(utf8.encode(JSON.stringify(result))),scope:'项目本机直接执行；指纹不证明科研结论正确。'};
  }
  checkCancelled();

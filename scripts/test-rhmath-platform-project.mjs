@@ -159,6 +159,12 @@ const rr=executeResearchWorkerMessage({id:1,task:ri});assert.equal(rr.ok,true,rr
 const rec={schema:'rhmath-research-record/1',engineVersion:RESEARCH_ENGINE_VERSION,createdAt:'2026-12-07T00:00:00Z',input:ri,inputSha256:sha(JSON.stringify(ri)),result:rr.result,resultSha256:sha(JSON.stringify(rr.result)),scope:'fixture'};
 const rp=changeProject(p,0,{type:'add-task',task:rt});
 const receipt2=await verifyComputeRecord(rp,rt.id,asFile(rec),null,{factory});assert.equal(receipt2.kind,'research-local-recomputed/1');
+// A self-consistent but untyped worker result is not a valid research receipt.
+const rejectedResearchResults=[{}, {kind:''}, {kind:' '}, {kind:123}, {kind:'unresolved'}, {kind:'external-job-manifest'}, {kind:'research-pipeline'}];
+for(const result of rejectedResearchResults){
+ const invalid={...rec,result,resultSha256:sha(JSON.stringify(result))};
+ await assert.rejects(verifyComputeRecord(rp,rt.id,asFile(invalid),null,{factory:noReplay}),/单项已返回科研结果/);
+}
 const altered={...rr.result,scope:'tampered'};
 await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,result:altered,resultSha256:sha(JSON.stringify(altered))}),null,{factory}),/不一致/);
 await assert.rejects(verifyComputeRecord(rp,rt.id,asFile({...rec,engineVersion:'research-2.7.0'}),null,{factory}),/版本/);
@@ -202,6 +208,14 @@ assert.throws(()=>attach(chain,0,{...first.receipt}),/实际复算/);
 assert.throws(()=>attach(apply(chain,{type:'rename',title:'已改名'}),0,first.receipt),/版本/);
 chain=attach(chain,0,first.receipt);
 assert.equal(executionReadiness(chain,id(41)).ready,true);
+{
+ const returns=result=>()=>{const w={terminate(){},postMessage(){queueMicrotask(()=>w.onmessage?.({data:{id:1,ok:true,result}}))}};return w};
+ for(const result of rejectedResearchResults)
+  await assert.rejects(executeProjectTask(chain,id(41),researchSource,{factory:returns(result)}),/未返回可登记/);
+ // UTF-8 budget, not JavaScript UTF-16 character count.
+ const oversized={kind:'synthetic',value:'中'.repeat(1000000)};
+ await assert.rejects(executeProjectTask(chain,id(41),researchSource,{factory:returns(oversized)}),/科研输入或输出超限/);
+}
 const second=await executeProjectTask(chain,id(41),researchSource,{factory});
 assert.deepEqual(JSON.parse(second.raw).result,rr.result);
 assert.deepEqual(second.receipt.dependencies,[{id:id(40),recordSha256:first.receipt.recordSha256,resultSha256:first.receipt.resultSha256}]);
