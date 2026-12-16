@@ -14,6 +14,8 @@ on:
       - 'cloudflare-rh/public/research-hub.html'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'scripts/browser-ruoshui-short-links.mjs'
+      - 'scripts/prepare-rhmath-ubuntu-apt.py'
+      - 'scripts/test-rhmath-ubuntu-apt.py'
       - '.github/workflows/ruoshui-short-links-browser.yml'
   workflow_dispatch:
 permissions:
@@ -29,6 +31,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Isolate unused Microsoft APT feed on the CI runner
+        run: |
+          python3 -B scripts/test-rhmath-ubuntu-apt.py
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B scripts/prepare-rhmath-ubuntu-apt.py
       - name: Install isolated pinned browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/short-browser" --no-package-lock --ignore-scripts playwright@1.56.0

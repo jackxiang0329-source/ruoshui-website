@@ -387,6 +387,21 @@ jobs:
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  short-link-browser:\s*\n\s+uses: \.\/\.github\/workflows\/ruoshui-short-links-browser\.yml$/m);
   const shortBrowser=await readFile(resolve('.github/workflows/ruoshui-short-links-browser.yml'),'utf8');
+  function verifyShortBrowserApt(workflow){
+    const prep=workflow.indexOf('- name: Isolate unused Microsoft APT feed on the CI runner');
+    const install=workflow.indexOf('- name: Install isolated pinned browser tooling');
+    assert.ok(prep>=0&&install>prep,'APT preparation must precede Chromium dependency installation');
+    const step=workflow.slice(prep,install);
+    assert.match(step,/python3 -B scripts\/test-rhmath-ubuntu-apt\.py/);
+    assert.ok(step.includes('sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B scripts/prepare-rhmath-ubuntu-apt.py'));
+    assert.doesNotMatch(step,/\bif:|continue-on-error:|allow-unauthenticated|AllowInsecureRepositories/);
+    for(const path of ['scripts/prepare-rhmath-ubuntu-apt.py','scripts/test-rhmath-ubuntu-apt.py'])assert.ok(workflow.includes("      - '"+path+"'"));
+  }
+  verifyShortBrowserApt(shortBrowser);
+  assert.throws(()=>verifyShortBrowserApt(shortBrowser.replace('python3 -B scripts/test-rhmath-ubuntu-apt.py','echo skipped')));
+  assert.throws(()=>verifyShortBrowserApt(shortBrowser.replace('python3 -B scripts/prepare-rhmath-ubuntu-apt.py','echo skipped')));
+  assert.throws(()=>verifyShortBrowserApt(shortBrowser.replace('- name: Install isolated pinned browser tooling','- name: unrelated')));
+  assert.throws(()=>verifyShortBrowserApt(shortBrowser.replace("      - 'scripts/prepare-rhmath-ubuntu-apt.py'\n",'')));
   assert.match(shortBrowser,/^on:\s*\n\s+workflow_call:/m);
   assert.match(shortBrowser,/run: node --experimental-sqlite scripts\/browser-ruoshui-short-links\.mjs/);
   assert.doesNotMatch(shortBrowser,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
