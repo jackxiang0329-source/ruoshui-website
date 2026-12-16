@@ -7,13 +7,16 @@ def fixture_report(negative=False):
     rows = []
     for key in FIXTURES:
         row = {"id": key, "phase": "compile", "success": True, "textVerified": True,
-               "pdfBytes": 1000, "finalState": {"phase": "done"}}
+               "pdfBytes": 1000, "error": "", "finalState": {"phase": "done", "id": key}}
+        if key.startswith("xe-primitive-"):
+            row["primitiveMilestones"] = ["before-font", "after-font", "after-shipout"]
         if key in LOCAL_FONTS:
             row["nativeControl"] = {"textVerified": True, "fontSha256": "a" * 64}
             row["finalState"]["fontSha256"] = "a" * 64
         if negative and key not in POSITIVE_CONTROLS:
             row.update(success=False, textVerified=False, error="TeX compilation failed (exit code 3)",
                        errors=["[TeX ERR] internal error; cannot read font names"])
+        row["finalState"]["outcome"] = {"success": row["success"], "error": row["error"]}
         rows.append(row)
     return {"schema": "rhmath-sdk-differential-v1", "runtimeIdentity": {"remoteReadback": {"status": "verified"}},
             "fixtures": rows}
@@ -77,6 +80,7 @@ class PolicyTest(unittest.TestCase):
             with self.subTest(code=code):
                 report = fixture_report(True)
                 report["fixtures"][1]["error"] = f"TeX compilation failed (exit code {code})"
+                report["fixtures"][1]["finalState"]["outcome"]["error"] = report["fixtures"][1]["error"]
                 with self.assertRaises(ValueError):
                     validate_probe_report(report, "control")
 
@@ -85,6 +89,32 @@ class PolicyTest(unittest.TestCase):
         report["fixtures"][1]["textVerified"] = False
         with self.assertRaises(ValueError):
             validate_probe_report(report, "rebuilt")
+
+    def test_reject_mismatched_compiler_outcome(self):
+        for change in ({"id": "other"}, {"outcome": None},
+                       {"outcome": {"success": 1, "error": ""}},
+                       {"outcome": {"success": False, "error": ""}},
+                       {"outcome": {"success": True, "error": "unexpected"}}):
+            with self.subTest(change=change):
+                report = fixture_report()
+                report["fixtures"][1]["finalState"].update(change)
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
+
+    def test_negative_control_must_match_final_error(self):
+        report = fixture_report(True)
+        report["fixtures"][1]["finalState"]["outcome"]["error"] = "unrelated error"
+        with self.assertRaises(ValueError):
+            validate_probe_report(report, "control")
+
+    def test_successful_primitive_requires_all_milestones(self):
+        for stages in (None, ["before-font"], ["before-font", "after-font"],
+                       ["after-shipout", "before-font", "after-font"]):
+            with self.subTest(stages=stages):
+                report = fixture_report()
+                report["fixtures"][-1]["primitiveMilestones"] = stages
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
 
 
 if __name__ == "__main__":

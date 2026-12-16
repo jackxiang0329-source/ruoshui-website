@@ -26,6 +26,11 @@ def validate_probe_report(report, mode):
         key = row["id"]
         state = row.get("finalState") or {}
         require(state.get("phase") == "done" and not row.get("probeError"), "Incomplete probe: " + key)
+        outcome = state.get("outcome")
+        require(state.get("id") == key and isinstance(outcome, dict)
+                and type(row.get("success")) is bool and outcome.get("success") is row["success"]
+                and isinstance(row.get("error"), str) and outcome.get("error") == row["error"],
+                "Inconsistent compiler outcome: " + key)
         if key in LOCAL_FONTS:
             native = row.get("nativeControl") or {}
             sha = native.get("fontSha256")
@@ -36,6 +41,9 @@ def validate_probe_report(report, mode):
             require(row.get("phase") == "compile" and not row.get("error")
                     and row.get("textVerified") is True and type(row.get("pdfBytes")) is int
                     and row["pdfBytes"] > 0, "Unverified PDF: " + key)
+            if key.startswith("xe-primitive-"):
+                require(row.get("primitiveMilestones") == ["before-font", "after-font", "after-shipout"],
+                        "Incomplete successful primitive milestones: " + key)
             continue
         # The original pinned binary and data-only variant are negative controls.
         # Only the observed exact font-init failure is admissible; no timeout,
