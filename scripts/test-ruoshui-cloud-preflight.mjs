@@ -73,6 +73,23 @@ for(const id of [otherDb,42,database+'\n']){
  await rejects(()=>verifyCloudConfig(input,mock(project,{uuid:id})),/D1 元数据身份/);
  eq(calls.length-start,3);
 }
+// Require explicit preview metadata; aliases cannot hide a shared production D1.
+for(const [preview,expected] of [
+ [undefined,'unknown'],[null,'unknown'],[{},'unknown'],
+ [{d1_databases:null},'unknown'],[{d1_databases:[]},'unknown'],
+ [{d1_databases:{}},'isolated'],[{d1_databases:{OTHER:{id:otherDb}}},'isolated'],
+ [{d1_databases:{ALIAS:{id:upperDb}}},'shared'],
+ [{d1_databases:{DB:{id:otherDb},ALIAS:{id:database}}},'shared'],
+ [{d1_databases:{BROKEN:{id:42}}},'unknown'],
+ [{d1_databases:{BROKEN:null,ALIAS:{id:database}}},'shared']
+]){
+ const report=await verifyCloudConfig(input,mock({...project,deployment_configs:{
+  production:project.deployment_configs.production,preview
+ }}));
+ eq(report.previewDatabaseIsolation,expected);
+ eq(report.previewSharesDatabase,expected==='shared');
+ eq(JSON.stringify(report).includes(database)||JSON.stringify(report).includes(upperDb),false);
+}
 const status=(status,reason)=>({status,reason});
 const pinned={type:'plain_text',value:RELEASE};
 const prod={env_vars:{RHMATH_BUSYTEXT_RELEASE:pinned},r2_buckets:{RHMATH_BUSYTEXT_ASSETS:{name:'runtime-prod'},MEDIA:{name:'media-prod'}}};

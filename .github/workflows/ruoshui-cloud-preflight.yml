@@ -28,4 +28,4 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_DB: ${{ vars.RHMATH_D1_DATABASE_ID }}
         run: |
-          node --input-type=module -e 'import {verifyCloudConfig} from "./scripts/ruoshui-cloud-preflight.mjs";try{const r=await verifyCloudConfig({account:process.env.CF_ACCOUNT,token:process.env.CF_READ_TOKEN,database:process.env.EXPECTED_DB});console.log(JSON.stringify(r));if(r.previewSharesDatabase||!r.adminSecretConfigured||!r.strictAdminRateRequested)process.exitCode=1}catch(e){console.error(e.message);process.exitCode=1}'
+          node --input-type=module -e 'import {verifyCloudConfig} from "./scripts/ruoshui-cloud-preflight.mjs";try{const r=await verifyCloudConfig({account:process.env.CF_ACCOUNT,token:process.env.CF_READ_TOKEN,database:process.env.EXPECTED_DB});console.log(JSON.stringify(r));if(r.previewDatabaseIsolation!=="isolated"||r.previewSharesDatabase||!r.adminSecretConfigured||!r.strictAdminRateRequested)process.exitCode=1}catch(e){console.error(e.message);process.exitCode=1}'

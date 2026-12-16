@@ -145,6 +145,15 @@ export async function verifyCapacityCloudMetadata({account,token,previewTarget},
   unifiedMetadata:inspectUnifiedMetadata(project.deployment_configs),
   scope:'仅Pages配置元数据；未验证远程资源字节、运行权限或部署状态'};
 }
+// A missing or malformed binding map is not evidence of preview isolation.
+function inspectPreviewDatabaseIsolation(preview,sameDatabase){
+ const bindings=preview?.d1_databases;
+ if(!object(preview)||!object(bindings))return 'unknown';
+ const values=Object.values(bindings);
+ if(values.some(binding=>sameDatabase(binding?.id)))return 'shared';
+ if(values.some(binding=>!validId(binding?.id)))return 'unknown';
+ return 'isolated';
+}
 export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  const invalid=[];
  if(typeof account!=='string'||account.length!==32||!/^[0-9a-f]{32}$/i.test(account))invalid.push('CF_ACCOUNT（账户 ID）');
@@ -165,8 +174,8 @@ export async function verifyCloudConfig({account,token,database},fetcher=fetch){
  if(!sameDatabase(prod?.d1_databases?.DB?.id))throw Error('生产 DB 绑定与目标 UUID 不符');
  const d=await get('/d1/database/'+expectedDatabase);
  if(!sameDatabase(d.uuid))throw Error('D1 元数据身份不符');
- const vars=prod.env_vars||{};
- return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:sameDatabase(p.deployment_configs?.preview?.d1_databases?.DB?.id),adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
+ const vars=prod.env_vars||{},previewDatabaseIsolation=inspectPreviewDatabaseIsolation(p.deployment_configs?.preview,sameDatabase);
+ return {ok:true,projectVerified:true,databaseVerified:true,previewSharesDatabase:previewDatabaseIsolation==='shared',previewDatabaseIsolation,adminSecretConfigured:vars.ADMIN_TOKEN?.type==='secret_text',strictAdminRateRequested:vars.RESEARCH_ADMIN_REQUIRE_LIMITER?.value==='1',r2BindingCount:Object.keys(prod.r2_buckets||{}).length,catalogMetadata:inspectCatalogMetadata(p.deployment_configs),unifiedMetadata:inspectUnifiedMetadata(p.deployment_configs),capacityPreviewMetadata:inspectCapacityPreviewMetadata(p.deployment_configs),capacityProductionActivation:inspectCapacityProductionActivation(p.deployment_configs),scope:'仅配置元数据；未验证数据库内容、备份、运行权限、WAF或实际限流'};
 }
 
 // Separate short-link database preflight. Requires explicit preview and production IDs.
