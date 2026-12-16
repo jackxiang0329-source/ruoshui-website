@@ -330,11 +330,17 @@ jobs:
         env:
           RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
-      - name: Preserve verified actual project browser downloads for native clients
+      - name: Seal browser evidence to current checkout, run and attempt
+        id: seal_publication
         if: ${{ !cancelled() && steps.shared_project.outcome == 'success' }}
+        env:
+          RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 -B scripts/test-rhmath-publication-fixture-transfer.py --seal
+      - name: Preserve verified actual project browser downloads for native clients
+        if: ${{ !cancelled() && steps.seal_publication.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: rhmath-project-publication-fixture
+          name: rhmath-project-publication-fixture-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rhmath-publication-reference/
           if-no-files-found: error
           overwrite: true
@@ -425,7 +431,7 @@ jobs:
       - name: Read actual browser downloads from this workflow run
         uses: actions/download-artifact@v4
         with:
-          name: rhmath-project-publication-fixture
+          name: rhmath-project-publication-fixture-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rhmath-publication-reference
       - name: Verify all exported files against their actual browser digests
         env:
