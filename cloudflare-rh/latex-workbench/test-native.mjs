@@ -72,6 +72,7 @@ try{
   assert.ok(bbl.includes("\\entry{knuth1984}"));assert.ok(toc.includes("基本不等式"));
   for(const marker of ["RHMath Inequality, 2","RHMath Integral, 3"])assert.ok(ind.includes(marker));
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Please \(re\)run Biber|Rerun to get cross-references right|Label\(s\) may have changed/i);
+  assert.doesNotMatch(log,/LaTeX Font Warning:\s*(?:Font shape[^\r\n]*undefined|Some font shapes were not available|Size substitutions with differences)|Font shape[^\r\n]*not available/i,engine+" combined book font substitution");
   console.log(engine+" combined book + Biber + MakeIndex: "+pdf.length+" bytes; text, cross-references, bibliography and index verified");
  }
  // Compile a fixed, deliberately hostile literal result, never user TeX.

@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - 'rhmath/full-platform-integration-20261207'
     paths:
       - 'cloudflare-rh/latex-workbench/**'

@@ -9,6 +9,7 @@ on:
         default: false
   push:
     paths:
+      - 'cloudflare-rh/public/latex/examples/combined/**'
       - 'cloudflare-rh/latex-workbench/native_job.py'
       - 'cloudflare-rh/latex-workbench/native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/test_native_pdf_audit.py'
