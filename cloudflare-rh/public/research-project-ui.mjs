@@ -419,6 +419,19 @@ $('remove-unused-sources').onclick=()=>run(async()=>{
 $('add-task').onclick=()=>run(async()=>{await mutate({type:'add-task',task:{id:uid(),module:$('module').value,title:$('task-title').value.trim(),inputs:selected($('inputs')),dependsOn:selected($('depends'))}});$('task-title').value=''});
 $('import').onclick=()=>run(async()=>{const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');const p=await createProject(db,importAsNew(await f.text(),uid()));$('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目；历史复算摘要须重新核验。')});
 $('export').onclick=()=>run(async()=>{const requested=current?.id;await refresh(requested);if(!requested||current?.id!==requested)throw Error('项目不存在，请重新选择');requestDownload(JSON.stringify(current),'application/json','rhmath-project-'+current.id+'.json');status('已请求导出清单；不包含原始文件。')});
-$('delete').onclick=()=>run(async()=>{if(!current)return;if(!confirm('删除本机项目清单？不会删除原始文件。'))return;await deleteProject(db,current.id,current.revision);await refresh();status('已删除本机项目清单。')});
+async function deleteCurrentProject(){
+ const snapshot=current;
+ if(!snapshot)return;
+ const message='项目版本已变化，已刷新，请重新核对后删除';
+ await ensureCurrentVersion(snapshot,message);
+ if(!confirm('删除本机项目清单？不会删除原始文件。'))return;
+ try{await deleteProject(db,snapshot.id,snapshot.revision)}
+ catch(error){
+  if(error?.message==='项目已变化，请刷新'){await refresh(snapshot.id);throw Error(message)}
+  throw error;
+ }
+ await refresh();status('已删除本机项目清单。');
+}
+$('delete').onclick=()=>run(deleteCurrentProject);
 lock(true);
 try{db=await openProjects();await refresh();status('本机存储已就绪；未进行云同步。')}catch(e){db=null;status('本机存储不可用：'+(e?.message||String(e)))}finally{lock(false)}
