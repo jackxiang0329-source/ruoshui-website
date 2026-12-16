@@ -316,7 +316,13 @@ jobs:
   console.log('Production delivery triggers, bounded authorization lookup and 8 isolated synthetic credential cases passed.');
   const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
   assert.ok(acceptance.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Standalone acceptance main-push coalescing and caller isolation');
-  assert.ok(acceptance.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}"), 'Production caller must not be cancelled by standalone push');
+  function verifyAcceptanceCancellation(workflow){
+   const block=workflow.match(/^concurrency:\n([\s\S]*?)(?=^\S)/m)?.[1]||'';
+   assert.equal(block.split('\n').filter(line=>line.trimStart().startsWith('cancel-in-progress:')).join('\n'),"  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",'Preserve running main and production diagnostics; only supersede PRs');
+  }
+  verifyAcceptanceCancellation(acceptance);
+  assert.throws(()=>verifyAcceptanceCancellation(acceptance.replace("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}","  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}")));
+  assert.throws(()=>verifyAcceptanceCancellation(acceptance.replace("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}","  cancel-in-progress: true")));
   const patrol=await readFile(resolve('.github/workflows/ruoshui-full-checks.yml'),'utf8');
   assert.ok(patrol.includes("  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'latest-main-push' || format('run-{0}', github.run_id) }}"), 'Patrol main-push coalescing');
   assert.ok(patrol.includes("  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"), 'Manual and PR patrols stay isolated');

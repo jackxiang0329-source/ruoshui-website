@@ -188,12 +188,12 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
-# 仅合并独立主支 push 的过时验收；PR 仍按编号去重，手动诊断独立。
+# 独立主支 push 保留正在运行的完整验收，只合并等待中的旧请求；PR 仍按编号去重，手动诊断独立。
 # 可复用工作流的 github.workflow 为调用方名称，生产调用保留独立 run_id。
 # 不改变生产发布并发组、验收依赖或通过条件。
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') && 'latest-main-push' || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.workflow == 'RHMath main-site LaTeX browser acceptance' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
