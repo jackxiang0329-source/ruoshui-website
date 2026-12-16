@@ -159,6 +159,23 @@ function runNumericalChecks(run,near,assert){
  const fq=run({op:"fastq_quality",fastq:"@r1\nACGT\n+\nIIII\n@r2\nACGT\n+\n!!!!",minMeanQuality:20});near(fq.records[0].expectedErrors,.0004);near(fq.records[1].expectedErrors,4);
 }
 test('有限元、CG、MCMC、FFT及FASTQ独立对照',()=>runNumericalChecks(computeResearchNumerical,near,assert));
+
+test('CG相对残差尺度不变性与极小右端',()=>{
+ const solve=(matrix,rhs,tolerance=1e-10,maxIterations=20)=>computeResearchNumerical({op:'conjugate_gradient',matrix,rhs,tolerance,maxIterations});
+ for(const scale of [1e-200,1e-20,1,1e20]){
+  const r=solve([[4,1],[1,3]],[5*scale,4*scale]);
+  assert.equal(r.converged,true);assert.ok(r.iterations>0);
+  for(const v of r.solution)assert.ok(Math.abs(v/scale-1)<1e-10);
+  assert.ok(r.relativeResidual<=1e-10);
+ }
+ const tiny=solve([[1]],[Number.MIN_VALUE]);
+ assert.equal(tiny.solution[0],Number.MIN_VALUE);assert.equal(tiny.converged,true);
+ const zero=solve([[4,1],[1,3]],[0,0]);
+ assert.deepEqual(zero.solution,[0,0]);assert.equal(zero.iterations,0);assert.equal(zero.relativeResidual,0);
+ const partial=solve([[4,1],[1,3]],[5e-20,4e-20],1e-12,1);
+ assert.equal(partial.converged,false);assert.ok(partial.relativeResidual>1e-12);
+});
+
 test('专业引擎白名单任务协议及流水线待执行门禁',()=>{
  for(const p of EXTERNAL_ENGINE_PRESETS){const r=executeResearchWorkerMessage({id:1,task:{op:'external_engine_job',job:p.job}});assert.equal(r.ok,true);assert.equal(r.result.status,'awaiting-external-execution');assert.deepEqual(r.result.manifest,p.job);}
  assert.throws(()=>createExternalJob({op:'external_engine_job',job:{...EXTERNAL_ENGINE_PRESETS[0].job,operation:'exec'}}));
