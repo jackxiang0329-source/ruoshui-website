@@ -1,5 +1,6 @@
 """Actual Chromium preview handshake over isolated loopback TLS; never Cloudflare."""
 import argparse
+import asyncio
 import http.client
 import importlib.util
 import json
@@ -19,6 +20,7 @@ spec=importlib.util.spec_from_file_location("bridge",Path(__file__).with_name("t
 bridge=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
 from playwright.sync_api import sync_playwright, expect
+from playwright.async_api import async_playwright
 
 HOST="capacity-fixture.rhmath.pages.dev"
 ORIGIN="https://"+HOST
@@ -335,43 +337,71 @@ def worker_network_differential(browser):
     print("WORKER_NETWORK_DIFFERENTIAL "+json.dumps({"scope":"diagnostic-only-not-compiler-acceptance","outcomes":outcomes}),flush=True)
 
 
-def verify_selective_blocking(browser):
-    # Exercise the same network policy used by the complete-site compiler.
-    # Deliberately denied requests stay in this separate negative-test context.
-    phase("selective-negative-context")
-    network=PreviewNetwork(selective=True)
-    context=browser.new_context(ignore_https_errors=True,service_workers="block")
-    phase("selective-negative-bind")
-    network.bind(context)
-    denied=[]
-    context.on("requestfailed",lambda req:denied.append(req.url))
+async def bind_selective_async(network, context):
+    # Keep the exact HTTP allowlist and deny all WebSockets before connecting.
+    def observe(request):
+        if request.url.startswith(("http:","https:")) and not network.allowed(request.url):
+            network.blocked+=1
+    async def route(item):
+        await item.abort()
+    async def websocket(item):
+        network.blocked+=1
+        await item.close(code=1008,reason="Local publication WebSocket forbidden")
+    context.on("request",observe)
+    await context.route(lambda target:not network.allowed(target),route)
+    await context.route_web_socket("**/*",websocket)
+
+
+async def verify_selective_denials(page, network, denied, socket_url):
+    phase("selective-negative-http")
+    assert await asyncio.wait_for(page.evaluate("""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}"""),timeout=10)
+    assert "https://blocked.invalid/resource" in denied
+    phase("selective-negative-websocket")
+    closed=await asyncio.wait_for(page.evaluate("""url=>new Promise(resolve=>{
+        const socket=new WebSocket(url);
+        const timer=setTimeout(()=>resolve(false),5000);
+        socket.onopen=()=>{clearTimeout(timer);socket.close();resolve(false)};
+        socket.onclose=event=>{clearTimeout(timer);resolve(event.code===1008&&event.reason==='Local publication WebSocket forbidden')};
+    })""",socket_url),timeout=10)
+    assert closed, "WebSocket was not rejected before opening with policy close code"
+    assert network.blocked>=2
     try:
-        phase("selective-negative-new-page")
-        page=context.new_page()
-        phase("selective-negative-navigate")
-        page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
-        assert page.evaluate("location.origin")==ORIGIN
-        phase("selective-negative-http")
-        assert bounded_browser_probe(page,"""async()=>{try{await fetch('https://blocked.invalid/resource',{mode:'no-cors',signal:AbortSignal.timeout(5000)});return false}catch{return true}}""",timeout=10000)
-        assert "https://blocked.invalid/resource" in denied
-        phase("selective-negative-websocket")
-        assert bounded_browser_probe(page,"""()=>new Promise(resolve=>{
-            const socket=new WebSocket('wss://'+location.host+'/blocked-test');
-            const timer=setTimeout(()=>{socket.close();resolve(false)},5000);
-            socket.onopen=()=>{clearTimeout(timer);socket.close();resolve(false)};
-            socket.onclose=()=>{clearTimeout(timer);resolve(true)};
-        })""",timeout=10000)
-        assert network.blocked>=2
+        network.verify()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Denied network attempts were not reported")
+
+
+async def verify_selective_blocking(launch_args):
+    # A sync Playwright WebSocket close callback can deadlock its dispatcher.
+    # Use an independent async browser for the negative gate, retaining the
+    # fixed origin and rejecting all non-allowlisted requests.
+    async with async_playwright() as p:
+        phase("selective-negative-browser-launch")
+        browser=await p.chromium.launch(args=launch_args)
         try:
-            network.verify()
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("Denied network attempts were not reported")
-        print("PASS: selective network blocks nonlocal HTTPS and same-origin WebSocket; negative context only",flush=True)
-    finally:
-        phase("selective-negative-close-context")
-        context.close()
+            phase("selective-negative-context")
+            network=PreviewNetwork(selective=True)
+            context=await browser.new_context(ignore_https_errors=True,service_workers="block")
+            try:
+                phase("selective-negative-bind")
+                await bind_selective_async(network,context)
+                denied=[]
+                context.on("requestfailed",lambda req:denied.append(req.url))
+                phase("selective-negative-new-page")
+                page=await context.new_page()
+                phase("selective-negative-navigate")
+                await page.goto(ORIGIN+MANIFEST,wait_until="domcontentloaded",timeout=30000)
+                assert await page.evaluate("location.origin")==ORIGIN
+                await verify_selective_denials(page,network,denied,"wss://"+HOST+"/blocked-test")
+                print("PASS: selective network blocks nonlocal HTTPS and same-origin WebSocket; negative context only",flush=True)
+            finally:
+                phase("selective-negative-close-context")
+                await context.close()
+        finally:
+            phase("selective-negative-browser-close")
+            await browser.close()
 
 
 def verify_explicit_selection(browser):
@@ -489,13 +519,14 @@ def main():
             # Chromium's fixed host resolver sends the named HTTPS origin solely to local TLS.
             # The request allowlist additionally rejects every other HTTP(S)/WebSocket destination.
             launch_args=["--no-proxy-server",f"--host-resolver-rules=MAP {HOST}:443 127.0.0.1:{port}, MAP * ~NOTFOUND"]
+            if site is not None:
+                phase("selective-negative-start")
+                asyncio.run(verify_selective_blocking(launch_args))
             with sync_playwright() as p:
                 if site is not None:
                     phase("diagnostic-browser-launch")
                     browser=p.chromium.launch(args=launch_args)
                     try:
-                        phase("selective-negative-start")
-                        verify_selective_blocking(browser)
                         phase("worker-differential-start")
                         worker_network_differential(browser)
                     finally:
