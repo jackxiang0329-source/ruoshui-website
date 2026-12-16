@@ -274,10 +274,14 @@ jobs:
   assert.match(source,/run: node scripts\/ruoshui-release-readback\.mjs/);
   for(const file of ['personal-workspace.html','ruoshui-tool-registry.mjs','toolbox/short-links.html','toolbox/short-links-review.html','short-link-challenge.html','static/latex/math-worker.js','static/latex/research-worker.js'])assert.ok(RELEASE_ASSETS.includes(file),file);
   // Check actual production workflow, separately from the minimal self-test fixture.
+  const productionTriggerPaths=["scripts/test-rh-unified-asset-route.mjs","scripts/test-rh-unified-readback.mjs","scripts/verify-rh-unified-readback.mjs","scripts/verify-rh-unified-remote.mjs","scripts/test-rhmath-shared-model.mjs","src/services/deviceApiPresets.json","scripts/test-rhmath-platform-project*","scripts/test-rhmath-project-*-native.py","scripts/test-rhmath-publication-fixture-transfer.py","scripts/test-rh-native-contract-gate.py","scripts/browser-ruoshui-personal-workspace.mjs","scripts/browser-ruoshui-short-links.mjs",".github/workflows/ruoshui-personal-workspace-browser.yml",".github/workflows/ruoshui-short-links-browser.yml","scripts/prepare-rhmath-ubuntu-apt.py","scripts/test-rhmath-ubuntu-apt.py"];
+  function verifyProductionTriggerCoverage(source,paths) {
+    const push=source.slice(source.indexOf('  push:\n'),source.indexOf('\npermissions:'));
+    for(const path of paths)
+      assert.ok(push.split('\n').includes("      - '"+path+"'"),'missing production delivery trigger: '+path);
+  }
   function verifyProductionDelivery(source){
-   const push=source.slice(source.indexOf('  push:\n'),source.indexOf('\npermissions:'));
-   for(const path of ['scripts/test-rh-unified-asset-route.mjs','scripts/test-rh-unified-readback.mjs','scripts/verify-rh-unified-readback.mjs','scripts/verify-rh-unified-remote.mjs'])
-    assert.ok(push.split('\n').includes("      - '"+path+"'"),'missing production delivery trigger: '+path);
+   verifyProductionTriggerCoverage(source,productionTriggerPaths);
    const start=source.indexOf('- name: Check production credential availability before build');
    const end=source.indexOf('- uses: pnpm/action-setup@v4',start);
    assert.ok(start>source.indexOf('- name: Verify production checkout identity')&&end>start&&end<source.indexOf('- name: Build and validate website'));
@@ -291,7 +295,7 @@ jobs:
    return code;
   }
   const credentialCode=verifyProductionDelivery(source);
-  for(const path of ['scripts/test-rh-unified-asset-route.mjs','scripts/test-rh-unified-readback.mjs','scripts/verify-rh-unified-readback.mjs','scripts/verify-rh-unified-remote.mjs'])
+  for(const path of productionTriggerPaths)
    assert.throws(()=>verifyProductionDelivery(source.replace("      - '"+path+"'\n",'')));
   assert.throws(()=>verifyProductionDelivery(source.replace('--max-time 30','--max-time 0')));
   assert.throws(()=>verifyProductionDelivery(source.replace('- name: Check production credential availability before build','- name: Check production credential availability before build\n        if: false')));
