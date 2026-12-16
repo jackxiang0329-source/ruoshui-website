@@ -208,6 +208,27 @@ assert.deepEqual(parser.finish(),{text:'你好',model:'mock'});assert.deepEqual(
 const truncated=createChatStream();truncated.feed('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n');assert.throws(()=>truncated.finish());
 const bad=createChatStream();assert.throws(()=>bad.feed('data: {"choices":[{"finish_reason":"length"}]}\n\n'));
 const reasoning=createChatStream();reasoning.feed('data: {"choices":[{"delta":{"reasoning_content":"hidden"},"finish_reason":"stop"}]}\n\n');assert.throws(()=>reasoning.finish());
+{
+// Choice zero is the only accepted stream; a stop is terminal, not a hint.
+const frame=choices=>'data: '+JSON.stringify({choices})+'\n\n';
+const primaryText=frame([{index:0,delta:{content:'primary'}}]);
+const primaryStop=frame([{index:0,delta:{},finish_reason:'stop'}]);
+const other=frame([{index:1,delta:{content:'other'},finish_reason:'stop'}]);
+const doneFrame='data: [DONE]\n\n';
+const mixed=createChatStream();mixed.feed(other+primaryText+other+primaryStop+frame([])+doneFrame);
+assert.equal(mixed.finish().text,'primary');
+const onlyOther=createChatStream();onlyOther.feed(other+doneFrame);assert.throws(()=>onlyOther.finish(),/未正常结束/);
+for(const tail of [primaryText,primaryStop,frame([{index:0,delta:{tool_calls:[]}}])]){
+ const parser=createChatStream();assert.throws(()=>parser.feed(primaryText+primaryStop+tail),/主候选结束后/);
+}
+const duplicate=createChatStream();assert.throws(()=>duplicate.feed(frame([{index:0,delta:{content:'a'}},{index:0,delta:{content:'b'}}])),/重复/);
+const repeatedDone=createChatStream();assert.throws(()=>repeatedDone.feed(primaryText+primaryStop+doneFrame+doneFrame),/流结束后/);
+const legacy=createChatStream();legacy.feed(frame([{delta:{content:'legacy'},finish_reason:'stop'}]));assert.equal(legacy.finish().text,'legacy');
+for(const invalid of [null,42,'invalid',[]]){
+ const parser=createChatStream();assert.throws(()=>parser.feed(frame([invalid])),/无效候选/);
+}
+const stopOnly=createChatStream();stopOnly.feed(primaryText+primaryStop);assert.equal(stopOnly.finish().text,'primary');
+}
 let streamCalls=0;
 assert.equal(await requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async(url,init)=>{streamCalls++;assert.equal(JSON.parse(init.body).stream,true);return new Response(sseData,{headers:{'content-type':'text/event-stream'}})}}),'你好');
 assert.equal(streamCalls,1);

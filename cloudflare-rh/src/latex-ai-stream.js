@@ -4,13 +4,21 @@ export function createChatStream(onText=()=>{},limit=1500000){
  function event(){
   if(!data.length)return;
   const raw=data.join('\n');data=[];
-  if(raw==='[DONE]'){done=true;return}
   if(done)throw Error('流结束后仍返回数据。');
+  if(raw==='[DONE]'){done=true;return}
   let obj;try{obj=JSON.parse(raw)}catch{throw Error('模型返回了无效 SSE 数据。')}
   if(obj.error)throw Error('模型流返回错误。');
   if(typeof obj.model==='string'&&!reportedModel)reportedModel=obj.model.slice(0,200);
-  const c=obj.choices?.find(x=>x.index===0)||obj.choices?.[0];
+  // Never merge another completion into choice zero. Keep compatibility with
+  // a single unindexed choice from older OpenAI-compatible gateways.
+  const choices=obj.choices;
+  if(choices==null)return;
+  if(!Array.isArray(choices)||choices.some(c=>!c||typeof c!=='object'||Array.isArray(c)))throw Error('模型返回了无效候选数据。');
+  const primary=choices.filter(c=>c.index===0);
+  if(primary.length>1)throw Error('模型返回了重复的主候选。');
+  const c=primary[0]||(choices.length===1&&choices[0].index===undefined?choices[0]:null);
   if(!c)return;
+  if(finished)throw Error('主候选结束后仍返回数据。');
   if(c.delta?.tool_calls||c.delta?.function_call)throw Error('当前对话不支持模型工具调用。');
   if(c.finish_reason!=null){if(c.finish_reason!=='stop')throw Error('模型回复未正常完成：'+String(c.finish_reason).slice(0,50));finished=true}
   const text=c.delta?.content;
