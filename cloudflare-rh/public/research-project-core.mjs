@@ -105,6 +105,8 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
   }catch(e){finish(e)}
  });
 }
+// A reproducible partial result is not a completed mathematical result.
+const hasCompleteMathResult=record=>record.status!=='unresolved'&&record.result?.kind!=='unresolved'&&record.result?.kind!=='math-batch'&&Object.hasOwn(record,'result');
 export async function verifyComputeRecord(project,taskId,recordFile,inputFile=null,options={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&['math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的本机计算');
@@ -114,6 +116,7 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
  let input,expected;
  if(t.module==='math'){
   need(d&&typeof d==='object'&&!Array.isArray(d)&&typeof d.engine==='string'&&d.input&&typeof d.input==='object'&&!Array.isArray(d.input)&&typeof d.input.op==='string'&&Object.hasOwn(d,'result'),'仅支持数学工作台的单项计算记录');
+  need(hasCompleteMathResult(d),'数学任务未完全返回可登记的单项结果');
   input=d.input;expected=d;need(size(JSON.stringify(input))<=12000,'数学输入超限');
  }else{
   need(obj(d,['schema','engineVersion','createdAt','input','inputSha256','result','resultSha256','scope'])&&d.schema==='rhmath-research-record/1'&&d.engineVersion===RESEARCH_ENGINE_VERSION&&digest(d.inputSha256)&&digest(d.resultSha256)&&typeof d.createdAt==='string'&&d.createdAt.length<=80&&typeof d.scope==='string'&&d.scope.length<=500,'科研记录格式或当前引擎版本不匹配');
@@ -237,7 +240,7 @@ export async function executeProjectTask(project,taskId,inputFile,options={}){
   result=globalThis.RHMathMeasurement.evaluate(input);record={schema:'rhmath-measurement-record/1',input,result};
  }else if(t.module==='math'){
   record=await runProjectWorker('math',input,options);result=record;
-  need(record.status!=='unresolved'&&record.result?.kind!=='unresolved'&&record.result?.kind!=='math-batch'&&Object.hasOwn(record,'result')&&canonical(record.input)===normalized,'数学任务未完全返回可登记的单项结果');
+  need(hasCompleteMathResult(record)&&canonical(record.input)===normalized,'数学任务未完全返回可登记的单项结果');
  }else{
   result=await runProjectWorker('research',input,options);
   need(typeof result.kind==='string'&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind),'科研任务未返回可登记的单项结果');

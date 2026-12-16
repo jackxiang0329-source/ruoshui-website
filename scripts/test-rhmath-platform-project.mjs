@@ -142,6 +142,17 @@ const mr=await verifyComputeRecord(mp,mathTask.id,asFile(math.value),null,{facto
 assert.equal(mr.kind,'math-local-recomputed/1');
 assert.equal(changeProject(mp,1,{type:'attach-computation',id:mathTask.id,receipt:mr}).tasks[0].receipt.kind,mr.kind);
 await assert.rejects(verifyComputeRecord(mp,mathTask.id,asFile({...math.value,result:{bad:true}}),null,{factory}),/不一致/);
+ // A real unsupported inverse Laplace case: s is not a strictly proper rational function.
+const incomplete=executeMathWorkerMessage({id:1,task:{op:'inverse_laplace_rational',numerator:['0','1'],denominator:['1']}});
+assert.equal(incomplete.ok,true,incomplete.error);
+assert.equal(incomplete.value.status,'unresolved');
+assert.equal(incomplete.value.result.kind,'unresolved');
+const {status:incompleteStatus,...withoutStatus}=incomplete.value;
+assert.equal(incompleteStatus,'unresolved');
+const noReplay=()=>{throw Error('不应启动计算线程')};
+for(const rejected of [incomplete.value,withoutStatus,{...math.value,status:'unresolved'},{...math.value,result:{kind:'math-batch',records:[]}}]){
+ await assert.rejects(verifyComputeRecord(mp,mathTask.id,asFile(rejected),null,{factory:noReplay}),/未完全返回/);
+}
 const rt={id:id(32),module:'research',title:'化学配平复算',inputs:[],dependsOn:[]};
 const ri={op:'balance_reaction',equation:'H2 + O2 -> H2O'};
 const rr=executeResearchWorkerMessage({id:1,task:ri});assert.equal(rr.ok,true,rr.error);
