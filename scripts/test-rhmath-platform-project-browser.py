@@ -69,11 +69,15 @@ try:
         page.locator("#rename-title").fill("最新名称")
         page.locator("#rename").click()
         expect(page.locator("#revision")).to_contain_text("本机版本 3")
+        other.locator("#source-file").set_input_files({"name":"stale.txt","mimeType":"text/plain","buffer":b"old"})
         other.locator("#rename-title").fill("陈旧名称")
         other.locator("#rename").click()
-        expect(other.locator("#status")).to_contain_text("项目版本已变化")
-        other.locator("#refresh").click()
+        expect(other.locator("#status")).to_contain_text("项目版本已变化，已刷新")
         expect(other.locator("#project-title")).to_have_text("最新名称")
+        expect(other.locator("#revision")).to_contain_text("本机版本 3")
+        expect(other.locator("#rename-title")).to_have_value("最新名称")
+        expect(other.locator("#source-file")).to_have_value("")
+        expect(other.locator("#files")).not_to_contain_text("stale.txt")
         with other.expect_download() as info:
             other.locator("#export").click()
         download = info.value

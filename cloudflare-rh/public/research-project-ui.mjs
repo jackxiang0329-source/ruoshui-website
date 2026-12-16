@@ -180,7 +180,19 @@ function runCancellable(fn){return run(async()=>{
  const check=()=>{if(controller.signal.aborted)throw Error('本机项目操作已取消')};
  try{await fn(controller.signal,check)}finally{replayAbort=null;lock(busy)}
 })}
-async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision)}
+async function mutate(command){
+ const old=current,message='项目版本已变化，已刷新，请重新核对后操作';
+ await ensureCurrentVersion(old,message);
+ let p;
+ try{p=await commitProject(db,old.id,old.revision,command)}
+ catch(error){
+  // The transactional CAS still guards edits made after the preflight.
+  if(['项目版本已变化，请刷新后重试','项目不存在，请刷新'].includes(error?.message)){await refresh(old.id);throw Error(message)}
+  throw error;
+ }
+ await refresh(p.id);
+ status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision);
+}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消当前操作。')};
