@@ -775,6 +775,8 @@ runfiles size=20
                'Missing character: There is no 数 (U+6570) in font Probe!\n'
                'Package fontspec Error: The font "RHMath Absent Font" cannot be found.\n'
                'The font "FandolSong Probe"\n(fontspec) cannot be found.\n'
+               '(fontspec)                The font "RHMath Absent Font Probe" cannot be\n'
+               '(fontspec)                found; this may be but usually is not a fontspec\n'
                'The font "/private/font.otf" cannot be found.\n'
                'LaTeX Font Warning: Font shape \x60TU/probe/bx/n\x27 undefined\n'
                'LaTeX Font Warning: Some font shapes were not available, defaults substituted.\n'
@@ -783,7 +785,7 @@ runfiles size=20
         self.assertEqual(d["status"], "present")
         self.assertEqual(d["missingGlyphs"], 3)
         self.assertEqual(d["codepoints"], ["U+0078", "U+6570"])
-        self.assertEqual(d["fontNames"], ["FandolSong Probe", "RHMath Absent Font"])
+        self.assertEqual(d["fontNames"], ["FandolSong Probe", "RHMath Absent Font", "RHMath Absent Font Probe"])
         self.assertGreaterEqual(d["fontErrors"], 2)
         self.assertEqual(d["substitutions"], 2)
         self.assertEqual(font_diagnostics(None)["status"], "unavailable")

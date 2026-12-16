@@ -993,12 +993,12 @@ def missing_file_names(*logs):
 # snippets. Examples are bounded and are observations, not font inventory.
 FONT_MISSING = re.compile(
     r'\bThe font\s+"([^"\r\n]{1,160})"\s*(?:\r?\n(?:\(fontspec\)\s*)?)?'
-    r'(?:cannot be found|was not found)', re.I)
+    r'(?:cannot be|was not)(?:[ \t]+|[ \t]*\r?\n(?:\(fontspec\))?[ \t]*)found', re.I)
 FONT_ERROR = re.compile(
     r'(?:Package\s+fontspec\s+Error:|fontspec\s+error:|'
     r'Font\s+[^\r\n]{0,240}not loadable|'
     r'The font\s+"[^"\r\n]{1,160}"\s*(?:\r?\n(?:\(fontspec\)\s*)?)?'
-    r'(?:cannot be found|was not found))', re.I)
+    r'(?:cannot be|was not)(?:[ \t]+|[ \t]*\r?\n(?:\(fontspec\))?[ \t]*)found)', re.I)
 FONT_SUBSTITUTION = re.compile(
     r'(?:LaTeX Font Warning:\s*Font shape[^\r\n]*undefined|'
     r'LaTeX Font Warning:\s*Some font shapes were not available|'
