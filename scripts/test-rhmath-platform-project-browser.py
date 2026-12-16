@@ -137,8 +137,9 @@ try:
                 });
                 if(!response.ok)throw Error(response.error);
                 if(module==='math')return response.value;
+                const {RESEARCH_ENGINE_VERSION}=await import('/research-project-core.mjs');
                 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v)))),x=>x.toString(16).padStart(2,'0')).join('');
-                return {schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:new Date().toISOString(),input:task,inputSha256:await hash(task),result:response.result,resultSha256:await hash(response.result),scope:'browser fixture'};
+                return {schema:'rhmath-research-record/1',engineVersion:RESEARCH_ENGINE_VERSION,createdAt:new Date().toISOString(),input:task,inputSha256:await hash(task),result:response.result,resultSha256:await hash(response.result),scope:'browser fixture'};
             }""",{'module':module,'task':task})
             other.locator('#module').select_option(module)
             other.locator('#task-title').fill(title)
