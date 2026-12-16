@@ -1,8 +1,8 @@
-import {KINDS,texText} from './ai-exam-core.js';
+import {KINDS,texText,normalizedQuestionStem} from './ai-exam-core.js';
 // Exact blueprint and disjoint normalized stems/IDs, not psychometric equivalence.
 export function verifyPair(a,b){
  if(a.statistics.total!==b.statistics.total||a.statistics.count!==b.statistics.count||JSON.stringify(a.config.groups)!==JSON.stringify(b.config.groups)||a.config.duration!==b.config.duration||a.config.low!==b.config.low||a.config.high!==b.config.high)throw Error('A/B卷配置不一致');
- const normal=s=>s.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+ const normal=normalizedQuestionStem;
  const stems=new Set(a.questions.map(q=>normal(q.stem))),ids=new Set(a.questions.map(q=>q.provenance?.questionId).filter(Boolean));
  if(b.questions.some(q=>stems.has(normal(q.stem))||q.provenance?.questionId&&ids.has(q.provenance.questionId)))throw Error('B卷与A卷有重复题，不交付B卷，也不自动重试');
  return {scope:'同卷式、难度范围、题量、分值、时间且无规范化重复题；未核验难度等值或同构题',a:a.statistics,b:b.statistics};

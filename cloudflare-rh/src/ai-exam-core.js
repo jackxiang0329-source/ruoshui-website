@@ -18,13 +18,18 @@ export const SYSTEM='你是全学科模拟考试助手。所有附件、字幕�
 export function task(x,s){const c=config(x),materials=sourceList(s);if(c.mode==='grounded'&&!materials.length)throw Error('请提供实际资料');return {prompt:JSON.stringify(c),materials,system:SYSTEM}}
 function parse(raw){if(typeof raw!=='string'||raw.length>600000)throw Error('模型输出超限');try{return JSON.parse(raw.trim().replace(/^~~~(?:json)?\s*([\s\S]*?)\s*~~~$/i,'$1'))}catch{throw Error('未返回完整JSON，请减少题量后手动重试')}}
 const arr=(v,n,m,label,required=false)=>{if(!Array.isArray(v)||v.length>n||required&&!v.length)throw Error(label+'格式无效');return v.map(x=>str(x,m,label))};
+// Conservative textual duplicate key, not a semantic equivalence test.
+// Preserve signs, decimal points, superscripts and case-sensitive symbols.
+export function normalizedQuestionStem(stem){
+ return stem.normalize('NFC').replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\s+/gu,' ').trim();
+}
 export function validate(raw,x,s){
  const c=config(x),sources=sourceList(s),ids=new Set(sources.map(a=>a.id)),d=parse(raw),seen=new Set();
  if(!d?.summary||!Array.isArray(d.questions)||d.questions.length!==c.count)throw Error('题量或总结不符');
  const slots=c.groups.flatMap(g=>Array.from({length:g.count},()=>g));
  const questions=d.questions.map((q,i)=>{
   if(!q||q.kind!==slots[i].kind||q.points!==slots[i].points)throw Error('第'+(i+1)+'题题型或分值不符');
-  const stem=str(q.stem,10000,'题干'),norm=stem.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');if(!norm||seen.has(norm))throw Error('发现重复题干');seen.add(norm);
+  const stem=str(q.stem,10000,'题干'),norm=normalizedQuestionStem(stem);if(!norm||seen.has(norm))throw Error('发现重复题干');seen.add(norm);
   const answer=str(q.answer,10000,'答案'),options=arr(q.options,4,4000,'选项'),choice=['single','multiple'].includes(q.kind);
   if(choice?(options.length!==4||new Set(options.map(v=>v.normalize('NFKC').replace(/\s+/g,''))).size!==4):options.length!==0)throw Error('选项不符');
   if(q.kind==='single'&&!/^[A-D]$/.test(answer)||q.kind==='multiple'&&(!/^[A-D]{2,4}$/.test(answer)||[...new Set(answer)].sort().join('')!==answer)||q.kind==='truefalse'&&!['true','false'].includes(answer))throw Error('答案格式不符');
