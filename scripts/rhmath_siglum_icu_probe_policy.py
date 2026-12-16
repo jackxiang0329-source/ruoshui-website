@@ -1,4 +1,6 @@
 """Strict CI differential policy; baseline observations are not release approval."""
+import re
+
 FIXTURES = (
     "pdf-default", "xe-default", "xe-filename", "xe-family",
     "xe-primitive-tfm", "xe-primitive-otf-local", "xe-primitive-ttf-local",
@@ -31,7 +33,8 @@ def validate_probe_report(report, mode):
                     and all(c in "0123456789abcdef" for c in sha) and state.get("fontSha256") == sha,
                     "Missing or mismatched native font control: " + key)
         if row.get("success") is True:
-            require(row.get("textVerified") is True and isinstance(row.get("pdfBytes"), int)
+            require(row.get("phase") == "compile" and not row.get("error")
+                    and row.get("textVerified") is True and type(row.get("pdfBytes")) is int
                     and row["pdfBytes"] > 0, "Unverified PDF: " + key)
             continue
         # The original pinned binary and data-only variant are negative controls.
@@ -40,7 +43,8 @@ def validate_probe_report(report, mode):
         errors = row.get("errors") or []
         require(mode != "rebuilt" and key not in POSITIVE_CONTROLS
                 and row.get("success") is False and row.get("phase") == "compile"
-                and "exit code 3" in row.get("error", "")
+                and isinstance(row.get("error"), str)
+                and re.search(r"\bexit code 3(?:\)|$)", row["error"]) is not None
                 and any("internal error; cannot read font names" in line for line in errors),
                 "Unexpected compile failure: " + mode + "/" + key)
         failures.append(key)

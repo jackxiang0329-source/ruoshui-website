@@ -64,6 +64,22 @@ class PolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_probe_report(report, "candidate")
 
+    def test_success_rejects_boolean_size_and_conflicting_status(self):
+        for change in ({"pdfBytes": True}, {"phase": "init"}, {"error": "compile failed"}):
+            with self.subTest(change=change):
+                report = fixture_report()
+                report["fixtures"][1].update(change)
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
+
+    def test_negative_control_rejects_other_exit_codes(self):
+        for code in (30, 31, 300):
+            with self.subTest(code=code):
+                report = fixture_report(True)
+                report["fixtures"][1]["error"] = f"TeX compilation failed (exit code {code})"
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "control")
+
     def test_success_requires_pdf_text(self):
         report = fixture_report()
         report["fixtures"][1]["textVerified"] = False
