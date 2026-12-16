@@ -42,6 +42,37 @@ await rejects(()=>verifyCloudConfig(input,async()=>({ok:true,json:async()=>{thro
 await rejects(()=>verifyCloudConfig(input,async()=>({ok:true,json:async()=>({success:false,result:project})})),/响应无效/);
 const separate=await verifyCloudConfig(input,mock({...project,deployment_configs:{production:{d1_databases:{DB:{id:database}}}}}));
 eq(separate.previewSharesDatabase,false);eq(separate.adminSecretConfigured,false);eq(separate.strictAdminRateRequested,false);eq(separate.r2BindingCount,0);
+// UUID identity is case-insensitive, but every returned identifier must still be valid.
+const upperDb=database.toUpperCase(),otherDb='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const withDb=(productionId,previewId)=>({...project,deployment_configs:{
+ production:{...project.deployment_configs.production,d1_databases:{DB:{id:productionId}}},
+ preview:{d1_databases:{DB:{id:previewId}}}
+}});
+for(const [configured,productionId,previewId,metadataId,shared] of [
+ [database,database,upperDb,database,true],
+ [upperDb,database,database,upperDb,true],
+ [database,upperDb,database,upperDb,true],
+ [database,database,otherDb,database,false],
+ [database,database,undefined,database,false],
+ [database,database,database+'\n',database,false],
+ [database,database,42,database,false]
+]){
+ const start=calls.length;
+ const report=await verifyCloudConfig({...input,database:configured},mock(withDb(productionId,previewId),{uuid:metadataId}));
+ eq(report.previewSharesDatabase,shared);
+ eq(calls.slice(start).map(c=>[c.url,c.opts.method,c.opts.redirect]),[
+  ['https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/rhmath','GET','error'],
+  ['https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/'+database,'GET','error']
+ ]);
+ eq(JSON.stringify(report).includes(database)||JSON.stringify(report).includes(upperDb),false);
+}
+for(const id of [otherDb,42,database+'\n']){
+ const start=calls.length;
+ await rejects(()=>verifyCloudConfig(input,mock(withDb(id,database))),/生产 DB 绑定/);
+ eq(calls.length-start,1);
+ await rejects(()=>verifyCloudConfig(input,mock(project,{uuid:id})),/D1 元数据身份/);
+ eq(calls.length-start,3);
+}
 const status=(status,reason)=>({status,reason});
 const pinned={type:'plain_text',value:RELEASE};
 const prod={env_vars:{RHMATH_BUSYTEXT_RELEASE:pinned},r2_buckets:{RHMATH_BUSYTEXT_ASSETS:{name:'runtime-prod'},MEDIA:{name:'media-prod'}}};
