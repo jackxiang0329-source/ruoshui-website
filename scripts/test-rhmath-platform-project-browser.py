@@ -290,10 +290,14 @@ try:
         expect(other.locator('#batch-tasks')).to_have_values([])
         expect(other.locator('#batch-proposal')).to_have_value('')
         proposal['revision']+=1
+        # Replacing the plan must discard originals selected for the previous plan.
+        other.locator('#batch-files').set_input_files(sources['math'])
+        assert other.locator('#batch-files').evaluate('(n)=>n.files.length')==1
         other.locator('#batch-proposal').set_input_files({'name':'candidate.json','mimeType':'application/json','buffer':json.dumps(proposal).encode()})
         other.locator('#batch-import-plan').click()
         expect(other.locator('#status')).to_contain_text('尚未执行')
         expect(other.locator('#batch-tasks')).to_have_values([sample_id])
+        expect(other.locator('#batch-files')).to_have_value('')
         # Reject stale direct execution before starting any calculation Worker.
         page.locator('#refresh').click()
         expect(page.locator('#status')).to_contain_text('已重新读取本机项目')
@@ -714,12 +718,14 @@ try:
         other.locator('#pipeline-resume-file').set_input_files({'name':'tampered.json','mimeType':'application/json','buffer':json.dumps({**failed_pipeline,'derived':{**failed_pipeline['derived'],'inputJson':failed_pipeline['derived']['inputJson']+' '}}).encode()})
         other.locator('#pipeline-resume').click()
         expect(other.locator('#status')).to_contain_text('派生输入摘要不一致')
+        other.locator('#batch-files').set_input_files(sources['math'])
         other.locator('#pipeline-resume-file').set_input_files(str(failed_path))
         with other.expect_download(timeout=15000) as info:
             other.locator('#pipeline-resume').click()
         restored=Path(info.value.path()).read_bytes()
         assert restored==failed_pipeline['derived']['inputJson'].encode()
         expect(other.locator('#batch-tasks')).to_have_values([failed_pipeline['derived']['taskId']])
+        expect(other.locator('#batch-files')).to_have_value('')
         expect(other.locator('#status')).to_contain_text('尚未重跑')
         expect(bad_row).to_contain_text('本机执行已返回')
         expect(task_row(other, '积分失败恢复测试 · 梯形积分')).not_to_contain_text('本机执行已返回')
@@ -745,10 +751,12 @@ try:
         assert [r['id'] for r in partial['records']]==[batch_ids[0]]
         assert partial['failure']['id']==invalid_id
         expect(other.locator('#status')).to_contain_text('批量已提交 1/2 项')
+        other.locator('#batch-files').set_input_files(sources['math'])
         other.locator('#batch-resume-file').set_input_files(str(partial_path))
         other.locator('#batch-resume').click()
         expect(other.locator('#status')).to_contain_text('仅选择 1 项剩余任务')
         expect(other.locator('#batch-tasks')).to_have_values([invalid_id])
+        expect(other.locator('#batch-files')).to_have_value('')
         expect(other.locator('#batch-preview')).to_contain_text('执行失败续接测试')
         # No automatic retry of a failing task, and no imported receipt.
         expect(task_row(other, '执行失败续接测试')).not_to_contain_text('本机执行已返回')

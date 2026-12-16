@@ -16,9 +16,10 @@ function requestDownload(data,mime,name){
  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
 }
 function showBatchPlan(plan,select=false){
- if(select){const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value)}
  const resources=projectBatchResources(current,plan.map(t=>t.id));
- $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n')+'\n需选择 '+resources.inputs.length+' 份登记原件（去重后 '+resources.totalBytes+' 字节），仍须核验原件。';
+ const preview=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n')+'\n需选择 '+resources.inputs.length+' 份登记原件（去重后 '+resources.totalBytes+' 字节），仍须核验原件。';
+ if(select){const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value);$('batch-files').value=''}
+ $('batch-preview').textContent=preview;
 }
 
 function handoffFields(parent,module,label,columnsLabel){
