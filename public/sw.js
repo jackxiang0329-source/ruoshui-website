@@ -1,6 +1,6 @@
 /* Cache only the app shell and compiled assets inside this app's scope. */
 const ROOT = new URL(self.registration.scope).pathname
-const CACHE = 'ruoshui-chat-shell:' + ROOT + ':v2'
+const CACHE = 'ruoshui-chat-shell:' + ROOT + ':v3'
 const asset = (path) => ROOT + path
 
 async function cacheShell(cache, response) {
@@ -16,7 +16,7 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE)
     const response = await fetch(ROOT, { cache: 'reload' })
     if (!response.ok) throw new Error('Could not cache app shell')
-    await cache.addAll(['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'].map(asset))
+    await cache.addAll(['manifest.webmanifest', 'icon-192.png', 'icon-512.png'].map(asset))
     await cacheShell(cache, response)
     await self.skipWaiting()
   })())
