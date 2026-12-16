@@ -13,6 +13,26 @@ eq(calls.map(x=>x.url),['https://api.cloudflare.com/client/v4/accounts/'+account
 eq(calls.every(x=>x.opts.method==='GET'&&x.opts.redirect==='error'&&x.opts.headers.Authorization==='Bearer '+token),true);
 eq(/never-output|private-bucket|fixture-token|12345678/.test(JSON.stringify(result)),false);
 for(const [key,value] of [['account','x'],['database','other'],['token',''],['token','a\nb']])await rejects(()=>verifyCloudConfig({...input,[key]:value},()=>{throw Error('must not call')}),/缺少有效/);
+// Report only fixed configuration names, never supplied values; reject before any network request.
+let invalidRequests=0;
+for(const [bad,fields] of [
+ [{...input,account:''},['CF_ACCOUNT']],
+ [{...input,token:''},['CF_READ_TOKEN']],
+ [{...input,database:''},['EXPECTED_DB']],
+ [{},['CF_ACCOUNT','CF_READ_TOKEN','EXPECTED_DB']],
+ [{...input,account:account+'\n'},['CF_ACCOUNT']],
+ [{...input,database:database+'\n'},['EXPECTED_DB']],
+ [{...input,token:token+'\n'},['CF_READ_TOKEN']],
+ [{...input,account:42},['CF_ACCOUNT']],
+ [{...input,database:42},['EXPECTED_DB']]
+]){
+ await assert.rejects(()=>verifyCloudConfig(bad,()=>{invalidRequests++;throw Error('unexpected request')}),error=>{
+  assert.ok(fields.every(field=>error.message.includes(field)));
+  assert.ok(![account,token,database].some(value=>error.message.includes(value)));
+  return true;
+ });n++;
+}
+eq(invalidRequests,0);
 for(const field of ['name','production_branch','subdomain'])await rejects(()=>verifyCloudConfig(input,mock({...project,[field]:'other'})),/项目身份/);
 await rejects(()=>verifyCloudConfig(input,mock({...project,deployment_configs:{production:{}}})),/DB 绑定/);
 await rejects(()=>verifyCloudConfig(input,mock(project,{uuid:'other'})),/D1 元数据身份/);
