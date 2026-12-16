@@ -11,3 +11,20 @@ function exercise(assert){
 }
 exercise(assert);
 console.log('Sculta transforms: 22 assertions passed');
+
+
+{
+ const huge={...a,bboxMin:[1e30,0,0],bboxMax:[1e30+1e16,20,30]};
+ assert.throws(()=>transformPlan('a','scale',[2,1,1],[huge]),/精度/);
+ assert.throws(()=>transformPlan('a','move',[1e-13,0,0],rows),/精度/);
+ assert.throws(()=>transformPlan('a','scale',[1.0000000000001,1,1],rows),/精度/);
+ assert.equal(transformPlan('a','move',[1e-12,0,0],rows).statement,'a = a | move(0.000000000001, 0, 0)');
+ const decimals={...a,bboxMin:[0.1,0,0],bboxMax:[0.2,20,30]};
+ const scaled=transformPlan('a','scale',[2,1,1],[decimals]);
+ assert.equal(scaled.statement,'a = a | move(-0.15, -10, -15) | scale(2, 1, 1) | move(0.15, 10, 15)');
+ assert.equal(scaled.expected.bboxMin[0],.15+(.1-.15)*2);
+ assert.equal(scaled.expected.bboxMax[0],.15+(.2-.15)*2);
+ assert.throws(()=>transformPlan('a','scale',[100,100,100],[{...a,volume:Number.MAX_VALUE}]),/范围/);
+ assert.throws(()=>transformPlan('a','scale',[.01,.01,.01],[{...a,volume:Number.MIN_VALUE}]),/范围/);
+}
+console.log('Sculta decimal serialization and finite volume: 9 additional assertions passed');

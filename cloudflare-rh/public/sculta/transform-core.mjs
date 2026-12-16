@@ -6,12 +6,17 @@ export function transformPlan(part,kind,values,rows){
  const v=values.map(x=>{if(!['number','string'].includes(typeof x)||String(x).trim()===''||!Number.isFinite(Number(x)))throw Error('请输入有限数值');const n=Number(x);if(kind==='move'?Math.abs(n)>1e6:n<0.01||n>100)throw Error('变换超出允许范围');return n});
  const center=row.bboxMin.map((x,i)=>x+(row.bboxMax[i]-x)/2);
  if(!center.every(Number.isFinite))throw Error('模型中心无效');
- const fmt=a=>a.map(x=>{const s=Number(x).toFixed(12);if(Math.abs(Number(s)-x)>1e-12*Math.max(1,Math.abs(x)))throw Error('参数精度超限');return Number(s)===0?'0':s.replace(/\.?0+$/,'')}).join(', ');
+ // toFixed switches to exponential notation at 1e21; trimming its
+ // trailing zeros would corrupt the exponent. Never emit that notation.
+ const decimal=(x,exact)=>{const s=x.toFixed(12),n=Number(s);if(!/^-?\d+\.\d{12}$/.test(s)||(exact?n!==x:Math.abs(n-x)>1e-12*Math.max(1,Math.abs(x))))throw Error('参数精度超限');return n===0?'0':s.replace(/\.?0+$/,'')};
+ const fmt=a=>a.map(x=>decimal(x,true)).join(', ');
+ const pivot=kind==='scale'?center.map(x=>Number(decimal(x,false))):center;
  let statement,lo,hi;
  if(kind==='move'){statement=part+' = '+part+' | move('+fmt(v)+')';lo=row.bboxMin.map((x,i)=>x+v[i]);hi=row.bboxMax.map((x,i)=>x+v[i])}
- else{statement=part+' = '+part+' | move('+fmt(center.map(x=>-x))+') | scale('+fmt(v)+') | move('+fmt(center)+')';lo=row.bboxMin.map((x,i)=>center[i]+(x-center[i])*v[i]);hi=row.bboxMax.map((x,i)=>center[i]+(x-center[i])*v[i])}
- if(!vec(lo)||!vec(hi)||!Number.isFinite(row.volume)||row.volume<=0)throw Error('预期几何范围无效');
- return {part,kind,statement,expected:{bboxMin:lo,bboxMax:hi,volume:row.volume*(kind==='scale'?v[0]*v[1]*v[2]:1)}};
+ else{statement=part+' = '+part+' | move('+fmt(pivot.map(x=>-x))+') | scale('+fmt(v)+') | move('+fmt(pivot)+')';lo=row.bboxMin.map((x,i)=>pivot[i]+(x-pivot[i])*v[i]);hi=row.bboxMax.map((x,i)=>pivot[i]+(x-pivot[i])*v[i])}
+ const volume=row.volume*(kind==='scale'?v[0]*v[1]*v[2]:1);
+ if(!vec(lo)||!vec(hi)||!Number.isFinite(row.volume)||row.volume<=0||!Number.isFinite(volume)||volume<=0)throw Error('预期几何范围无效');
+ return {part,kind,statement,expected:{bboxMin:lo,bboxMax:hi,volume}};
 }
 export function checkTransform(before,after,plan){
  if(!Array.isArray(before)||!Array.isArray(after)||!before.length||before.length!==after.length||!plan?.expected||!before.some(r=>r?.name===plan.part))return false;
