@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
       - name: Build and verify deduplicated full corpus
         run: node scripts/build-rh.mjs
       - name: Persist auditable identity aliases
