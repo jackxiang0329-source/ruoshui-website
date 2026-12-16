@@ -8,6 +8,7 @@ on:
       - 'scripts/test-rhmath-ubuntu-apt.py'
       - 'scripts/test-rh-capacity-main-bridge.py'
       - 'scripts/test-rh-unified-asset-route.mjs'
+      - 'scripts/test-rh-unified-local-r2.mjs'
       - 'scripts/test-rh-unified-readback.mjs'
       - 'scripts/verify-rh-unified-readback.mjs'
       - 'scripts/verify-rh-unified-remote.mjs'
@@ -320,6 +321,12 @@ jobs:
           version: 10
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Actual local workerd R2 preview fixed 16-object readback (no deployment)
+        timeout-minutes: 12
+        run: |
+          npm install --prefix "$RUNNER_TEMP/r2-emulator" --no-audit --no-fund --save-exact miniflare@4.20260730.0
+          node --check scripts/test-rh-unified-local-r2.mjs
+          node scripts/test-rh-unified-local-r2.mjs --capacity-preview "$RUNNER_TEMP/downloaded-preview-handoff/runtime" "$RUNNER_TEMP/r2-emulator"
       - name: Checkout licensed formal-conjecture snapshot
         if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
         uses: actions/checkout@v4
