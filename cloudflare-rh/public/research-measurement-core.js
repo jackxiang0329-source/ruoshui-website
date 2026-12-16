@@ -7,6 +7,18 @@ function createMeasurement(){
  function unit(s){need(typeof s==="string"&&s.length>=1&&s.length<=120,"单位长度无效");s=s.replace(/μ|µ/g,"u").replace(/·/g,"*").trim().replace(/\s*([*/])\s*/g,"$1");need(!/\s/.test(s),"单位间须显式乘除");if(s==="1")s="one";const tokens=s.split(/([*/])/);need(tokens.length%2===1&&tokens.length<=31,"单位项数超限");let factor=1,dim=Z.slice();for(let i=0;i<tokens.length;i+=2){const m=/^([A-Za-z]+|1)(?:\^(-?\d{1,2}))?$/.exec(tokens[i]);need(m,"单位须为显式乘除及整数幂");const [f,d]=atom(m[1]==="1"?"one":m[1]);const p=Number(m[2]||1)*(i&&tokens[i-1]==="/"?-1:1);need(Math.abs(p)<=12,"单位幂超限");factor*=f**p;dim=dim.map((x,j)=>x+p*d[j]);need(finite(factor)&&factor>0&&dim.every(x=>Math.abs(x)<=48),"单位尺度超限")}return {factor,dim}}
  // Standalone affine conversion only. Never put offsets into the multiplicative unit parser.
  const absoluteTemperature=new Set(["K","°C","°F"]),deltaTemperature=new Set(["ΔK","Δ°C","Δ°F"]);
+ // Avoid overflow/underflow of an intermediate unit ratio. Normal ratios
+ // keep the original arithmetic; extreme ratios use binary mantissas.
+ function scaledConversion(value,a,b){
+  if(value===0)return value;
+  const ratio=a/b;
+  if(finite(ratio)&&ratio>=2**-1022)return value*ratio;
+  const split=x=>{const e=Math.min(1023,Math.floor(Math.log2(x)));return [x/2**e,e]};
+  const [v,ve]=split(Math.abs(value)),[am,ae]=split(a),[bm,be]=split(b);
+  const m=v*am/bm,e=ve+ae-be;
+  const r=e>1023?(m*2**(e-1023))*2**1023:e< -1022?(m*2**(e+1022))*2**-1022:m*2**e;
+  return value<0?-r:r;
+ }
  function convert(value,from,to){
   need(finite(value),"数值无效");
   const normalize=x=>typeof x==="string"?x.trim().replace(/℃/g,"°C").replace(/℉/g,"°F"):x;
@@ -22,7 +34,7 @@ function createMeasurement(){
    const r=aName===bName?value:bName==="°C"?kelvin-273.15:bName==="°F"?kelvin*(9/5)-459.67:kelvin;
    need(finite(r),"换算溢出");return r===0?0:r;
   }
-  const a=unit(from),b=unit(to);need(eq(a.dim,b.dim),"单位量纲不一致");const r=value*(a.factor/b.factor);need(finite(r),"换算溢出");return r;
+  const a=unit(from),b=unit(to);need(eq(a.dim,b.dim),"单位量纲不一致");const r=scaledConversion(value,a.factor,b.factor);need(finite(r),"换算溢出");return r;
  }
  function evaluate(spec){
   need(keys(spec,["variables","expression","outputUnit","correlation","coverageFactor"]),"测量项目字段无效");const vars=spec.variables;need(Array.isArray(vars)&&vars.length>=1&&vars.length<=32,"变量数须为1–32");const n=vars.length,map=new Map(),sigma=[],values=[];

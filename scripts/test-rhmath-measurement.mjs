@@ -26,6 +26,13 @@ function measurementTests(api){
  const cancellation={variables:[{name:"a",value:0,unit:"1",u:1e16},{name:"b",value:0,unit:"1",u:1},{name:"c",value:0,unit:"1",u:1e16}],expression:{op:"sub",left:{op:"add",left:{var:"a"},right:{var:"b"}},right:{var:"c"}},outputUnit:"1",correlation:Array.from({length:3},()=>[1,1,1]),coverageFactor:2};
  for(const order of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]){const result=api.evaluate({...cancellation,variables:order.map(i=>cancellation.variables[i])});ok(result.standardUncertainty===1&&result.expandedUncertainty===2,"correlated cancellation "+order.join(","))}
  const exactZero=api.evaluate({...cancellation,variables:cancellation.variables.map(v=>v.name==="b"?{...v,u:0}:v)});ok(exactZero.standardUncertainty===0,"exact cancellation remains zero");
+ // An extreme ratio may overflow or underflow even when the final result is finite.
+ for(const [v,a,b,w] of [[1e-100,"Tm^12","fm^12",1e224],[-1e-100,"Tm^12","fm^12",-1e224],[1e100,"fm^12","Tm^12",1e-224],[-1e100,"fm^12","Tm^12",-1e-224],[0,"Tm^12","fm^12",0],[0,"fm^12","Tm^12",0],[1e-100,"Tm^12","pm^12",1e188],[1e100,"pm^12","Tm^12",1e-188]]){
+  const got=api.convert(v,a,b);
+  ok(w===0?got===0:Number.isFinite(got)&&Math.abs(got/w-1)<1e-12,"extreme scale "+a+" -> "+b);
+ }
+ bad(()=>api.convert(1,"Tm^12","fm^12"),"actual result overflow");
+ bad(()=>api.convert(0,"Tm^12","s^12"),"zero still requires equal dimensions");
  const start=Date.now();for(let i=0;i<1000;i++)api.evaluate(spec);return {assertions:n,meanMs:(Date.now()-start)/1000};
 }
 console.log(JSON.stringify(measurementTests(globalThis.RHMathMeasurement)));
