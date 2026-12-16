@@ -1,6 +1,16 @@
 name: RHMath Siglum ICU font repair candidate
 on:
   workflow_dispatch:
+  # Main-only development also needs the real source rebuild, not just PR/manual runs.
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/stage-rh-siglum-icu-candidate.py'
+      - 'scripts/patch-rh-siglum-icu-source.py'
+      - 'scripts/rhmath_siglum_icu_probe_policy.py'
+      - 'scripts/test-rh-siglum-icu-probe*'
+      - '.github/workflows/rhmath-siglum-icu-candidate.yml'
+      - '.github/workflows/rhmath-siglum-icu-source.yml'
   pull_request:
     paths:
       - 'scripts/stage-rh-siglum-icu-candidate.py'
