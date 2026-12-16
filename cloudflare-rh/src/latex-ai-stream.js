@@ -22,6 +22,7 @@ export function createChatStream(onText=()=>{},limit=1500000){
   if(!c)return;
   if(finished)throw Error('主候选结束后仍返回数据。');
   if(c.delta?.tool_calls||c.delta?.function_call)throw Error('当前对话不支持模型工具调用。');
+  if(c.delta?.refusal)throw Error('模型返回拒答，不能作为完整正文。');
   if(c.finish_reason!=null){if(c.finish_reason!=='stop')throw Error('模型回复未正常完成：'+String(c.finish_reason).slice(0,50));finished=true}
   const text=c.delta?.content;
   if(typeof text==='string'&&text){answer+=text;if(answer.length>limit)throw Error('模型回复超过限制。');onText(answer)}

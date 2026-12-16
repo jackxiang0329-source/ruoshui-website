@@ -52,9 +52,17 @@ export function aiProtocolText(result,protocol='openai'){
   if(!result?.error&&message&&!message.tool_calls&&!message.function_call&&!message.refusal&&
      (choice.finish_reason==='stop'||choice.finish_reason==null))value=message.content;
  }else if(protocol==='responses'){
-  if(result?.status==='completed'&&!result.error&&!result.incomplete_details)value=(result.output||[]).filter(x=>x.type==='message'&&x.role==='assistant'&&x.status==='completed').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
+  // Do not silently discard a refusal, unfinished message or tool request.
+  const output=result?.output;
+  if(result?.status==='completed'&&!result.error&&!result.incomplete_details&&Array.isArray(output)&&
+     output.every(x=>x&&(x.type==='reasoning'||(x.type==='message'&&x.role==='assistant'&&x.status==='completed'&&
+      Array.isArray(x.content)&&x.content.every(part=>part?.type==='output_text'&&typeof part.text==='string')))))
+   value=output.filter(x=>x.type==='message').flatMap(x=>x.content).map(x=>x.text).join('');
  }else if(protocol==='anthropic'){
-  if(['end_turn','stop_sequence'].includes(result?.stop_reason))value=(result.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('');
+  const content=result?.content;
+  if(!result?.error&&['end_turn','stop_sequence'].includes(result?.stop_reason)&&Array.isArray(content)&&
+     content.every(x=>x&&(['thinking','redacted_thinking'].includes(x.type)||(x.type==='text'&&typeof x.text==='string'))))
+   value=content.filter(x=>x.type==='text').map(x=>x.text).join('');
  }else if(protocol==='gemini'){
   const candidate=selectPrimaryChoice(result?.candidates);
   const parts=candidate?.content?.parts;

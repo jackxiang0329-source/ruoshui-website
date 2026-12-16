@@ -178,6 +178,26 @@ assert.throws(()=>aiProtocolText({candidates:[{finishReason:'MAX_TOKENS',content
  assert.equal(aiProtocolText({candidates:[gem(undefined,'legacy')]},'gemini'),'legacy');
 }
 
+{
+ const message=content=>({type:'message',role:'assistant',status:'completed',content});
+ const text={type:'output_text',text:'正文'};
+ const responses=output=>({status:'completed',output});
+ const anthropic=content=>({stop_reason:'end_turn',content});
+ assert.equal(aiProtocolText(responses([{type:'reasoning',summary:[]},message([text])]),'responses'),'正文');
+ assert.equal(aiProtocolText(anthropic([{type:'redacted_thinking',data:'opaque'},{type:'thinking',thinking:'hidden'},{type:'text',text:'正文'}]),'anthropic'),'正文');
+ for(const output of [
+  [message([text,{type:'refusal',refusal:'no'}])],
+  [message([text]),{type:'function_call',name:'tool'}],
+  [message([text]),{...message([text]),status:'incomplete'}],
+  [message([text,{type:'output_text',text:42}])],
+  [message([text]),null],
+  [message([text]),{type:'unknown'}]
+ ])assert.throws(()=>aiProtocolText(responses(output),'responses'));
+ for(const part of [{type:'tool_use',name:'tool'},{type:'server_tool_use'},{type:'refusal'},{type:'text',text:42},null,{type:'unknown'}])
+  assert.throws(()=>aiProtocolText(anthropic([{type:'text',text:'正文'},part]),'anthropic'));
+ assert.throws(()=>aiProtocolText({...anthropic([{type:'text',text:'正文'}]),error:{message:'failed'}},'anthropic'));
+}
+
 assert.match(aiMessages('解题',[],[],[],'chat')[0].content,/不创建或修改工程/);
 assert.match(aiPublicationRequest('制作简历','resume'),/不虚构/);
 assert.match(aiPublicationRequest('实验','physics'),/不确定度/);
@@ -252,6 +272,7 @@ for(const invalid of [null,42,'invalid',[]]){
  const parser=createChatStream();assert.throws(()=>parser.feed(frame([invalid])),/无效候选/);
 }
 const stopOnly=createChatStream();stopOnly.feed(primaryText+primaryStop);assert.equal(stopOnly.finish().text,'primary');
+const refusal=createChatStream();assert.throws(()=>refusal.feed(primaryText+frame([{index:0,delta:{refusal:'no'},finish_reason:'stop'}])),/拒答/);
 }
 let streamCalls=0;
 assert.equal(await requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async(url,init)=>{streamCalls++;assert.equal(JSON.parse(init.body).stream,true);return new Response(sseData,{headers:{'content-type':'text/event-stream'}})}}),'你好');
