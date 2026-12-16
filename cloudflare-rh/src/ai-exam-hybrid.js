@@ -1,4 +1,5 @@
 import {config,validate} from './ai-exam-core.js';
+import {fetchWithCancellation} from './latex-ai-project.js';
 export const TRACK_SUBJECTS=Object.freeze({analysis:['analysis'],math1:['calculus','linear','probability'],math2:['calculus','linear'],math3:['calculus','linear','probability'],gaokao:['gaokao'],college_competition:['competition'],physics:['physics'],chemistry:['chemistry']});
 const kinds={single:'choice',blank:'blank',solution:'solution'};
 export function hybridPlan(c,groups,track,subject,seed,topics=[]){
@@ -35,11 +36,13 @@ export function verifyBankResponse(data,plan){
  return {digest:p.practice_digest,config:plan.bank,questions:checked.questions.map((q,i)=>({...q,provenance:items[i].provenance}))};
 }
 export async function requestBank(plan,{signal,fetcher=fetch}={}){
- const res=await fetcher('/api/exam/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({config:plan.bank}),credentials:'omit',cache:'no-store',redirect:'error',signal});
- if(!res.ok)throw Error('正式题库未接通或题量不足（HTTP '+res.status+'），未调用命题模型');
- const type=res.headers.get('content-type')||'';if(!type.startsWith('application/json'))throw Error('正式题库接口格式无效');
- const reader=res.body?.getReader();if(!reader)throw Error('无正式题库响应');let text='',size=0;const decoder=new TextDecoder();
- try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1500000)throw Error('正式题库响应超限');text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ const res=await fetchWithCancellation(fetcher,'/api/exam/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({config:plan.bank}),credentials:'omit',cache:'no-store',redirect:'error',signal});
+ if(!res.ok){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('正式题库未接通或题量不足（HTTP '+res.status+'），未调用命题模型')}
+ const type=res.headers.get('content-type')||'';
+ if(!/^application\/json(?:\s*;|\s*$)/i.test(type)){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('正式题库接口格式无效')}
+ const reader=res.body?.getReader();if(!reader)throw Error('无正式题库响应');let text='',size=0;const decoder=new TextDecoder('utf-8',{fatal:true});
+ try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>1500000)throw Error('正式题库响应超限');text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ signal?.throwIfAborted();
  return verifyBankResponse(JSON.parse(text),plan);
 }
 export function mergeHybrid(plan,bank,ai,sources){

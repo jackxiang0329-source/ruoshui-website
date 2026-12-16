@@ -68,12 +68,42 @@ for(const request of [
 }
 console.log('资料获取、字幕、音频模拟API、取消及模型路由回归通过');
 
-import {hybridPlan,verifyBankResponse,mergeHybrid,blindReviewTask,validateBlindReview} from '../cloudflare-rh/src/ai-exam-hybrid.js';
+import {hybridPlan,verifyBankResponse,requestBank,mergeHybrid,blindReviewTask,validateBlindReview} from '../cloudflare-rh/src/ai-exam-hybrid.js';
 const plan=hybridPlan(c,[{...c.groups[0],bankCount:1}],'physics','physics','test');
 assert.equal(plan.ai.count,1);assert.equal(plan.bank.groups[0].count,1);
 assert.throws(()=>hybridPlan(c,[{...c.groups[0],bankCount:2}],'physics','physics','test'));
 const cert={ok:true,paper:{track:'physics',certifiedOnly:true,strictRubric:true,excludeSimilar:true,report:{quality:{error_count:0}},practice_digest:'a'.repeat(64),total:10,questions:[{...q,number:1,id:'PHY1',subject:'physics',stem:'正式题：求力学关系',rubric_status:'complete',source:'原创'}],certification_manifest:{version:1,entries:[{question_id:'PHY1',question_number:1,slot_points:10,certification_id:1,content_sha256:'b'.repeat(64)}]}}};
 const bank=verifyBankResponse(cert,plan),ai=validate(JSON.stringify({...raw,questions:[q]}),plan.ai,s),mixed=mergeHybrid(plan,bank,ai,s);
+{
+ // A late cancellation must not deliver an apparently valid certified subpaper.
+ const bytes=new TextEncoder().encode(JSON.stringify(cert));
+ for(const phase of ['before','headers','read','eof','cleanup']){
+  const controller=new AbortController();let calls=0,closed=0,released=0,reads=0;
+  if(phase==='before')controller.abort();
+  await assert.rejects(requestBank(plan,{signal:controller.signal,fetcher:async()=>{
+   calls++;if(phase==='headers')controller.abort();
+   return {ok:true,headers:new Headers({'content-type':'application/json'}),body:{
+    cancel:async()=>{closed++},getReader:()=>({
+     read:async()=>{reads++;if(phase==='read'||phase==='eof'&&reads===2)controller.abort();return reads===1?{done:false,value:bytes}:{done:true}},
+     cancel:async()=>{closed++;if(phase==='cleanup')controller.abort()},releaseLock:()=>{released++}
+    })
+   }};
+  }}),{name:'AbortError'});
+  assert.equal(calls,phase==='before'?0:1);
+  assert.equal(closed,phase==='before'?0:1);
+  assert.equal(released,['read','eof','cleanup'].includes(phase)?1:0);
+ }
+ for(const [ok,type] of [[false,'application/json'],[true,'application/jsonp']]){
+  let closed=0;
+  await assert.rejects(requestBank(plan,{fetcher:async()=>({ok,status:503,headers:new Headers({'content-type':type}),body:{cancel:async()=>{closed++},getReader(){throw Error('不应读取')}}})}));
+  assert.equal(closed,1);
+ }
+ assert.deepEqual(await requestBank(plan,{fetcher:async()=>new Response(JSON.stringify(cert),{headers:{'content-type':'Application/JSON; charset=utf-8'}})}),bank);
+ // A malformed UTF-8 byte inside a question must not silently become U+FFFD.
+ const corrupt=new TextEncoder().encode(JSON.stringify(cert));const i=corrupt.findIndex(v=>v>=128);corrupt[i]=255;
+ await assert.rejects(requestBank(plan,{fetcher:async()=>new Response(corrupt,{headers:{'content-type':'application/json'}})}));
+}
+
 assert.equal(mixed.statistics.total,20);assert.equal(mixed.questions[0].provenance.origin,'certified_bank');assert.equal(mixed.questions[1].provenance.origin,'ai_draft');assert.equal(mixed.status,'ai_draft_requires_human_review');
 assert.throws(()=>verifyBankResponse({...cert,paper:{...cert.paper,certifiedOnly:false}},plan));
 assert.throws(()=>mergeHybrid(plan,{...bank,questions:[{...bank.questions[0],stem:q.stem}]},ai,s));
