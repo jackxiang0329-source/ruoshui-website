@@ -65,6 +65,9 @@ def assets(root,pages):
         mapping={f'static/latex/latex-research-{name}.js':src/f'latex-research-{name}.js' for name in COMPUTE_MODULES}
         mapping.update({f'static/latex/research-{name}.js':src/f'latex-research-{name}.js' for name in ('console','worker')})
         mapping.update({f'scripts/{name}':root/'scripts'/name for name in COMPUTE_HELPERS})
+        # Unbundled source resolves ../public from /static/latex/research-console.js.
+        # The actual shared module is staged at that URL, not a copied version literal.
+        mapping['static/public/research-project-core.mjs']=public/'research-project-core.mjs'
         for url,file in mapping.items():
             raw=file.read_bytes();need(0<len(raw)<=1_100_000,'compute module outside budget: '+url);out[url]=raw
     return out
@@ -162,6 +165,8 @@ def compute(page,base,root):
     need(result['kind']=='descriptive-statistics' and result['totalRows']==3 and [x['mean'] for x in result['columns']]==[2,4],'scientific reference mismatch')
     saved=download(page,'[data-research="export"]');record=json.loads(saved)
     need(record['result']==result and record['schema']=='rhmath-research-record/1' and len(record['inputSha256'])==len(record['resultSha256'])==64,'record fingerprint missing')
+    version=page.evaluate("async()=> (await import('/static/public/research-project-core.mjs')).RESEARCH_ENGINE_VERSION")
+    need(record['engineVersion']==version,'research record engine identity mismatch')
     get('data').fill('x,y\n4,8\n5,10');expect(get('export')).to_be_disabled()
     get('record-file').set_input_files({'name':'record.json','mimeType':'application/json','buffer':saved})
     expect(get('status')).to_contain_text('记录指纹一致')

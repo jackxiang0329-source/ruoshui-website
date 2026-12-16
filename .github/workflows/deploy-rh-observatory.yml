@@ -25,6 +25,7 @@ on:
       - 'scripts/test-rhmath-publication-fixture-transfer.py'
       - 'scripts/test-rh-native-contract-gate.py'
       - 'scripts/browser-ruoshui-personal-workspace.mjs'
+      - 'scripts/rhmath-web-ui-audit.py'
       - 'scripts/browser-ruoshui-short-links.mjs'
       - '.github/workflows/ruoshui-personal-workspace-browser.yml'
       - '.github/workflows/ruoshui-short-links-browser.yml'
