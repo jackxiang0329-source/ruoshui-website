@@ -267,7 +267,7 @@ RHMathReferenceMarker \cite{knuth}.
 
 def lua_font_fixture():
     return archive({"main.tex": r"""\documentclass[UTF8,fontset=fandol]{ctexart}
-\usepackage{amsmath,fontspec}
+\usepackage{amsmath,fontspec,lmodern}
 \begin{document}
 中文数学字体验收 RHMathLuaFontMarker
 \begin{equation}\label{eq:one}\int_0^1 x^2\,dx=\frac13\end{equation}
@@ -323,7 +323,7 @@ def stress_fixture():
                       r"\clearpage"]
         entries[name] = "\n".join(lines)
     entries["main.tex"] = (r"\documentclass[UTF8,openany,fontset=fandol]{ctexbook}" + "\n"
-                           + r"\usepackage{amsmath}\begin{document}" + "\n"
+                           + r"\usepackage{amsmath,lmodern}\begin{document}" + "\n"
                            + "\n".join(chapters) + "\n" + r"\end{document}")
     return archive(entries)
 

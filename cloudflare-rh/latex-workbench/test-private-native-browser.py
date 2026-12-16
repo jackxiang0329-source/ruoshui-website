@@ -173,7 +173,7 @@ http {{
                 page.locator("#mode").select_option("tex")
                 page.locator("#mainFile").fill("main.tex")
                 page.locator("#nativeEngine").select_option("xelatex")
-                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{amsmath}"
+                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{amsmath,lmodern}"
                           r"\begin{document}私有原生数学验收 PrivateTLSMarker"
                           r"\[ \int_0^1 x^2\,dx=\frac13 \]\end{document}")
                 page.locator("#source").fill(source)
