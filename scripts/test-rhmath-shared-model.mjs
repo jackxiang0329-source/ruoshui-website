@@ -28,6 +28,25 @@ assert.equal(shared.validateModelProfile,validateModelProfile);
 assert.equal(shared.saveModelProfile,saveModelProfile);
 assert.equal(shared.readModelProfile,readModelProfile);
 assert.equal(original.aiEndpoint,endpoint.aiEndpoint);
+// WHATWG URL normalization must not turn a malformed address into a trusted profile.
+const canonical='https://api.example.com/v1/chat/completions';
+const malformed=[canonical+'?',canonical+'#',canonical.replace('://','://@'),canonical.replace('://','://:@'),canonical.replace('://',':'),canonical.replace('://',':///'),canonical.replace('example','exa\tmple'),canonical.replace('example','exa\nmple'),canonical.replace('/v1/','\\v1\\')];
+for(const address of malformed){
+ assert.throws(()=>endpoint.aiEndpoint(address));
+ assert.throws(()=>shared.validateModelProfile({protocol:'openai',endpoint:address,model:'m'}));
+}
+for(const [protocol,address,model,expected] of [
+ ['openai',canonical,'m',canonical],
+ ['responses','https://api.example.com/v1/responses','m','https://api.example.com/v1/responses'],
+ ['anthropic','https://api.example.com/v1/messages','m','https://api.example.com/v1/messages'],
+ ['gemini','https://api.example.com/v1beta/models/','gemini-test','https://api.example.com/v1beta/models/gemini-test:generateContent'],
+ ['openai','HTTPS://api.example.com:443/v1/chat/completions','m',canonical],
+ ['openai','  '+canonical+'  ','m',canonical],
+ ['openai','https://[::1]:8443/v1/chat/completions','m','https://[::1]:8443/v1/chat/completions'],
+ ['openai','https://api.example.com/custom%20route/chat/completions','m','https://api.example.com/custom%20route/chat/completions']
+])assert.equal(endpoint.aiEndpoint(address,protocol,model),expected);
+for(const address of [null,undefined,{},'http://api.example.com/v1/chat/completions',canonical+'?key=secret',canonical+'#secret','https://secret@api.example.com/v1/chat/completions',canonical.replace('/v1/','/with space/')])assert.throws(()=>endpoint.aiEndpoint(address));
+console.log('统一模型地址解析：拒绝9种隐式规范化输入、保留8种兼容地址、8项额外拒绝及共享配置回归通过');
 for(const [protocol,address,model] of [
  ['openai','https://api.example.com/v1/chat/completions','test-model'],
  ['responses','https://api.example.com/v1/responses','test-model'],
