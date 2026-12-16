@@ -146,8 +146,11 @@ export async function verifyCapacityCloudMetadata({account,token,previewTarget},
   scope:'仅Pages配置元数据；未验证远程资源字节、运行权限或部署状态'};
 }
 export async function verifyCloudConfig({account,token,database},fetcher=fetch){
- const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
- if(!/^[0-9a-f]{32}$/i.test(account||'')||!uuid.test(database||'')||typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw Error('缺少有效的账户、只读令牌或目标数据库 UUID');
+ const invalid=[];
+ if(typeof account!=='string'||account.length!==32||!/^[0-9a-f]{32}$/i.test(account))invalid.push('CF_ACCOUNT（账户 ID）');
+ if(typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))invalid.push('CF_READ_TOKEN（只读令牌）');
+ if(!validId(database))invalid.push('EXPECTED_DB（目标数据库 UUID）');
+ if(invalid.length)throw Error('缺少有效的配置：'+invalid.join('、'));
  async function get(path){
   let r;try{r=await fetcher('https://api.cloudflare.com/client/v4/accounts/'+account+path,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(15000)})}catch{throw Error('Cloudflare 元数据请求失败')}
   if(!r.ok)throw Error('Cloudflare 元数据读取失败 HTTP '+r.status);
