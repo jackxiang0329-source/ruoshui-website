@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/audit-rh-source-dedup.yml'
+      - 'scripts/persist-rh-audit.sh'
       - 'scripts/audit-rh-source-dedup.mjs'
       - 'cloudflare-rh/public/open-math-global.js'
       - 'cloudflare-rh/vendor/research-text-context-review.json'
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,17 +28,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
-      - name: Install locked frontend dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build and verify deduplicated full corpus
-        run: node scripts/build-rh.mjs
-      - name: Persist auditable identity aliases
+      - name: Build, validate and persist audit from current main
         run: |
-          cp dist-rh/open-math-source-dedup.json cloudflare-rh/vendor/research-source-dedup.json
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add cloudflare-rh/vendor/research-source-dedup.json
-          if ! git diff --cached --quiet; then
-            git commit -m '固化全量同源去重结果及历史编号映射'
-            git push origin HEAD:main
-          fi
+          cp scripts/persist-rh-audit.sh "$RUNNER_TEMP/persist-rh-audit.sh"
+          bash "$RUNNER_TEMP/persist-rh-audit.sh" dedup
