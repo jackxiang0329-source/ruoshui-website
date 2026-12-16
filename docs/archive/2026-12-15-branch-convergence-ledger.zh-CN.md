@@ -390,3 +390,25 @@
 | #66 | `scripts/verify-rh-latex-dist.mjs` | 版本差异 | `e97146bafb0e68a7084e6b095a4442aaae8afdc1` | `9c74d80c4b85935388c96c8eb94cd62cae28a2ea` | — |
 | #66 | `scripts/verify-rh-unified-remote.mjs` | 版本差异 | `0ee8bfe23c393b2e4d5aa8a270b7ba1e1c97b464` | `b8eba23545dd6a7796e2da9ac09329bb58aea1bb` | — |
 | #66 | `scripts/verify-rhmath-busytex-capacity-candidate.py` | 原路径缺失 | `90be2139cc84a7a23f8ae03580b48ca4a09df490` | — | — |
+
+## 2026-12-16 增量核查：历史媒体与 Markdown Nice 验收覆盖
+
+固定候选：a7cf084f02eb94c3e98504295c4bd7a8eedf3352。原表保持历史基线不变；以下为增量复核，不将历史差异数量解释为当前缺失数量。
+
+- 对原表 36 条「原路径缺失」记录去重得到 21 个路径，逐项使用固定提交的 Contents API 回读：`scripts/deploy/cobalt/check-config.mjs` 已恢复，blob `afbd61f668f62876fd999ae70cf02cef0c130664` 与旧 #67 一致；另 20 个原路径返回 404。404 仅表示原路径不存在，不代表功能一定丢失。
+- 旧 `.github/workflows/rhmath-mdnice.yml` 由 `.github/workflows/ruoshui-mdnice-integration.yml` 替代：固定上游、对应 GPL 源码、独立 CSP 与浏览器检查保留。当前候选 [run 49761926407](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49761926407) 两任务 upstream-build（153298699928）和 native（153298700424）成功。旧核心测试拆分，不能仅凭成功认定所有历史断言逐条等价。
+- 旧 `.github/workflows/rhmath-media.yml` 的网关和浏览器检查迁至 `rhmath-media-gateway-acceptance.yml`，本地转换迁至 `ruoshui-media-matrix.yml`，其余离线专项由全站巡检承担。当前候选 [run 49761926343](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49761926343) regression 与 browser 成功；本地转换矩阵仍以其实际终态为准。
+- 从 [全站巡检 site 原始日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49761926727/job/153298699662) 自动匹配以下 10 条 `passed` 记录（不是本地重跑）：
+
+- `--experimental-sqlite scripts/test-rhmath-media-budget.mjs`
+- `scripts/test-rhmath-media-assets.mjs`
+- `scripts/test-rhmath-media-r2-plan.mjs`
+- `scripts/test-rhmath-media-asset-stream.mjs`
+- `scripts/test-rhmath-subtitle-import.mjs`
+- `scripts/test-rhmath-media-timeline.mjs`
+- `scripts/test-rhmath-media-subtitles.mjs`
+- `scripts/test-rhmath-media-local.mjs`
+- `scripts/test-rhmath-cobalt-config.mjs`
+- `scripts/test-rhmath-cobalt-keys.mjs`
+
+旧 Cobalt 合并测试已拆为 config 与 keys；以上确认执行证据，不自动证明所有旧版断言等价。托管 AI 前端、模型能力模块、旧容量及发布工具链仍待逐项核查，不启用旧部署配置。归档只追加证据，不改写旧台账、不新增工作流、不切换正式内核。固定提交 CI 非全绿时保留 #197 草稿及生产门禁。
