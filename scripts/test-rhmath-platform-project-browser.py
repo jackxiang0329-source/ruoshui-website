@@ -383,9 +383,20 @@ try:
         archive_ids=[r['id'] for r in archive_rows]
         archive_files=[{'name':f'archive-{i}.json','mimeType':'application/json','buffer':r['recordJson'].encode()} for i,r in enumerate(archive_rows)]
         other.locator('#evidence-tasks').select_option(archive_ids)
+        # Distinguish the cheap length gate from the SHA-256 gate; both must reject.
+        archive_revision=other.locator('#revision').inner_text()
         other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':archive_files[0]['buffer']+b' '},*archive_files[1:]])
         other.locator('#evidence-export').click()
+        expect(other.locator('#status')).to_contain_text('原件长度不匹配')
+        expect(other.locator('#revision')).to_have_text(archive_revision)
+        original_record=archive_files[0]['buffer']
+        tampered_record=original_record.replace(b'"result"',b'"resulX"',1)
+        assert len(tampered_record)==len(original_record) and tampered_record!=original_record
+        assert json.loads(tampered_record)!=json.loads(original_record)
+        other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':tampered_record},*archive_files[1:]])
+        other.locator('#evidence-export').click()
         expect(other.locator('#status')).to_contain_text('原始记录摘要不匹配')
+        expect(other.locator('#revision')).to_have_text(archive_revision)
         other.locator('#evidence-files').set_input_files(archive_files[::-1])
         with other.expect_download(timeout=15000) as info:
             other.locator('#evidence-export').click()
