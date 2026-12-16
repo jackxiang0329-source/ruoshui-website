@@ -13,7 +13,8 @@ export const RELEASE_ASSETS=Object.freeze([
  'toolbox/vendor/qrcode-generator.mjs','toolbox/short-links-review.html',
  'toolbox/short-links-review.mjs','short-link-challenge.html','short-link-challenge.mjs',
  'rh-unified-search.js','research-project-core.mjs','research-project-store.mjs',
- 'static/latex/math-worker.js','static/latex/research-worker.js'
+ 'static/latex/math-worker.js','static/latex/research-worker.js',
+ 'research-projects.html','research-project-ui.mjs','research-compute.html','research-hub.html','static/latex/math-console.js','static/latex/research-console.js','static/latex/ai-exam.js','static/latex/project-office.js','exam-ai/style.css'
 ]);
 const redirects=new Set([301,302,303,307,308]);
 const maxBytes=8*1024*1024;
@@ -87,7 +88,7 @@ async function main(){
   const result=await verifyAssetWithRetry(file,await readFile(path));
   console.log('PASS exact deployed asset:',result.file,result.bytes);
  }
- console.log('All fixed workspace and short link assets verified:',RELEASE_ASSETS.length);
+ console.log('All fixed workspace, short link and flagship assets verified:',RELEASE_ASSETS.length);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  main().catch(error=>{console.error(error.message);process.exitCode=1});
