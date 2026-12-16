@@ -4,6 +4,21 @@
 
 > 更新日期：2026-12-06。文档对应源码基线 [`3141f662906f376c49ee0430d92a4977e5653945`](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
+## 2026-12-16 晚间验收增量（按提交绑定证据）
+
+核查基线：[e13dfbd](https://github.com/jackxiang0329-source/ruoshui-website/commit/e13dfbd95d731c972427ec9e9cda4b6433c47a36)。本节更新现有唯一当前版本索引，不修改运行时、生产门禁或历史结果。
+
+| 基线 | 实际证据 | 结论及边界 |
+| --- | --- | --- |
+| f583ab4 | [主站浏览器 #2467](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49822079365) | 科研复算旧版本字面量导致失败；组卷参考文件缺失及原生交接制品缺失；独立 SDK XeTeX 字体失败。 |
+| 2c58cfe | [浏览器日志](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49824296060/job/153515397029) | 共享引擎版本修复后，实际数学/科研 Worker、任务依赖、批量及成果交接、HTML/PDF、TeX/ZIP、OOXML 下载、组卷接收同一参考 TXT 均通过；完整工作流随后被取消，XeLaTeX WASM 仍失败。 |
+| ddb9df8 | [共享项目预检](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825106056/job/153518025124)；[原生编译 #495](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825105970/job/153517804178) | 共享项目预检成功；原生 pdfLaTeX、XeLaTeX、LuaLaTeX、中文 Biber、索引及 ctexbook/Fandol 均生成真实 PDF；原生专项不等同浏览器 WASM 或浏览器下载制品的独立原生验收。 |
+| e13dfbd | [全站巡检 #962](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825574622)；[个人工作台](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825575029/job/153519701073) | 全站巡检成功；真实 Chromium 320/390/768px 布局、暗色、统一检索、模型非密钥配置、项目文件与批量执行通过。未执行物理手机验收。 |
+
+当前阻塞：浏览器 XeTeX 字体初始化（退出码 3）；[直接 SDK 差分](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49822079365/job/153507696977) 的必需 XeLaTeX 探针失败，原生对照与普通 TeX 字体文件读取成功不代表 WASM 字体库读入成功。保留固定资源身份、真实编译及全部发布条件，不以回退到 pdfLaTeX 代替 XeLaTeX 通过。最新 [完整浏览器 #2470](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825575029) 尚在执行，[生产 #1440](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/49825575012) 尚待执行；未确认上线，未核验当前生产凭据。
+
+调度约束：连续 main push 会取消过时的独立主站验收；生产可复用验收仍隔离运行。此次只更新本索引，不变更已通过测试的代码或并发策略；不将文档提交当作软件故障修复。优先保留正在运行的诊断，按实际结果继续定位字体内核与出版制品交接。
+
 ## 2026-12-16 主分支复核与生产门禁
 
 审计起点为 [b228da9](https://github.com/jackxiang0329-source/ruoshui-website/commit/b228da96a1430f4d28883fdde04ff3230595f6e2)（研究同源去重及历史编号映射）；该提交查询时无 Push CI 记录。以下均标明实际验收基线，不继承为新提交的全量通过结论。
