@@ -19,6 +19,9 @@ on:
       - 'scripts/test-rhmath-platform-project*'
       - 'scripts/test-rhmath-project-*-native.py'
       - 'scripts/test-rhmath-publication-fixture-transfer.py'
+      - 'scripts/test-rh-native-contract-gate.py'
+      - 'cloudflare-rh/latex-workbench/native_*.py'
+      - 'cloudflare-rh/latex-workbench/test_native_*.py'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
@@ -114,6 +117,9 @@ on:
       - 'scripts/test-rhmath-platform-project*'
       - 'scripts/test-rhmath-project-*-native.py'
       - 'scripts/test-rhmath-publication-fixture-transfer.py'
+      - 'scripts/test-rh-native-contract-gate.py'
+      - 'cloudflare-rh/latex-workbench/native_*.py'
+      - 'cloudflare-rh/latex-workbench/test_native_*.py'
       - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
@@ -275,6 +281,9 @@ jobs:
       - name: Reject tampered or incomplete native publication transfers
         if: matrix.check == 'deploy-contract-real'
         run: python3 -B scripts/test-rhmath-publication-fixture-transfer.py --self-test
+      - name: Reject empty, failed or unexpectedly skipped native contract suites
+        if: matrix.check == 'deploy-contract-real'
+        run: python3 -B scripts/test-rh-native-contract-gate.py
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
