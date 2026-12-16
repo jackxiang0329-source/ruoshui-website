@@ -5,6 +5,7 @@ import os
 import subprocess
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 ORIGIN=os.environ.get("RHMATH_UNIFIED_TEST_ORIGIN","http://127.0.0.1:4173")
@@ -16,6 +17,42 @@ FIXTURES=[
     ("auto", "% !TeX program = lualatex\n"+r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi 中文自动编译 RHMathUnifiedLua\end{document}",["中文自动编译","RHMathUnifiedLua"]),
 ]
 
+def click_compile_with_trace(page):
+    # Only record fixed compiler URLs in this isolated synthetic test. Never
+    # include query strings, response bodies, request headers or source text.
+    context=page.context
+    prefix=ORIGIN+"/texlyre/core/busytex/"
+    events=[]
+    def record(kind,request,**fields):
+        if request.url.startswith(prefix) and len(events)<160:
+            events.append({"kind":kind,"method":request.method,
+                           "path":urlsplit(request.url).path[:300],**fields})
+    def requested(request):
+        record("request",request)
+    def responded(response):
+        record("response",response.request,status=response.status)
+    def finished(request):
+        record("requestfinished",request)
+    def failed(request):
+        record("requestfailed",request,error=(request.failure or "")[:120])
+    listeners=(("request",requested),("response",responded),
+               ("requestfinished",finished),("requestfailed",failed))
+    for name,listener in listeners:
+        context.on(name,listener)
+    try:
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        status=page.locator("#status").inner_text()
+        if "PDF 已生成" not in status:
+            raise AssertionError(status+"\n"+page.locator("#log").inner_text()[-24000:])
+    except Exception:
+        print("UNIFIED_COMPILE_HTTP_TRACE "+json.dumps(events,ensure_ascii=False),flush=True)
+        raise
+    finally:
+        for name,listener in listeners:
+            context.remove_listener(name,listener)
+
+
 def compile_fixture(page,engine,source,tokens,forbidden=(),preserve=False):
     if not preserve:
         page.locator("#source").fill(source)
@@ -23,11 +60,7 @@ def compile_fixture(page,engine,source,tokens,forbidden=(),preserve=False):
     else:
         expect(page.locator("#source")).to_have_value(source)
         expect(page.locator("#engine")).to_have_value(engine)
-    page.locator("#compile").click()
-    expect(page.locator("#compile")).to_be_enabled(timeout=270000)
-    status=page.locator("#status").inner_text()
-    if "PDF 已生成" not in status:
-        raise AssertionError(status+"\n"+page.locator("#log").inner_text()[-24000:])
+    click_compile_with_trace(page)
     with page.expect_download() as download:
         page.locator("#pdfDownload").click()
     path=Path(download.value.path())
