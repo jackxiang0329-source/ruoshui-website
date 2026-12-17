@@ -1,7 +1,7 @@
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
-import hashlib, io, json, os, pathlib, subprocess, tarfile, tempfile, threading
+import hashlib, json, os, pathlib, subprocess, tempfile, threading
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -77,51 +77,62 @@ def remote_runtime_identity(local):
         raise ValueError("Remote WASM identity mismatch")
     return {"status":"verified","manifestSha256":local["upstreamManifestSha256"],"wasm":actual,"scope":"Independent fixed HTTP readback against staged verified manifest metadata, not browser instance measurement"}
 
-# Fixed diagnostic input from the same TeX Live release, not a production bundle.
-# Extract only the six exact Fandol OTF members; never extract archive paths.
+# Use the same signed native TeX Live dependency as the existing publication
+# controls. This is a diagnostic fixture, not the pinned 2026 release bundle.
 FANDOL_NAMES = ("FandolSong-Regular.otf", "FandolSong-Bold.otf",
                 "FandolHei-Regular.otf", "FandolHei-Bold.otf",
                 "FandolKai-Regular.otf", "FandolFang-Regular.otf")
 
-def stage_fandol(release):
-    if release != "tl2026-0cc2592f50103429":
-        raise ValueError("Unexpected Fandol release")
-    target = "https://packages.siglum.org/releases/" + release + "/api/texlive/fandol"
-    class NoRedirect(HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            raise ValueError("Unexpected Fandol redirect")
-    with build_opener(NoRedirect()).open(Request(target, headers={"Accept-Encoding": "identity"}), timeout=90) as response:
-        if response.status != 200 or response.geturl() != target:
-            raise ValueError("Unexpected Fandol response")
-        archive = response.read(32*1024*1024+1)
-    if not archive or len(archive)>32*1024*1024:
-        raise ValueError("Fandol archive exceeds budget")
-    found={}
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
-        for member in tar:
-            name=pathlib.PurePosixPath(member.name).name
-            if name not in FANDOL_NAMES:
-                continue
-            if name in found or not member.isfile() or not 12<=member.size<=16*1024*1024:
-                raise ValueError("Invalid Fandol member: "+name)
-            raw=tar.extractfile(member).read(member.size+1)
-            if len(raw)!=member.size or raw[:4]!=b"OTTO":
-                raise ValueError("Invalid Fandol OTF: "+name)
-            found[name]=raw
-    if set(found)!=set(FANDOL_NAMES) or sum(map(len,found.values()))>48*1024*1024:
-        raise ValueError("Incomplete or oversized Fandol set")
-    dest=root/"static/latex/icu-fandol-fixture"
+
+def stage_fandol(dest):
+    texmf = pathlib.Path(subprocess.check_output(
+        ["kpsewhich", "-var-value=TEXMFDIST"], text=True, timeout=15).strip()).resolve(strict=True)
+    font_root = texmf / "fonts/opentype/public/fandol"
+    version = subprocess.check_output(["xelatex", "--version"], text=True, timeout=15).splitlines()[0]
+    found = {}
+    for name in FANDOL_NAMES:
+        path = font_root / name
+        if not path.is_file() or path.is_symlink() or not 12 <= path.stat().st_size <= 16*1024*1024:
+            raise ValueError("Invalid native Fandol file: " + name)
+        with path.open("rb") as stream:
+            raw = stream.read(16*1024*1024+1)
+        if len(raw) != path.stat().st_size or len(raw) > 16*1024*1024 or raw[:4] != b"OTTO":
+            raise ValueError("Invalid native Fandol OTF: " + name)
+        found[name] = raw
+    if sum(map(len, found.values())) > 48*1024*1024:
+        raise ValueError("Oversized Fandol set")
     dest.mkdir(exist_ok=False)
-    assets={}
-    for name,raw in found.items():
+    assets = {}
+    for name, raw in found.items():
         (dest/name).write_bytes(raw)
-        assets[name]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
-    return {"source":target,"archiveSha256":hashlib.sha256(archive).hexdigest(),"assets":assets}
+        assets[name] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    return {"source": "native-texlive-fandol", "texLiveVersion": version, "assets": assets}
+
+
+def native_chinese_control(source, dest, assets):
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        for name, identity in assets.items():
+            raw = (dest/name).read_bytes()
+            if identity != {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}:
+                raise ValueError("Native Fandol identity mismatch: " + name)
+            (work/name).write_bytes(raw)
+        (work/"main.tex").write_text(source, encoding="utf-8")
+        result = subprocess.run(["xelatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "main.tex"],
+                                cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+        if result.returncode:
+            raise ValueError("Native Chinese control failed: " + result.stdout.decode("utf-8", errors="replace")[-1500:])
+        pdf = (work/"main.pdf").read_bytes()
+        text = subprocess.check_output(["pdftotext", str(work/"main.pdf"), "-"], text=True, timeout=15)
+        if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF") or "RHMathChineseBook" not in text or "数学出版" not in "".join(text.split()):
+            raise ValueError("Native Chinese PDF text not verified")
+        for name, identity in assets.items():
+            raw = (work/name).read_bytes()
+            if identity != {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}:
+                raise ValueError("Native Fandol changed during compilation: " + name)
+        return {"pdfBytes": len(pdf), "textVerified": True, "chineseTextVerified": True, "assets": assets}
 
 runtime_identity=local_runtime_identity()
-fandol=stage_fandol(runtime_identity["release"]) if icu_mode=="rebuilt" else None
-if fandol:
-    runtime_identity["fandolFixture"]=fandol
 try:
     if icu_mode=="rebuilt":
         # Source-level diagnostic only. These newly compiled binaries are not
@@ -204,11 +215,19 @@ try:
                     font_fixture={"bytes":list(raw),"sha256":digest}
                     native_control={"fontFormat":"TTF" if is_ttf else "OTF","fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
                 if fixture == "xe-ctexbook":
+                    # Stage inside this fixture so a resource failure preserves the seven earlier results.
+                    dest=root/"static/latex/icu-fandol-fixture"
+                    fandol=stage_fandol(dest)
+                    runtime_identity["fandolFixture"]=fandol
+                    print(json.dumps({"fandolFixture":fandol},ensure_ascii=False),flush=True)
                     font_fixture=fandol["assets"]
+                    source=page.evaluate("id=>window.rhmathDirectSdkLocalSource(id)",fixture)
+                    native_chinese=native_chinese_control(source,dest,font_fixture)
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
                 if fixture == "xe-ctexbook":
+                    r["nativeChineseControl"]=native_chinese
                     assert (r["finalState"] or {}).get("fandolAssets")==fandol["assets"], "Browser did not verify all Fandol bytes"
                 if native_control:
                     r["nativeControl"]=native_control

@@ -86,7 +86,7 @@ jobs:
           python3 -B "$GITHUB_WORKSPACE/scripts/test-rhmath-ubuntu-apt.py"
           sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" python3 -B "$GITHUB_WORKSPACE/scripts/prepare-rhmath-ubuntu-apt.py"
           sudo apt-get update
-          sudo apt-get install -y poppler-utils texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-dejavu-core
+          sudo apt-get install -y poppler-utils texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core
           python3 -m venv "$RUNNER_TEMP/probe-venv"
           "$RUNNER_TEMP/probe-venv/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/probe-venv/bin/playwright" install --with-deps chromium

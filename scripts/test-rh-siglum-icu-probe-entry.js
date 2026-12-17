@@ -20,7 +20,7 @@ cases['xe-primitive-otf-absolute']={...otf,source:otf.source.replace('lmroman10-
 cases['xe-primitive-otf-local']={...otf,source:otf.source.replace('lmroman10-regular.otf','./rhmath-probe-native.otf'),localFont:'rhmath-probe-native.otf',lazy:false};
 cases['xe-primitive-ttf-local']={...cases['xe-primitive-ttf-local'],localFont:'rhmath-probe-native.ttf',lazy:false};
 // Only fixed fixtures can request a native control; never accept user paths.
-window.rhmathDirectSdkLocalSource=id=>{const c=cases[id];if(!c?.localFont)throw Error('unknown fixed native fixture');return c.source};
+window.rhmathDirectSdkLocalSource=id=>{const c=cases[id];if(!c?.localFont&&id!=='xe-ctexbook')throw Error('unknown fixed native fixture');return c.source};
 let live=null;
 window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],milestones:[...live.milestones],outcome:live.outcome,fontSha256:live.fontSha256||null,fandolAssets:live.fandolAssets||null}:null;
 window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{

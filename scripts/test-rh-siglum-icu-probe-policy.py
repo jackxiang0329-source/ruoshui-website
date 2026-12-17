@@ -27,8 +27,9 @@ def fixture_report(negative=False, rebuilt=None):
         fonts = {name: {"bytes": 1000, "sha256": "a"*64} for name in
                  ("FandolSong-Regular.otf", "FandolSong-Bold.otf", "FandolHei-Regular.otf",
                   "FandolHei-Bold.otf", "FandolKai-Regular.otf", "FandolFang-Regular.otf")}
-        runtime["fandolFixture"] = {"assets": fonts}
+        runtime["fandolFixture"] = {"source": "native-texlive-fandol", "texLiveVersion": "XeTeX fixture", "assets": fonts}
         rows[-1]["finalState"]["fandolAssets"] = copy.deepcopy(fonts)
+        rows[-1]["nativeChineseControl"] = {"pdfBytes": 1000, "textVerified": True, "chineseTextVerified": True, "assets": copy.deepcopy(fonts)}
     return {"schema": "rhmath-sdk-differential-v1", "runtimeIdentity": runtime,
             "fixtures": rows}
 
@@ -142,6 +143,27 @@ class PolicyTest(unittest.TestCase):
                     assets[name]["bytes"] = True
                 else:
                     report["fixtures"][-1]["finalState"]["fandolAssets"].pop(name)
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
+
+    def test_rebuilt_requires_native_chinese_control(self):
+        for change in ("source", "version", "missing", "digest", "text", "size"):
+            with self.subTest(change=change):
+                report = fixture_report()
+                fixture = report["runtimeIdentity"]["fandolFixture"]
+                native = report["fixtures"][-1]["nativeChineseControl"]
+                if change == "source":
+                    fixture["source"] = "remote-unverified"
+                elif change == "version":
+                    fixture["texLiveVersion"] = ""
+                elif change == "missing":
+                    report["fixtures"][-1].pop("nativeChineseControl")
+                elif change == "digest":
+                    native["assets"]["FandolSong-Regular.otf"]["sha256"] = "b"*64
+                elif change == "text":
+                    native["chineseTextVerified"] = False
+                else:
+                    native["pdfBytes"] = True
                 with self.assertRaises(ValueError):
                     validate_probe_report(report, "rebuilt")
 

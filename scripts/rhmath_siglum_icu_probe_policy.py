@@ -45,12 +45,20 @@ def validate_probe_report(report, mode):
                     and row["pdfBytes"] > 0, "Unverified PDF: " + key)
             if key == "xe-ctexbook":
                 require(row.get("chineseTextVerified") is True, "Unverified Chinese PDF text: " + key)
-                fonts = runtime.get("fandolFixture", {}).get("assets", {})
+                fixture = runtime.get("fandolFixture", {})
+                require(fixture.get("source") == "native-texlive-fandol"
+                        and isinstance(fixture.get("texLiveVersion"), str) and bool(fixture["texLiveVersion"].strip()),
+                        "Missing native Fandol provenance")
+                fonts = fixture.get("assets", {})
                 require(set(fonts) == {"FandolSong-Regular.otf", "FandolSong-Bold.otf", "FandolHei-Regular.otf", "FandolHei-Bold.otf", "FandolKai-Regular.otf", "FandolFang-Regular.otf"}
                         and all(isinstance(v, dict) and type(v.get("bytes")) is int and 12 <= v["bytes"] <= 16*1024*1024
                                 and isinstance(v.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", v["sha256"])
                                 for v in fonts.values())
                         and state.get("fandolAssets") == fonts, "Missing or mismatched Fandol font evidence")
+                native = row.get("nativeChineseControl") or {}
+                require(native.get("textVerified") is True and native.get("chineseTextVerified") is True
+                        and type(native.get("pdfBytes")) is int and native["pdfBytes"] > 0
+                        and native.get("assets") == fonts, "Missing or mismatched native Chinese control")
             if key.startswith("xe-primitive-"):
                 require(row.get("primitiveMilestones") == ["before-font", "after-font", "after-shipout"],
                         "Incomplete successful primitive milestones: " + key)
