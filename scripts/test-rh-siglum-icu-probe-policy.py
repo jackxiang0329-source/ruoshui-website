@@ -22,7 +22,14 @@ def fixture_report(negative=False, rebuilt=None):
                        errors=["[TeX ERR] internal error; cannot read font names"])
         row["finalState"]["outcome"] = {"success": row["success"], "error": row["error"]}
         rows.append(row)
-    return {"schema": "rhmath-sdk-differential-v1", "runtimeIdentity": {"remoteReadback": {"status": "verified"}},
+    runtime = {"remoteReadback": {"status": "verified"}}
+    if rebuilt:
+        fonts = {name: {"bytes": 1000, "sha256": "a"*64} for name in
+                 ("FandolSong-Regular.otf", "FandolSong-Bold.otf", "FandolHei-Regular.otf",
+                  "FandolHei-Bold.otf", "FandolKai-Regular.otf", "FandolFang-Regular.otf")}
+        runtime["fandolFixture"] = {"assets": fonts}
+        rows[-1]["finalState"]["fandolAssets"] = copy.deepcopy(fonts)
+    return {"schema": "rhmath-sdk-differential-v1", "runtimeIdentity": runtime,
             "fixtures": rows}
 
 
@@ -120,6 +127,23 @@ class PolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_probe_report(report, "rebuilt")
 
+
+    def test_rebuilt_requires_fandol_identity(self):
+        for change in ("missing", "digest", "size", "browser"):
+            with self.subTest(change=change):
+                report = fixture_report()
+                assets = report["runtimeIdentity"]["fandolFixture"]["assets"]
+                name = "FandolSong-Regular.otf"
+                if change == "missing":
+                    assets.pop(name)
+                elif change == "digest":
+                    assets[name]["sha256"] = "invalid"
+                elif change == "size":
+                    assets[name]["bytes"] = True
+                else:
+                    report["fixtures"][-1]["finalState"]["fandolAssets"].pop(name)
+                with self.assertRaises(ValueError):
+                    validate_probe_report(report, "rebuilt")
 
     def test_rebuilt_requires_chinese_book_pdf(self):
         for field, value in (("chineseTextVerified", False), ("textVerified", False), ("pdfBytes", 0)):

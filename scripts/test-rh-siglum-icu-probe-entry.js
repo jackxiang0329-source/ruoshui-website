@@ -22,7 +22,7 @@ cases['xe-primitive-ttf-local']={...cases['xe-primitive-ttf-local'],localFont:'r
 // Only fixed fixtures can request a native control; never accept user paths.
 window.rhmathDirectSdkLocalSource=id=>{const c=cases[id];if(!c?.localFont)throw Error('unknown fixed native fixture');return c.source};
 let live=null;
-window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],milestones:[...live.milestones],outcome:live.outcome,fontSha256:live.fontSha256||null}:null;
+window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],milestones:[...live.milestones],outcome:live.outcome,fontSha256:live.fontSha256||null,fandolAssets:live.fandolAssets||null}:null;
 window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
  if(!Object.hasOwn(cases,id))throw Error('unknown fixed fixture');
  const c=cases[id],logs=[],errors=[],milestones=[];let compiler,phase='init';
@@ -40,6 +40,22 @@ window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
    if(sha256!==fontFixture.sha256)throw Error('native font fixture SHA-256 mismatch');
    additionalFiles[c.localFont]=bytes;live.fontSha256=sha256;
+  }
+  if(id==='xe-ctexbook'){
+   const names=['FandolSong-Regular.otf','FandolSong-Bold.otf','FandolHei-Regular.otf','FandolHei-Bold.otf','FandolKai-Regular.otf','FandolFang-Regular.otf'];
+   if(mode!=='rebuilt'||!fontFixture||Object.keys(fontFixture).length!==names.length)throw Error('missing fixed Fandol fixture');
+   const verified={};
+   for(const name of names){
+    const expected=fontFixture[name];
+    if(!expected||!Number.isSafeInteger(expected.bytes)||expected.bytes<12||expected.bytes>16*1024*1024||!/^[a-f0-9]{64}$/.test(expected.sha256))throw Error('invalid Fandol identity');
+    const res=await fetch('/static/latex/icu-fandol-fixture/'+name,{redirect:'error',credentials:'omit',cache:'no-store'});
+    if(!res.ok)throw Error('Fandol fixture HTTP '+res.status);
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+    if(bytes.length!==expected.bytes||sha256!==expected.sha256||String.fromCharCode(...bytes.subarray(0,4))!=='OTTO')throw Error('Fandol fixture identity mismatch');
+    additionalFiles[name]=bytes;verified[name]={bytes:bytes.length,sha256};
+   }
+   live.fandolAssets=verified;
   }
   const result=await compiler.compile(c.source,{engine:c.engine,mainFile:'main.tex',additionalFiles,useCache:false});
   live.outcome={success:result.success===true,error:String(result.error||'').slice(0,2000)};

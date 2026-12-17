@@ -1,7 +1,7 @@
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
-import hashlib, json, os, pathlib, subprocess, tempfile, threading
+import hashlib, io, json, os, pathlib, subprocess, tarfile, tempfile, threading
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -77,7 +77,51 @@ def remote_runtime_identity(local):
         raise ValueError("Remote WASM identity mismatch")
     return {"status":"verified","manifestSha256":local["upstreamManifestSha256"],"wasm":actual,"scope":"Independent fixed HTTP readback against staged verified manifest metadata, not browser instance measurement"}
 
+# Fixed diagnostic input from the same TeX Live release, not a production bundle.
+# Extract only the six exact Fandol OTF members; never extract archive paths.
+FANDOL_NAMES = ("FandolSong-Regular.otf", "FandolSong-Bold.otf",
+                "FandolHei-Regular.otf", "FandolHei-Bold.otf",
+                "FandolKai-Regular.otf", "FandolFang-Regular.otf")
+
+def stage_fandol(release):
+    if release != "tl2026-0cc2592f50103429":
+        raise ValueError("Unexpected Fandol release")
+    target = "https://packages.siglum.org/releases/" + release + "/api/texlive/fandol"
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            raise ValueError("Unexpected Fandol redirect")
+    with build_opener(NoRedirect()).open(Request(target, headers={"Accept-Encoding": "identity"}), timeout=90) as response:
+        if response.status != 200 or response.geturl() != target:
+            raise ValueError("Unexpected Fandol response")
+        archive = response.read(32*1024*1024+1)
+    if not archive or len(archive)>32*1024*1024:
+        raise ValueError("Fandol archive exceeds budget")
+    found={}
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
+        for member in tar:
+            name=pathlib.PurePosixPath(member.name).name
+            if name not in FANDOL_NAMES:
+                continue
+            if name in found or not member.isfile() or not 12<=member.size<=16*1024*1024:
+                raise ValueError("Invalid Fandol member: "+name)
+            raw=tar.extractfile(member).read(member.size+1)
+            if len(raw)!=member.size or raw[:4]!=b"OTTO":
+                raise ValueError("Invalid Fandol OTF: "+name)
+            found[name]=raw
+    if set(found)!=set(FANDOL_NAMES) or sum(map(len,found.values()))>48*1024*1024:
+        raise ValueError("Incomplete or oversized Fandol set")
+    dest=root/"static/latex/icu-fandol-fixture"
+    dest.mkdir(exist_ok=False)
+    assets={}
+    for name,raw in found.items():
+        (dest/name).write_bytes(raw)
+        assets[name]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+    return {"source":target,"archiveSha256":hashlib.sha256(archive).hexdigest(),"assets":assets}
+
 runtime_identity=local_runtime_identity()
+fandol=stage_fandol(runtime_identity["release"]) if icu_mode=="rebuilt" else None
+if fandol:
+    runtime_identity["fandolFixture"]=fandol
 try:
     if icu_mode=="rebuilt":
         # Source-level diagnostic only. These newly compiled binaries are not
@@ -159,9 +203,13 @@ try:
                         assert hashlib.sha256((work/name).read_bytes()).hexdigest()==digest
                     font_fixture={"bytes":list(raw),"sha256":digest}
                     native_control={"fontFormat":"TTF" if is_ttf else "OTF","fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
+                if fixture == "xe-ctexbook":
+                    font_fixture=fandol["assets"]
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
+                if fixture == "xe-ctexbook":
+                    assert (r["finalState"] or {}).get("fandolAssets")==fandol["assets"], "Browser did not verify all Fandol bytes"
                 if native_control:
                     r["nativeControl"]=native_control
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"
