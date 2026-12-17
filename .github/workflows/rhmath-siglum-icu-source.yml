@@ -55,6 +55,108 @@ jobs:
           path: ${{ runner.temp }}/source-result
           if-no-files-found: error
           retention-days: 14
+      - name: Seal native helper for matching format generation
+        run: |
+          mkdir -p "$RUNNER_TEMP/format-input"
+          cp "$RUNNER_TEMP/busytex/build/native/busytex" "$RUNNER_TEMP/format-input/busytex"
+          cd "$RUNNER_TEMP/format-input"
+          sha256sum busytex > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siglum-native-format-helper-not-release
+          path: ${{ runner.temp }}/format-input
+          if-no-files-found: error
+          retention-days: 14
+  matching-formats:
+    needs: rebuild
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    container:
+      image: emscripten/emsdk@sha256:e856cd59d54fd143366c2df314043d63a1ca23ab43521e0f30f9d9a7ce6d43e0
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: siglum-source-diagnostic-not-release
+          path: ${{ runner.temp }}/format-wasm
+      - uses: actions/download-artifact@v4
+        with:
+          name: siglum-native-format-helper-not-release
+          path: ${{ runner.temp }}/format-native
+      - name: Prepare pinned upstream format tools and verified binary pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y git perl libarchive-tools p7zip-full
+          root="$RUNNER_TEMP/format-source"
+          git init "$root"
+          git -C "$root" fetch --depth=1 https://github.com/SiglumProject/busytex.git a8028d0aec939ec3778c526c09d3d35669c984bf
+          git -C "$root" checkout --detach FETCH_HEAD
+          test "$(git -C "$root" rev-parse HEAD)" = a8028d0aec939ec3778c526c09d3d35669c984bf
+          python3 -B scripts/patch-rh-siglum-icu-source.py --formats "$root"
+          mkdir -p "$root/build/native" "$root/build/wasm"
+          (cd "$RUNNER_TEMP/format-native" && sha256sum -c SHA256SUMS)
+          install -m 0755 "$RUNNER_TEMP/format-native/busytex" "$root/build/native/busytex"
+          python3 - "$RUNNER_TEMP/format-wasm" "$root/build/wasm" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          source, dest = map(Path, sys.argv[1:])
+          report=json.loads((source/"icu-rebuilt.json").read_text())
+          assert report["kind"]=="rhmath-siglum-source-diagnostic"
+          assert set(report["assets"])=={"icu-rebuilt.js","icu-rebuilt.wasm"}
+          for name,expected in report["assets"].items():
+              raw=(source/name).read_bytes()
+              assert 0<len(raw)<=128*1024*1024
+              assert expected=={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+              if name.endswith(".wasm"): assert raw[:8]==b"\x00asm\x01\x00\x00\x00"
+              (dest/name.replace("icu-rebuilt","busytex")).write_bytes(raw)
+          PY
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 21953264 https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d/libs/icu/icu-src/source/data/in/icudt78l.dat -o "$RUNNER_TEMP/format-icu.dat"
+          test "$(git hash-object "$RUNNER_TEMP/format-icu.dat")" = 49fcbac3ae8a124900f7ff530e9e898e5275e47e
+          test "$(wc -c < "$RUNNER_TEMP/format-icu.dat")" = 21953264
+      - name: Generate all three formats with the repaired WASM and locked packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/format-source"
+          export RHMATH_ICU_DATA="$RUNNER_TEMP/format-icu.dat"
+          make build/texlive-basic.txt
+          bash regen-formats.sh
+          make verify-basic-formats
+          out="$RUNNER_TEMP/matching-format-evidence"
+          mkdir -p "$out"
+          for name in pdftex/pdflatex.fmt xetex/xelatex.fmt luahbtex/luahblatex.fmt; do
+            test -s "build/texlive-basic/texmf-dist/texmf-var/web2c/$name"
+            install -D "build/texlive-basic/texmf-dist/texmf-var/web2c/$name" "$out/$name"
+          done
+          cp build/texlive-basic-formats.sha256 texlive-packages.lock.json "$out/"
+          cp "$RUNNER_TEMP/format-wasm/icu-rebuilt.json" "$out/"
+          cp "$RUNNER_TEMP/format-native/SHA256SUMS" "$out/native-helper.sha256"
+          sha256sum "$RHMATH_ICU_DATA" | sed 's|  .*|  icudt78l.dat|' > "$out/icu-data.sha256"
+          python3 - "$out" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          files={}
+          for path in sorted(root.rglob("*")):
+              if path.is_file():
+                  raw=path.read_bytes()
+                  assert raw
+                  files[path.relative_to(root).as_posix()]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+          report={"kind":"siglum-matching-formats-not-release","checkout":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"releaseReady":False,"files":files}
+          (root/"format-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siglum-matching-formats-not-release
+          path: ${{ runner.temp }}/matching-format-evidence
+          if-no-files-found: error
+          retention-days: 14
   differential:
     needs: rebuild
     runs-on: ubuntu-24.04

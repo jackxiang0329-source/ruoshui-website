@@ -99,5 +99,32 @@ def main(root):
     makefile.write_text(text)
     print("Patched pinned XeTeX ICU converter initialization and data packaging; source candidate only",flush=True)
 
+
+FORMAT_BLOB="d5c9a4512be67001c1ef6a3b9a648b805214deae"
+
+def patch_formats(root):
+    script=root/"regen-formats.sh"
+    raw=script.read_bytes()
+    if hashlib.sha1(f"blob {len(raw)}\0".encode()+raw,usedforsecurity=False).hexdigest()!=FORMAT_BLOB:
+        raise ValueError("Pinned format generator blob mismatch")
+    anchor="    preRun: [function(mod) {\n"
+    injection=r'''      // Mount the exact ICU common data before the rebuilt XeTeX initializes.
+      var icu = fs.readFileSync(process.env.RHMATH_ICU_DATA);
+      var icuBlob = require('crypto').createHash('sha1')
+        .update('blob ' + icu.length + '\0').update(icu).digest('hex');
+      if (icu.length !== 21953264 || icuBlob !== '49fcbac3ae8a124900f7ff530e9e898e5275e47e' ||
+          icu[2] !== 0xda || icu[3] !== 0x27) throw new Error('Invalid pinned ICU format input');
+      mod.FS.mkdirTree('/rhmath-icu');
+      mod.FS.writeFile('/rhmath-icu/icudt78l.dat', icu);
+      mod.ENV['ICU_DATA'] = '/rhmath-icu';
+'''
+    script.write_text(replace_once(raw.decode("utf-8"),anchor,anchor+injection),encoding="utf-8")
+    print("Patched exact upstream format generator to mount verified ICU input",flush=True)
+
 if __name__=="__main__":
-    main(Path(sys.argv[1]).resolve())
+    if len(sys.argv)==3 and sys.argv[1]=="--formats":
+        patch_formats(Path(sys.argv[2]).resolve())
+    elif len(sys.argv)==2:
+        main(Path(sys.argv[1]).resolve())
+    else:
+        raise SystemExit("usage: patch-rh-siglum-icu-source.py [--formats] UPSTREAM_ROOT")
